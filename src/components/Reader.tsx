@@ -4,9 +4,12 @@ import Link from "next/link";
 import { type TouchEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { savePlace } from "@/lib/db";
 import { Pages } from "@/lib/pages";
+import { TEXT_SIZES } from "@/lib/settings";
 import { progress } from "@/lib/text";
 import type { Book, Chapter, Place } from "@/lib/types";
+import { useSettings } from "@/lib/use-settings";
 import { ChapterText } from "./ChapterText";
+import { DisplaySettings } from "./DisplaySettings";
 
 const GAP = 64;
 
@@ -22,6 +25,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
   const touch = useRef<{ x: number; y: number } | null>(null);
 
   const chapter = chapters[place.chapter]!;
+  const textSize = TEXT_SIZES[useSettings().textSize];
 
   useLayoutEffect(() => {
     const el = frame.current;
@@ -33,7 +37,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
     return () => watcher.disconnect();
   }, []);
 
-  // Work out the pages again whenever the chapter, the space or the font changes.
+  // Work out the pages again whenever the chapter, the space or the text size changes.
   useLayoutEffect(() => {
     if (!flow.current || size.width === 0) return;
     let live = true;
@@ -45,7 +49,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
     return () => {
       live = false;
     };
-  }, [chapter, size]);
+  }, [chapter, size, textSize]);
 
   useEffect(() => {
     document.title = `${book.title} · TaleLeaf`;
@@ -84,7 +88,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
-      if (event.target instanceof HTMLElement && event.target.closest("input, select, textarea")) return;
+      if (event.target instanceof HTMLElement && event.target.closest("input, select, textarea, [popover]")) return;
       const onButton = event.target instanceof HTMLElement && event.target.closest("a, button");
       if (event.key === "ArrowRight" || event.key === "PageDown" || (event.key === " " && !event.shiftKey && !onButton)) {
         event.preventDefault();
@@ -116,21 +120,24 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
           </Link>
           <h1 className="hidden truncate font-semibold sm:block">{book.title}</h1>
         </div>
-        <select
-          aria-label="Chapter"
-          value={place.chapter}
-          onChange={(e) => {
-            go({ chapter: Number(e.target.value), offset: 0 });
-            e.target.blur();
-          }}
-          className="min-h-11 min-w-0 max-w-[60vw] truncate rounded-lg border border-edge bg-panel px-3 sm:max-w-xs"
-        >
-          {chapters.map((c, i) => (
-            <option key={i} value={i}>
-              {c.title || `Section ${i + 1}`}
-            </option>
-          ))}
-        </select>
+        <div className="flex min-w-0 items-center gap-3">
+          <select
+            aria-label="Chapter"
+            value={place.chapter}
+            onChange={(e) => {
+              go({ chapter: Number(e.target.value), offset: 0 });
+              e.target.blur();
+            }}
+            className="min-h-11 min-w-0 max-w-[50vw] truncate rounded-lg border border-edge bg-panel px-3 sm:max-w-xs"
+          >
+            {chapters.map((c, i) => (
+              <option key={i} value={i}>
+                {c.title || `Section ${i + 1}`}
+              </option>
+            ))}
+          </select>
+          <DisplaySettings textSize />
+        </div>
       </header>
 
       <main className="flex min-h-0 flex-1 justify-center px-6 pt-8 pb-2 sm:pt-12">
@@ -145,8 +152,9 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
         >
           <div
             ref={flow}
-            className="font-serif text-[19px] leading-[1.65] wrap-break-word sm:text-[20px]"
+            className="font-serif leading-[1.65] wrap-break-word"
             style={{
+              fontSize: textSize,
               height: size.height || undefined,
               columnWidth: size.width || undefined,
               columnGap: GAP,

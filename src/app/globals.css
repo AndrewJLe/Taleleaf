@@ -11,9 +11,66 @@
   --color-line: #d3dcd7;
   --color-edge: #8c9b94;
   --color-leaf: #1f5a45;
-  --color-leaf-dark: #17442f;
+  --color-leaf-strong: #17442f;
+  --color-on-leaf: #ffffff;
   --color-notice: #fff4cf;
   --color-danger: #a02c1c;
+}
+
+/* Reading modes. The mode is set on <html>, and on each sample in the "Aa" panel. */
+[data-mode] {
+  color-scheme: light;
+}
+
+[data-mode="light"] {
+  --color-page: #fbfcfb;
+  --color-ink: #17231e;
+  --color-edge: #8c9b94;
+  --color-leaf: #1f5a45;
+}
+
+[data-mode="yellow"] {
+  --color-shell: #f3e5b0;
+  --color-page: #fbf0c9;
+  --color-panel: #fff8de;
+  --color-ink: #2e2715;
+  --color-muted: #655a38;
+  --color-line: #e3d49e;
+  --color-edge: #8f7f4b;
+  --color-leaf: #5b4a12;
+  --color-leaf-strong: #43360b;
+  --color-notice: #f6e08f;
+  --color-danger: #962615;
+}
+
+[data-mode="sunset"] {
+  --color-shell: #f2c4a0;
+  --color-page: #f9d3b4;
+  --color-panel: #fde3cd;
+  --color-ink: #3a1d14;
+  --color-muted: #6b4033;
+  --color-line: #e6b593;
+  --color-edge: #a0674f;
+  --color-leaf: #8a3520;
+  --color-leaf-strong: #6b2615;
+  --color-notice: #ffc98f;
+  --color-danger: #8c1d14;
+}
+
+[data-mode="dark"] {
+  color-scheme: dark;
+  --color-shell: #0e1311;
+  --color-page: #141a18;
+  --color-panel: #1b2321;
+  --color-ink: #dce5e0;
+  --color-muted: #9daea6;
+  --color-line: #2f3b37;
+  --color-edge: #6e8078;
+  --color-leaf: #8ccbb0;
+  --color-leaf-strong: #a9dcc6;
+  --color-on-leaf: #0e1f18;
+  --color-notice: #3a3216;
+  --color-danger: #f0a294;
 }
 
 @layer base {
@@ -46,9 +103,9 @@
 @utility btn-main {
   @apply btn;
   background: var(--color-leaf);
-  color: #ffffff;
+  color: var(--color-on-leaf);
   &:hover {
-    background: var(--color-leaf-dark);
+    background: var(--color-leaf-strong);
   }
   &:disabled {
     opacity: 0.6;

@@ -9,6 +9,7 @@ import { BookError, parseEpub } from "@/lib/epub";
 import { progress } from "@/lib/text";
 import type { Book } from "@/lib/types";
 import { Cover } from "./Cover";
+import { DisplaySettings } from "./DisplaySettings";
 
 const SAMPLE = "/samples/hound-of-the-baskervilles.epub";
 
@@ -93,11 +94,14 @@ export function Library() {
               e.target.value = "";
             }}
           />
-          {shelf.length > 0 && (
-            <button className="btn-main" disabled={opening} onClick={() => picker.current?.click()}>
-              {opening ? "Opening…" : "Add a book"}
-            </button>
-          )}
+          <div className="flex items-center gap-3">
+            <DisplaySettings />
+            {shelf.length > 0 && (
+              <button className="btn-main" disabled={opening} onClick={() => picker.current?.click()}>
+                {opening ? "Opening…" : "Add a book"}
+              </button>
+            )}
+          </div>
         </header>
 
         {error && (

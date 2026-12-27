@@ -1,4 +1,4 @@
-import type { Block, Chapter, Note, Place } from "./types";
+import type { Block, Chapter, Note, Place, Source } from "./types";
 
 /** Where each block starts in its chapter. Blocks are joined by one line break. */
 export function blockStarts(blocks: Block[]): number[] {
@@ -52,9 +52,20 @@ export function inBookOrder(notes: Note[]): Note[] {
   return [...notes].sort((a, b) => a.chapter - b.chapter || a.start - b.start || a.createdAt - b.createdAt);
 }
 
-/** The note a click at this offset means: the shortest highlight covering it. */
-export function noteAt(notes: Note[], offset: number): Note | undefined {
-  return notes
+/** The highlights of a note, in no particular order. */
+export function highlightsOf(note: Note): Source[] {
+  const { chapter, start, end, quote } = note;
+  return quote ? [{ chapter, start, end, quote }, ...(note.more ?? [])] : [];
+}
+
+/** Everything a note says: its highlights and the reader's own words. */
+export function wordsOf(note: Note): string {
+  return [...highlightsOf(note).map((h) => h.quote), note.text].join("\n");
+}
+
+/** The highlight a click at this offset means: the shortest one covering it. */
+export function noteAt<T extends { start: number; end: number }>(highlights: T[], offset: number): T | undefined {
+  return highlights
     .filter((note) => note.start <= offset && offset < note.end)
     .sort((a, b) => a.end - a.start - (b.end - b.start))[0];
 }

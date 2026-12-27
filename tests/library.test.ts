@@ -40,6 +40,14 @@ it("keeps one copy of a book and remembers the place", async () => {
   expect((await db.books.get(id))?.place).toEqual({ chapter: 1, offset: 3 });
 });
 
+it("keeps the cover out of what every page turn saves", async () => {
+  const id = await addBook({ ...book, cover: new Blob(["picture"]) });
+  expect(await db.covers.count()).toBe(1);
+  expect(JSON.stringify(Object.keys((await db.books.get(id))!))).not.toContain("cover");
+  await removeBook(id);
+  expect(await db.covers.count()).toBe(0);
+});
+
 it("removes the text along with the book", async () => {
   const id = await addBook(book);
   await removeBook(id);

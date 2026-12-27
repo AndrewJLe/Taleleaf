@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type DragEvent, useRef, useState } from "react";
 import { addBook, db, removeBook } from "@/lib/db";
+import { isFull } from "@/lib/storage";
 import { BookError, parseEpub } from "@/lib/epub";
 import { progress } from "@/lib/text";
 import type { Book } from "@/lib/types";
@@ -35,7 +36,7 @@ export function Library() {
       setError(
         e instanceof BookError
           ? e.message
-          : e instanceof DOMException && e.name === "QuotaExceededError"
+          : isFull(e)
             ? "There isn’t enough storage space in this browser to add that book."
             : "Something went wrong opening that book. Please try again.",
       );

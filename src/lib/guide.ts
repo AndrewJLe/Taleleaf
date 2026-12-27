@@ -1,7 +1,7 @@
-import type { GuideAnswer, GuideRequest } from "./guide-schema";
-import { blockStarts, chapterLength, chapterText } from "./text";
-import type { Chapter, GuidePart, Place, Stamped, Tokens } from "./types";
-import { capitals, finder, namesIn, wordsIn } from "./words";
+import type { GuideAnswer, GuideRequest, SameRequest } from "./guide-schema";
+import { blockStarts, chapterLength, chapterText, wordsOf } from "./text";
+import type { Chapter, GuidePart, Named, Note, Place, Stamped, Tokens } from "./types";
+import { capitals, finder, nameWords, namesIn, refersTo, wordsIn } from "./words";
 
 /**
  * The story guide, and the rules that keep it free of spoilers.
@@ -11,7 +11,14 @@ import { capitals, finder, namesIn, wordsIn } from "./words";
  * file finds those words in the book, and the fact stays hidden until the reader
  * has reached them. A fact is thrown away if its words can't be found, or if it
  * uses a name the book hasn't mentioned by then.
+ *
+ * Mixing two people up is worse than listing one twice. So only a real name finds
+ * someone again by itself. Anything else that would treat two entries as one is a
+ * Join, which needs proof from the book and a second opinion. See draft and settle.
  */
+
+/** Raise this when guides should be made differently. Older ones are then replaced by themselves. */
+export const GUIDE_VERSION = 2;
 
 export interface Stretch {
   chapter: number;
@@ -40,12 +47,12 @@ export function stretchesOf(chapters: Chapter[]): Stretch[] {
 interface Entry {
   id: string;
   kind: "character" | "place";
-  names: (Stamped & { chapter: number })[];
+  names: (Named & { chapter: number })[];
   facts: (Stamped & { chapter: number })[];
 }
 
 export interface GuideEntry extends Entry {
-  /** The latest name the reader knows. */
+  /** The latest real name the reader knows, or failing that a description. */
   name: string;
   alsoKnownAs: string[];
 }
@@ -65,7 +72,10 @@ export function guideAt(parts: GuidePart[], marker: Place): Guide {
   const movedTo = new Map<string, string>();
   const reveals: Guide["reveals"] = [];
   const story: Guide["story"] = [];
-  const nameNow = (id: string) => entries.get(id)?.names.at(-1)?.text ?? "";
+  const nameNow = (id: string) => {
+    const names = entries.get(id)?.names ?? [];
+    return (names.findLast((n) => n.real !== false) ?? names.at(-1))?.text ?? "";
+  };
 
   for (const part of inOrder(parts)) {
     if (part.chapter > marker.chapter) break;
@@ -130,20 +140,46 @@ export function knownFor(parts: GuidePart[], passage: string): GuideRequest["kno
       .flatMap((p) => p.entries.map((e) => e.id))
       .slice(-30),
   );
+  const chapter = inOrder(parts).at(-1)?.chapter;
   return [...characters, ...places]
-    .filter((e) => latest.has(e.id) || e.names.some((n) => capitals(n.text).some(({ word }) => words.has(word))))
+    .filter((e) => latest.has(e.id) || e.names.some((n) => refersTo(words, n)))
     .slice(0, 400)
-    .map((e) => ({ id: e.id, kind: e.kind, names: [e.name, ...e.alsoKnownAs] }));
+    .map((e) => {
+      const known = { id: e.id, kind: e.kind, names: [e.name, ...e.alsoKnownAs] };
+      const last = e.facts.at(-1);
+      if (isNamed(e) || !last) return known;
+      return {
+        ...known,
+        seen: `Last seen ${last.chapter === chapter ? "recently" : "in an earlier chapter"}: ${last.text}`,
+      };
+    });
 }
 
-/** Checks an answer against the book and stamps what survives. */
-export function toPart(
+function isNamed(entry: Entry): boolean {
+  return entry.names.some((n) => n.real !== false);
+}
+
+/** Two entries that Claude takes for the same person or place, and why. */
+export interface Join {
+  from: string;
+  into: string;
+  /** The end of the last line that shows it. */
+  at: number;
+  /** What to ask for a second opinion. It holds nothing past that line. */
+  question: SameRequest;
+}
+
+/**
+ * Checks an answer against the book and stamps what survives. Any joins still
+ * need a second opinion: pass those that hold up to `settle`.
+ */
+export function draft(
   answer: GuideAnswer,
   stretch: Stretch & { index: number; bookId: string },
   chapters: Chapter[],
   parts: GuidePart[],
-  tokens: GuidePart["tokens"],
-): GuidePart {
+  tokens: Tokens,
+): { part: GuidePart; joins: Join[] } {
   const { chapter, start, end } = stretch;
   const passage = chapterText(chapters[chapter]!).slice(start, end);
   const find = finder(passage);
@@ -161,9 +197,19 @@ export function toPart(
   };
 
   const everything = guideAt(parts, EVERYTHING);
-  const known = [...everything.characters, ...everything.places];
+  const known: GuideEntry[] = [...everything.characters, ...everything.places];
+  const before = inOrder(parts).at(-1);
+  /** Whether someone was around in the stretch just before this one, so this may be the same scene. */
+  const isRecent = (entry: Entry) => {
+    const last = entry.facts.at(-1);
+    return !!last && !!before && last.chapter === before.chapter && last.at >= before.start;
+  };
+
   let count = Math.max(0, ...parts.flatMap((p) => p.entries.map((e) => Number(e.id.slice(1)))));
   const entries = new Map<string, GuidePart["entries"][number]>();
+  /** What Claude called each new entry, and the id it got here. */
+  const newIds = new Map<string, string>();
+  const claims: { first: string; second: string; quotes: string[] }[] = [];
 
   for (const given of answer.entries) {
     const name = given.name.replace(/\s+/g, " ").trim();
@@ -176,12 +222,26 @@ export function toPart(
     if (!name || facts.length === 0) continue;
     facts.sort((a, b) => a.at - b.at);
 
-    const same = (names: string[]) => names.some((n) => n.toLowerCase() === name.toLowerCase());
+    // If Claude and the book disagree on whether it's a name, treat it as a description.
+    const same = (n: Named) => n.text.toLowerCase() === name.toLowerCase();
+    const isKnown = known.some((e) => e.names.some((n) => n.real !== false && same(n)));
+    const real = given.named && (isKnown || nameWords(name).some((word) => bookNames.has(word)));
+    const sameName = (n: Named) => real && n.real !== false && same(n);
+
+    const claimed = known.find((e) => e.id === given.id);
+    const own = real ? new Set(nameWords(name)) : null;
+    const certain =
+      claimed &&
+      (own
+        ? claimed.names.some((n) => n.real !== false && nameWords(n.text).some((w) => own.has(w)))
+        : isRecent(claimed));
     const match =
-      known.find((e) => e.id === given.id) ??
-      known.find((e) => e.kind === given.kind && same([e.name, ...e.alsoKnownAs])) ??
-      [...entries.values()].find((e) => e.kind === given.kind && same(e.names.map((n) => n.text)));
+      (certain ? claimed : undefined) ??
+      known.find((e) => e.kind === given.kind && e.names.some(sameName)) ??
+      [...entries.values()].find((e) => e.kind === given.kind && e.names.some(sameName));
     const id = match?.id ?? `e${++count}`;
+    if (!claimed) newIds.set(given.id, newIds.get(given.id) ?? id);
+    else if (id !== claimed.id) claims.push({ first: claimed.id, second: id, quotes: given.facts.map((f) => f.quote) });
 
     // A new name for someone already met can itself be the surprise, so it waits
     // for the last thing said about them here unless a fact's own words give it.
@@ -191,43 +251,89 @@ export function toPart(
     const earliest = match ? last : first;
     const nameAt =
       shown !== undefined ? Math.max(earliest, start + shown) : mentioned(name, earliest - start) ? earliest : end;
-    const isNew = !match || !same(match.names.map((n) => n.text));
+    // Someone who has a name doesn't also need every description of them.
+    const isNew = !match || (real && !match.names.some(same));
 
     const entry = entries.get(id) ?? { id, kind: match?.kind ?? given.kind, names: [], facts: [] };
-    if (isNew && mentioned(name, nameAt - start)) entry.names.push({ text: name, at: nameAt });
+    if (isNew && mentioned(name, nameAt - start)) entry.names.push({ text: name, at: nameAt, real });
     entry.facts.push(...facts);
     if (match || entry.names.length > 0) entries.set(id, entry);
   }
 
-  const ids = new Set(known.map((e) => e.id));
-  const merges = answer.same.flatMap(({ first, second, quote }) => {
-    const at = find(quote)?.end;
-    if (at === undefined || first === second || !ids.has(first) || !ids.has(second)) return [];
+  const joins: Join[] = [];
+  const about = (id: string) => {
+    const old = known.find((e) => e.id === id);
+    const now = entries.get(id);
+    const kind = old?.kind ?? now?.kind;
+    const name = old?.name ?? now?.names.at(-1)?.text;
+    return kind && name ? { kind, name, facts: old?.facts.slice(-8).map((f) => f.text) ?? [] } : null;
+  };
+  for (const claim of [...answer.same, ...claims]) {
+    const first = newIds.get(claim.first) ?? claim.first;
+    const second = newIds.get(claim.second) ?? claim.second;
+    const [a, b] = [about(first), about(second)];
+    if (first === second || !a || !b || a.kind !== b.kind) continue;
+    if (joins.some((j) => [j.from, j.into].includes(first) && [j.from, j.into].includes(second))) continue;
+    const lines = claim.quotes.slice(0, 8).flatMap((quote) => find(quote) ?? []);
+    if (lines.length === 0) continue;
+    const at = Math.max(...lines.map((l) => l.end));
+    const opening = Math.max(0, Math.min(at - 3000, Math.min(...lines.map((l) => l.start)) - 500));
     // Keep the entry met first, since its number is lower.
     const [into, from] = Number(first.slice(1)) < Number(second.slice(1)) ? [first, second] : [second, first];
-    return [{ from, into, at: start + at }];
-  });
-
-  // Until the reveal, nothing this passage says about either of them may hint at it.
-  for (const { from, into, at } of merges) {
-    for (const entry of [entries.get(from), entries.get(into)]) {
-      for (const stamped of entry ? [...entry.names, ...entry.facts] : []) stamped.at = Math.max(stamped.at, at);
-    }
+    joins.push({
+      from,
+      into,
+      at: start + at,
+      question: {
+        first: { name: a.name, facts: a.facts },
+        second: { name: b.name, facts: b.facts },
+        text: passage.slice(opening, at),
+        lines: lines.map((l) => passage.slice(l.start, l.end)),
+      },
+    });
   }
 
   const summary = answer.summary.replace(/\s+/g, " ").trim();
   return {
-    id: `${stretch.bookId}:${stretch.index}`,
-    bookId: stretch.bookId,
-    index: stretch.index,
-    chapter,
-    start,
-    end,
-    entries: [...entries.values()],
-    merges,
-    summary: mentioned(summary, passage.length) ? summary : "",
-    tokens,
+    joins,
+    part: {
+      id: `${stretch.bookId}:${GUIDE_VERSION}:${stretch.index}`,
+      bookId: stretch.bookId,
+      version: GUIDE_VERSION,
+      index: stretch.index,
+      chapter,
+      start,
+      end,
+      entries: [...entries.values()],
+      merges: [],
+      summary: mentioned(summary, passage.length) ? summary : "",
+      tokens,
+    },
   };
+}
+
+/** Adds the joins that have been proven. */
+export function settle(part: GuidePart, proven: Join[]): GuidePart {
+  const merges = proven.map(({ from, into, at }) => ({ from, into, at }));
+  // Until the reveal, nothing this stretch says about either of them may hint at it.
+  const until = (id: string) => Math.max(0, ...merges.filter((m) => m.from === id || m.into === id).map((m) => m.at));
+  const entries = part.entries.map((entry) => {
+    const wait = <T extends Stamped>(stamped: T): T => ({ ...stamped, at: Math.max(stamped.at, until(entry.id)) });
+    return { ...entry, names: entry.names.map(wait), facts: entry.facts.map(wait) };
+  });
+  return { ...part, merges, entries };
+}
+
+/** Whether a note uses one of an entry's names in full, or may refer to them at all. */
+export function mentions(note: Note, entry: GuideEntry, match: "full" | "any"): boolean {
+  const said = wordsOf(note);
+  if (match === "any") return entry.names.some((name) => refersTo(wordsIn(said), name));
+  const simple = (text: string) =>
+    ` ${text
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .trim()} `;
+  return [entry.name, ...entry.alsoKnownAs].some((name) => simple(said).includes(simple(name)));
 }
 
 /** What some requests cost, in US dollars, at Claude Haiku 5.5's prices. */

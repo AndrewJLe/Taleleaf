@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { costOf, type GuideEntry } from "@/lib/guide";
+import { type GuideEntry, mentions } from "@/lib/guide";
 import type { Note, Place } from "@/lib/types";
 import type { GuideState } from "@/lib/use-guide";
 import { Problem } from "./Problem";
@@ -36,7 +36,7 @@ export function GuidePanel({ state, page, notes, chapterTitle, onOpenPlace, onOp
     <Entry
       key={item.id}
       entry={item}
-      notes={notes.filter((n) => mentions(n, item))}
+      notes={notes.filter((n) => mentions(n, item, "full"))}
       chapterTitle={chapterTitle}
       onOpenPlace={onOpenPlace}
       onOpenNote={onOpenNote}
@@ -51,11 +51,12 @@ export function GuidePanel({ state, page, notes, chapterTitle, onOpenPlace, onOp
         ) : on && behind ? (
           <div className="mb-5">
             <p className="text-muted">
-              Catching up to your place: {progress.done} of {progress.needed} parts read
+              {state.updating ? "Improving your guide" : "Catching up to your place"}: {progress.done} of{" "}
+              {progress.needed} parts read
             </p>
             <progress
               className="mt-2 h-1.5 w-full appearance-none overflow-hidden rounded-full bg-line [&::-moz-progress-bar]:bg-leaf [&::-webkit-progress-bar]:bg-line [&::-webkit-progress-value]:bg-leaf"
-              aria-label="Catching up to your place"
+              aria-label={state.updating ? "Improving your guide" : "Catching up to your place"}
               value={progress.done}
               max={progress.needed}
             />
@@ -125,7 +126,7 @@ export function GuidePanel({ state, page, notes, chapterTitle, onOpenPlace, onOp
       )}
 
       <div className="border-t border-line pt-3 text-sm text-muted">
-        <p>Written by Claude, which can make mistakes. It has cost {dollars(costOf(parts))} for this book so far.</p>
+        <p>Written by Claude, which can make mistakes. It has cost {dollars(state.cost)} for this book so far.</p>
         {on && (
           <button className="min-h-11 hover:text-ink hover:underline" onClick={() => void state.setOn(false)}>
             Turn off the guide
@@ -184,7 +185,10 @@ function Entry({
       >
         <div className="pb-3">
           {entry.alsoKnownAs.length > 0 && (
-            <p className="mb-2 text-sm text-muted">Also called {entry.alsoKnownAs.join(", ")}</p>
+            <p className="mb-2 text-sm text-muted">
+              Also called{" "}
+              {entry.alsoKnownAs.map((name) => name.replace(/^(The|An?) /, (word) => word.toLowerCase())).join(", ")}
+            </p>
           )}
           <ul>
             {entry.facts.map((fact) => (
@@ -242,19 +246,6 @@ function Fold({ label, open, children }: { label: ReactNode; open?: boolean; chi
       </summary>
       {children}
     </details>
-  );
-}
-
-/** Whether a note uses one of an entry's names in full. */
-function mentions(note: Note, entry: GuideEntry): boolean {
-  const text = ` ${`${note.quote} ${note.text}`.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ")} `;
-  return [entry.name, ...entry.alsoKnownAs].some((name) =>
-    text.includes(
-      ` ${name
-        .toLowerCase()
-        .replace(/[^\p{L}\p{N}]+/gu, " ")
-        .trim()} `,
-    ),
   );
 }
 

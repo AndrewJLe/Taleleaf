@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import type { Book, Chapter } from "@/lib/types";
 import { Reader } from "./Reader";
 
-type State = { status: "loading" | "missing" } | { status: "ready"; book: Book; chapters: Chapter[] };
+type State = { status: "loading" | "missing" | "broken" } | { status: "ready"; book: Book; chapters: Chapter[] };
 
 export function ReaderScreen({ bookId }: { bookId: string }) {
   const [state, setState] = useState<State>({ status: "loading" });
@@ -19,7 +19,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
       },
       (error) => {
         console.error(error);
-        if (live) setState({ status: "missing" });
+        if (live) setState({ status: "broken" });
       },
     );
     return () => {
@@ -35,8 +35,14 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
         <p className="text-muted">Opening your book…</p>
       ) : (
         <>
-          <h1 className="font-serif text-2xl font-semibold">We can’t find that book</h1>
-          <p className="max-w-sm text-muted">Books are kept in the browser where you added them.</p>
+          <h1 className="font-serif text-2xl font-semibold">
+            {state.status === "missing" ? "We can’t find that book" : "We couldn’t open your book"}
+          </h1>
+          <p className="max-w-sm text-muted">
+            {state.status === "missing"
+              ? "Books are kept in the browser where you added them."
+              : "Your browser couldn’t read its storage, often because the disk is nearly full. Free up some space, close every browser window, then try again."}
+          </p>
           <Link href="/" className="btn-main">
             Go to your library
           </Link>

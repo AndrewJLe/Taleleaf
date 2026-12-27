@@ -1,8 +1,8 @@
 import type { AskAnswer, AskRequest } from "./ask-schema";
 import type { Guide } from "./guide";
 import { blockStarts, chapterText } from "./text";
-import type { Asked, Chapter, Place } from "./types";
-import { capitals, finder, namesIn, plain, WORD, wordsIn } from "./words";
+import type { Asked, Chapter, Place, Source } from "./types";
+import { capitals, finder, namesIn, plain, refersTo, WORD, wordsIn } from "./words";
 
 /**
  * Questions about the story so far.
@@ -58,9 +58,8 @@ function termsIn(text: string): Set<string> {
   return new Set([...wordsIn(text)].filter((w) => w.length > 1 && !COMMON.has(w)).map(stem));
 }
 
-/** The pieces most likely to answer a question, in book order. A recap takes some from all through the book. */
-export function pickPassages(pieces: Piece[], query: string, recap = false): Piece[] {
-  const terms = [...termsIn(query)];
+/** How well each piece matches some words. Rare words say more than ones on every page. */
+function match(pieces: Piece[], terms: string[]) {
   const counts = pieces.map((piece) => {
     const count = new Map<string, number>();
     for (const [word] of piece.text.matchAll(WORD)) {
@@ -69,6 +68,36 @@ export function pickPassages(pieces: Piece[], query: string, recap = false): Pie
     }
     return count;
   });
+  const worth = new Map(
+    terms.map((term) => {
+      const found = counts.filter((c) => c.has(term)).length;
+      return [term, Math.log(1 + pieces.length / (found + 1))];
+    }),
+  );
+  const scores = counts.map((count) =>
+    terms.reduce((sum, term) => {
+      const times = count.get(term) ?? 0;
+      return sum + (worth.get(term)! * times) / (times + 1.2);
+    }, 0),
+  );
+  return { counts, worth, scores };
+}
+
+/** The few pieces that match some words best, best first. */
+export function closest(pieces: Piece[], text: string, count: number): Piece[] {
+  const { scores } = match(pieces, [...termsIn(text)]);
+  return pieces
+    .map((piece, i) => ({ piece, score: scores[i]! }))
+    .filter((p) => p.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, count)
+    .map((p) => p.piece);
+}
+
+/** The pieces most likely to answer a question, in book order. A recap takes some from all through the book. */
+export function pickPassages(pieces: Piece[], query: string, recap = false): Piece[] {
+  const terms = [...termsIn(query)];
+  const { counts, worth, scores } = match(pieces, terms);
   const chosen = new Set<number>();
   let room = PASSAGES_LENGTH;
   const take = (i: number) => {
@@ -88,25 +117,13 @@ export function pickPassages(pieces: Piece[], query: string, recap = false): Pie
     const steps = Math.ceil(PASSAGES_LENGTH / PIECE_LENGTH);
     for (let i = 0; i < steps; i++) take(Math.floor((i * (pieces.length - 1)) / steps));
   }
-  // Rare words say more about what's being asked than ones on every page.
-  const worth = new Map(
-    terms.map((term) => {
-      const found = counts.filter((c) => c.has(term)).length;
-      return [term, Math.log(1 + pieces.length / (found + 1))];
-    }),
-  );
   // Where something first comes up is usually where it's introduced.
   for (const term of terms.sort((a, b) => worth.get(b)! - worth.get(a)!).slice(0, 4)) {
     const first = counts.findIndex((c) => c.has(term));
     if (first >= 0) take(first);
   }
-  const score = (i: number) =>
-    terms.reduce((sum, term) => {
-      const times = counts[i]!.get(term) ?? 0;
-      return sum + (worth.get(term)! * times) / (times + 1.2);
-    }, 0);
   pieces
-    .map((_, i) => ({ i, score: score(i) }))
+    .map((_, i) => ({ i, score: scores[i]! }))
     .filter((p) => p.score > 0)
     .sort((a, b) => b.score - a.score || b.i - a.i)
     .forEach((p) => take(p.i));
@@ -130,9 +147,7 @@ export function prepare(
   // Look for people by every name the reader knows them by.
   const asked = wordsIn(query);
   const entries = [...guide.characters, ...guide.places];
-  const about = entries.filter((e) =>
-    [e.name, ...e.alsoKnownAs].some((name) => capitals(name).some(({ word }) => asked.has(word))),
-  );
+  const about = entries.filter((e) => e.names.some((name) => refersTo(asked, name)));
   const names = about.flatMap((e) => [e.name, ...e.alsoKnownAs]).join(" ");
   // The guide's own summaries make a better recap, when there are any.
   const recap = guide.story.length === 0 && /\b(so far|recap|summar|remind me|catch me up)/i.test(asking.question);
@@ -159,6 +174,18 @@ export function prepare(
   };
 }
 
+/** Tells whether some text uses only names from pages that have been read, or that the reader has used. */
+export function nameCheck(chapters: Chapter[], marker: Place, own: string): (text: string) => boolean {
+  const read = wordsIn(
+    readSoFar(chapters, marker)
+      .map((p) => p.text)
+      .concat(own)
+      .join("\n"),
+  );
+  const names = namesIn(chapters);
+  return (text) => capitals(text).every(({ word, opens }) => read.has(word) || (opens && !names.has(word)));
+}
+
 /** Removes sentences that name something the reader hasn't met, and finds the quotes in the book. */
 export function check(
   given: AskAnswer,
@@ -167,22 +194,23 @@ export function check(
   marker: Place,
   passages: Piece[],
 ): Pick<Asked, "answer" | "trimmed" | "sources"> {
-  const read = wordsIn(
-    readSoFar(chapters, marker)
-      .map((p) => p.text)
-      .concat(asking.question, asking.about)
-      .join("\n"),
-  );
-  const names = namesIn(chapters);
-  const safe = (sentence: string) =>
-    capitals(sentence).every(({ word, opens }) => read.has(word) || (opens && !names.has(word)));
+  const safe = nameCheck(chapters, marker, `${asking.question} ${asking.about}`);
   const sentences =
     given.answer.trim().match(/\S[^]*?(?:(?<!\b(?:Mr|Mrs|Ms|Dr|St|Prof|Sir)\.)(?<=[.!?]["”’)]*)\s+|$)/g) ?? [];
   const kept = sentences.filter(safe);
 
-  const sources: Asked["sources"] = [];
-  for (const quote of given.quotes.slice(0, 3)) {
-    for (const piece of passages) {
+  return {
+    answer: kept.join("").trim(),
+    trimmed: kept.length < sentences.length,
+    sources: findQuotes(given.quotes.slice(0, 3), passages),
+  };
+}
+
+/** Finds quotes in some pieces of the book. Any that aren't there are dropped. */
+export function findQuotes(quotes: string[], pieces: Piece[]): Source[] {
+  const sources: Source[] = [];
+  for (const quote of quotes) {
+    for (const piece of pieces) {
       const at = finder(piece.text)(quote);
       if (!at) continue;
       const source = {
@@ -195,5 +223,5 @@ export function check(
       break;
     }
   }
-  return { answer: kept.join("").trim(), trimmed: kept.length < sentences.length, sources };
+  return sources;
 }

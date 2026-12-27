@@ -11,8 +11,15 @@ Never spoil anything:
 
 What to write:
 - An entry for each character and place that matters in this passage, with one to three facts worth remembering: who they are, how they are connected to others, what they want, what they do that matters. Skip passing mentions and small details.
-- Reuse the id of anyone or anywhere already listed. Give the fullest name the passage uses.
-- Only when the passage states outright that two listed entries are the same, report it under "same".
+- Give the fullest name the passage uses. Reuse the id of anyone or anywhere already listed.
+- A description isn't a name. "The strange man" in this passage may not be "the strange man" already listed. Reuse that id only if this passage carries on the same scene or makes it clear.
+
+When someone has more than one name:
+- If the passage describes someone and later names them, give the description and the name an entry each. Put each fact under what the passage was calling them at that point. Then report the two under "same".
+- Report "same" when any attentive reader would know it by the last line you quote. It doesn't have to be stated. Following the scene is enough: an old woman speaks of herself by name, and the book then uses that name for her.
+- A theory isn't enough. If two people share a limp, or it's only hinted at, say nothing about it anywhere.
+
+Quotes and summary:
 - Quotes are copied letter for letter from the passage, about 4 to 20 words, and long enough to appear only once.
 - A summary of what happens, in one or two plain sentences.
 - If the passage isn't part of the story, such as a title page, contents or a copyright notice, return empty lists and an empty summary.
@@ -28,7 +35,9 @@ export function POST(request: Request) {
     think: false,
     message: ({ passage, known }) =>
       `Already in the guide:\n${
-        known.map((k) => `${k.id} (${k.kind}): ${k.names.join(" / ")}`).join("\n") || "Nothing yet"
+        known
+          .map((k) => `${k.id} (${k.kind}): ${k.names.join(" / ")}${k.seen ? `. Not named yet. ${k.seen}` : ""}`)
+          .join("\n") || "Nothing yet"
       }\n\n<passage>\n${passage}\n</passage>`,
   });
 }

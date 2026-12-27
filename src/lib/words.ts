@@ -21,7 +21,10 @@ export function capitals(text: string): { word: string; opens: boolean }[] {
     .filter((match) => /^\p{Lu}/u.test(match[0]))
     .map((match) => ({
       word: plain(match[0]),
-      opens: /(^|[.!?…:]["”’)]*\s+|["“‘(]|\n)$/.test(text.slice(Math.max(0, match.index - 8), match.index)),
+      // The full stop in "Mr. Holmes" doesn't end a sentence.
+      opens: /(^|(?<!\b(?:Mr|Mrs|Ms|Dr|St|Prof))[.!?…:]["”’)]*\s+|["“‘(]|\n)$/.test(
+        text.slice(Math.max(0, match.index - 8), match.index),
+      ),
     }));
 }
 
@@ -72,4 +75,31 @@ function simplify(source: string): { text: string; from: number[] } {
     from.push(i);
   }
   return { text, from };
+}
+
+const FILLER = new Set(
+  "a an and at by for from her his in into its my of on or our that the their this to who whose with your".split(" "),
+);
+/** Titles many people share, so they don't tell you who someone is. */
+const TITLES = new Set(
+  `baron baroness brother captain colonel commander corporal count countess doctor dr duchess duke emperor empress father
+  general high judge king lady lieutenant lord madam madame major master miss mister mother mr mrs ms prince princess
+  private professor queen saint sergeant sir sister st uncle aunt`.split(/\s+/),
+);
+
+/** The words in a real name that tell you who it is. */
+export function nameWords(name: string): string[] {
+  return capitals(name)
+    .map(({ word }) => word)
+    .filter((word) => !FILLER.has(word) && !TITLES.has(word));
+}
+
+/**
+ * Whether some words may refer to someone. Any part of a real name will do, but a
+ * description such as "the old woman" has to be there in full.
+ */
+export function refersTo(words: Set<string>, name: { text: string; real?: boolean }): boolean {
+  if (name.real !== false) return nameWords(name.text).some((word) => words.has(word));
+  const all = [...wordsIn(name.text)].filter((word) => !FILLER.has(word));
+  return all.length > 0 && all.every((word) => words.has(word));
 }

@@ -4,8 +4,9 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { check, prepare } from "@/lib/ask";
 import type { AskAnswer } from "@/lib/ask-schema";
-import { ClaudeError, type ClaudeErrorCode, request } from "@/lib/claude-client";
+import { type ClaudeErrorCode, request } from "@/lib/claude-client";
 import { db } from "@/lib/db";
+import { problemWith } from "@/lib/storage";
 import type { Guide } from "@/lib/guide";
 import { reached } from "@/lib/marker";
 import type { Passage } from "@/lib/selection";
@@ -36,7 +37,7 @@ export function AskPanel(props: Props) {
   const { open, book, chapters, marker, guide, about, onDropAbout, chapterTitle, onOpenPlace, onSaveNote } = props;
   const [text, setText] = useState("");
   const [waiting, setWaiting] = useState<Asking | null>(null);
-  const [failed, setFailed] = useState<{ code: ClaudeErrorCode; asking: Asking } | null>(null);
+  const [failed, setFailed] = useState<{ code: ClaudeErrorCode | "full"; asking: Asking } | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const saved = useLiveQuery(() => db.asked.where("bookId").equals(book.id).sortBy("createdAt"), [book.id]);
   // If the marker is moved back, answers from further on would be spoilers.
@@ -70,7 +71,7 @@ export function AskPanel(props: Props) {
       });
     } catch (error) {
       console.error("Could not answer", error);
-      setFailed({ code: error instanceof ClaudeError ? error.code : "failed", asking });
+      setFailed({ code: problemWith(error), asking });
     } finally {
       setWaiting(null);
     }

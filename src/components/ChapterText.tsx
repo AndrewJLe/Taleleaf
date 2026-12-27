@@ -1,11 +1,18 @@
 import { memo } from "react";
 import { blockStarts } from "@/lib/text";
-import type { Block, Chapter, Note } from "@/lib/types";
+import type { Block, Chapter } from "@/lib/types";
+
+export interface Highlight {
+  /** The note it belongs to. */
+  id: string;
+  start: number;
+  end: number;
+}
 
 interface Props {
   chapter: Chapter;
   /** Highlights in this chapter. */
-  notes: Note[];
+  notes: Highlight[];
   /** A highlight to point out, after jumping to it. */
   activeId: string | null;
 }
@@ -42,7 +49,7 @@ function Styled({
 }: {
   block: Block;
   start: number;
-  notes: Note[];
+  notes: Highlight[];
   activeId: string | null;
 }) {
   if (block.marks.length === 0 && notes.length === 0) return block.text;

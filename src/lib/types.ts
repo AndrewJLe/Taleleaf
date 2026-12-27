@@ -31,7 +31,6 @@ export interface Book {
   id: string;
   title: string;
   author: string;
-  cover: Blob | null;
   /** Characters in each chapter. Enough to work out progress without loading the text. */
   chapterLengths: number[];
   /** The page you're on. */
@@ -40,8 +39,16 @@ export interface Book {
   marker: Place;
   /** Whether the reader has asked for the AI story guide. */
   guideOn?: boolean;
+  /** Tokens spent on guides that have since been replaced. */
+  guideSpent?: Tokens;
   addedAt: number;
   lastReadAt: number | null;
+}
+
+/** Kept apart from Book because a record is always written whole, and Book is saved on every page turn. */
+export interface BookCover {
+  bookId: string;
+  image: Blob;
 }
 
 /** Kept apart from Book so that listing the library never loads the text. */
@@ -52,7 +59,8 @@ export interface BookText {
 
 /**
  * A highlight, a note, or both. A note made without selecting text has an empty
- * quote, and `start` and `end` both hold the page it was written on.
+ * quote, and `start` and `end` both hold the page it was written on. Combining
+ * notes can leave one with several highlights: the first here, the rest in `more`.
  */
 export interface Note {
   id: string;
@@ -63,6 +71,35 @@ export interface Note {
   quote: string;
   text: string;
   createdAt: number;
+  more?: Source[];
+  /** Notes this one is linked to. A link counts from both sides. */
+  related?: string[];
+}
+
+/** Words in the book that back something up. */
+export interface Source {
+  chapter: number;
+  start: number;
+  end: number;
+  quote: string;
+}
+
+/** A change to the reader's notes, waiting for their yes or no. */
+export type Suggestion =
+  | { kind: "combine"; notes: { id: string; text: string }[]; text: string; proof?: Source[] }
+  | { kind: "link"; notes: [string, string]; why: string; proof?: Source[] }
+  | { kind: "fill"; note: string; text: string; source: Place };
+
+/** The latest tidy-up of a book's notes. */
+export interface Tidy {
+  bookId: string;
+  suggestions: Suggestion[];
+  /** Keys of suggestions the reader has refused. */
+  refused: string[];
+  /** Notes that were left out because there were too many. */
+  left: number;
+  /** How many suggestions there were to begin with. */
+  found?: number;
 }
 
 export interface Tokens {
@@ -81,7 +118,7 @@ export interface Asked {
   answer: string;
   /** Whether part of the answer was left out as a possible spoiler. */
   trimmed: boolean;
-  sources: { chapter: number; start: number; end: number; quote: string }[];
+  sources: Source[];
   /** How far the reader had read. The answer is hidden if the marker moves back before this. */
   marker: Place;
   createdAt: number;
@@ -94,16 +131,24 @@ export interface Stamped {
   at: number;
 }
 
+/** What someone or somewhere is called. */
+export interface Named extends Stamped {
+  /** False for a description, such as "the strange man", which could fit someone else elsewhere. */
+  real?: boolean;
+}
+
 /** What one stretch of a chapter adds to the story guide. See guide.ts. */
 export interface GuidePart {
   id: string;
   bookId: string;
+  /** The rules it was made with. See GUIDE_VERSION in guide.ts. */
+  version?: number;
   /** Position among all the book's stretches, from 0. */
   index: number;
   chapter: number;
   start: number;
   end: number;
-  entries: { id: string; kind: "character" | "place"; names: Stamped[]; facts: Stamped[] }[];
+  entries: { id: string; kind: "character" | "place"; names: Named[]; facts: Stamped[] }[];
   /** Two entries that turn out to be the same person or place. */
   merges: { from: string; into: string; at: number }[];
   summary: string;

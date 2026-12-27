@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { ClaudeErrorCode } from "@/lib/claude-client";
 
-const PROBLEMS: Record<ClaudeErrorCode, ReactNode> = {
+const PROBLEMS: Record<ClaudeErrorCode | "full", ReactNode> = {
   "no-key": (
     <>
       <p className="font-semibold">TaleLeaf needs a Claude API key</p>
@@ -24,11 +24,16 @@ const PROBLEMS: Record<ClaudeErrorCode, ReactNode> = {
   "no-credit": <p>Your Claude account is out of credit. Add some at platform.claude.com, then try again.</p>,
   "not-local": <p>For now, this only works at localhost on the computer that runs TaleLeaf.</p>,
   busy: <p>Claude is busy or can’t be reached. Everything so far is saved.</p>,
+  full: (
+    <p>
+      Your browser is out of storage space, so the answer couldn’t be saved. Free up some disk space, then try again.
+    </p>
+  ),
   failed: <p>Something went wrong. Everything so far is saved.</p>,
 };
 
 /** Says why Claude can’t answer, and how to fix it. */
-export function Problem({ code, onRetry }: { code: ClaudeErrorCode; onRetry: () => void }) {
+export function Problem({ code, onRetry }: { code: ClaudeErrorCode | "full"; onRetry: () => void }) {
   return (
     <div className="mb-5 rounded-lg bg-notice px-4 py-3">
       {PROBLEMS[code]}

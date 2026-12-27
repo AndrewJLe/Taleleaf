@@ -17,7 +17,7 @@ import { later, reached } from "@/lib/marker";
 import { Pages } from "@/lib/pages";
 import { offsetAt, type Passage, selectedPassage } from "@/lib/selection";
 import { TEXT_SIZES } from "@/lib/settings";
-import { inBookOrder, noteAt, progress } from "@/lib/text";
+import { highlightsOf, inBookOrder, noteAt, progress } from "@/lib/text";
 import type { Book, Chapter, Note, Place } from "@/lib/types";
 import { useGuide } from "@/lib/use-guide";
 import { useSettings } from "@/lib/use-settings";
@@ -61,7 +61,15 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
   const pages = laidOut?.chapter === chapter ? laidOut : null;
   const saved = useLiveQuery(() => db.notes.where("bookId").equals(book.id).toArray(), [book.id]);
   const notes = useMemo(() => inBookOrder(saved ?? []), [saved]);
-  const highlights = useMemo(() => notes.filter((n) => n.chapter === place.chapter && n.quote), [notes, place.chapter]);
+  const highlights = useMemo(
+    () =>
+      notes.flatMap((note) =>
+        highlightsOf(note)
+          .filter((h) => h.chapter === place.chapter)
+          .map(({ start, end }) => ({ id: note.id, start, end })),
+      ),
+    [notes, place.chapter],
+  );
   const chapterTitle = (index: number) => chapters[index]?.title || `Section ${index + 1}`;
   const guide = useGuide(book, chapters, marker);
   const textSize = TEXT_SIZES[useSettings().textSize];
@@ -199,8 +207,9 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
     setPassage(null);
   }
 
-  function openNote(note: Note) {
-    openPlace({ chapter: note.chapter, offset: note.start, noteId: note.id });
+  /** Shows a note's page, or the page of one of its other highlights. */
+  function openNote(note: Note, at: { chapter: number; start: number } = note) {
+    openPlace({ chapter: at.chapter, offset: at.start, noteId: note.id });
   }
 
   /** Shows a passage, asking first if it's on another page. */
@@ -439,6 +448,11 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
           }
           notes={
             <NotesPanel
+              book={book}
+              chapters={chapters}
+              marker={marker}
+              guide={guide.guide}
+              onOpenPlace={openPlace}
               open={tab === "notes"}
               notes={notes}
               chapterTitle={chapterTitle}

@@ -1,6 +1,7 @@
 import type { GuideAnswer, GuideRequest } from "./guide-schema";
 import { blockStarts, chapterLength, chapterText } from "./text";
-import type { Chapter, GuidePart, Place, Stamped } from "./types";
+import type { Chapter, GuidePart, Place, Stamped, Tokens } from "./types";
+import { capitals, finder, namesIn, wordsIn } from "./words";
 
 /**
  * The story guide, and the rules that keep it free of spoilers.
@@ -229,84 +230,11 @@ export function toPart(
   };
 }
 
-/** What the guide has cost so far, in US dollars, at Claude Haiku 5.5's prices. */
-export function costOf(parts: GuidePart[]): number {
+/** What some requests cost, in US dollars, at Claude Haiku 5.5's prices. */
+export function costOf(parts: { tokens: Tokens }[]): number {
   return parts.reduce((sum, p) => sum + (p.tokens.input * 0.1 + p.tokens.output * 0.5) / 1_000_000, 0);
 }
 
 function inOrder(parts: GuidePart[]): GuidePart[] {
   return [...parts].sort((a, b) => a.index - b.index);
-}
-
-const WORD = /[\p{L}\p{N}]+(?:[’'][\p{L}]+)*/gu;
-
-/** Lower case, with any possessive ending removed. */
-function plain(word: string): string {
-  return word.toLowerCase().replace(/[’']s$/, "");
-}
-
-function wordsIn(text: string): Set<string> {
-  // Books put invisible joiners inside words, and hyphens separate them.
-  const words = new Set<string>();
-  for (const [word] of text.replace(/[\u2060\u00ad\u200b]/g, "").matchAll(WORD)) words.add(plain(word));
-  return words;
-}
-
-/** Capitalised words in some text, and whether each one opens a sentence. */
-function capitals(text: string): { word: string; opens: boolean }[] {
-  return [...text.matchAll(WORD)]
-    .filter((match) => /^\p{Lu}/u.test(match[0]))
-    .map((match) => ({
-      word: plain(match[0]),
-      opens: /(^|[.!?…:]["”’)]*\s+|["“‘(]|\n)$/.test(text.slice(Math.max(0, match.index - 8), match.index)),
-    }));
-}
-
-const namesByBook = new WeakMap<Chapter[], Set<string>>();
-
-/** Words the whole book mostly writes with a capital, even mid-sentence: its names. */
-function namesIn(chapters: Chapter[]): Set<string> {
-  let names = namesByBook.get(chapters);
-  if (!names) {
-    const tally = new Map<string, number>();
-    const add = (word: string, by: number) => tally.set(word, (tally.get(word) ?? 0) + by);
-    for (const text of chapters.map(chapterText)) {
-      for (const { word, opens } of capitals(text)) if (!opens) add(word, 1);
-      for (const [word] of text.matchAll(WORD)) if (/^\p{Ll}/u.test(word)) add(plain(word), -1);
-    }
-    names = new Set([...tally].filter(([, count]) => count > 0).map(([word]) => word));
-    namesByBook.set(chapters, names);
-  }
-  return names;
-}
-
-/** Finds words in a passage, forgiving differences in quote marks, dashes, spacing and case. */
-function finder(passage: string) {
-  const { text, from } = simplify(passage);
-  return (words: string, which: "first" | "last" = "last"): { start: number; end: number } | null => {
-    const wanted = simplify(words).text.replace(/^[\s."'-]+|[\s."'-]+$/g, "");
-    if (wanted.length < 3) return null;
-    // If the words appear twice, the later place is the safe one.
-    const at = which === "last" ? text.lastIndexOf(wanted) : text.indexOf(wanted);
-    return at < 0 ? null : { start: from[at]!, end: from[at + wanted.length - 1]! + 1 };
-  };
-}
-
-/** Text in a plain form, with the original position of each character. */
-function simplify(source: string): { text: string; from: number[] } {
-  let text = "";
-  const from: number[] = [];
-  for (let i = 0; i < source.length; i++) {
-    let char = source[i]!;
-    if (/[\u2060\u00ad\u200b\ufeff]/.test(char)) continue;
-    if (/\s/.test(char)) char = " ";
-    else if (/[‘’‛′]/.test(char)) char = "'";
-    else if (/[“”„″]/.test(char)) char = '"';
-    else if (/[‐‑‒–—―]/.test(char)) char = "-";
-    if (char === " " && text.endsWith(" ")) continue;
-    const lower = char.toLowerCase();
-    text += lower.length === 1 ? lower : char;
-    from.push(i);
-  }
-  return { text, from };
 }

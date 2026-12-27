@@ -21,6 +21,7 @@ import { inBookOrder, noteAt, progress } from "@/lib/text";
 import type { Book, Chapter, Note, Place } from "@/lib/types";
 import { useGuide } from "@/lib/use-guide";
 import { useSettings } from "@/lib/use-settings";
+import { AskPanel } from "./AskPanel";
 import { ChapterMenu } from "./ChapterMenu";
 import { ChapterText } from "./ChapterText";
 import { DisplaySettings } from "./DisplaySettings";
@@ -47,6 +48,8 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
   const [tab, setTab] = useState<Tab | null>(null);
   const [passage, setPassage] = useState<(Passage & { chapter: number }) | null>(null);
   /** A passage the reader has asked to see, waiting for a yes. */
+  /** Selected text to ask about. */
+  const [askAbout, setAskAbout] = useState<Passage | null>(null);
   const [going, setGoing] = useState<(Place & { noteId?: string }) | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const frame = useRef<HTMLDivElement>(null);
@@ -287,7 +290,14 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
           >
             Guide
           </button>
-          {/* On a phone there's only room for one button, and Notes is a tab beside the guide. */}
+          {/* Smaller screens have less room for buttons. Ask and Notes are tabs beside the guide. */}
+          <button
+            className="btn-plain shrink-0 px-3.5 max-lg:hidden"
+            aria-expanded={tab === "ask"}
+            onClick={() => setTab(tab === "ask" ? null : "ask")}
+          >
+            Ask
+          </button>
           <button
             className="btn-plain shrink-0 px-3.5 max-sm:hidden"
             aria-expanded={tab === "notes"}
@@ -404,6 +414,29 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
               onOpenNote={openNote}
             />
           }
+          ask={
+            <AskPanel
+              open={tab === "ask"}
+              book={book}
+              chapters={chapters}
+              marker={marker}
+              guide={guide.guide}
+              about={askAbout}
+              onDropAbout={() => setAskAbout(null)}
+              chapterTitle={chapterTitle}
+              onOpenPlace={openPlace}
+              onSaveNote={(text) =>
+                addNote({
+                  bookId: book.id,
+                  chapter: place.chapter,
+                  start: place.offset,
+                  end: place.offset,
+                  quote: "",
+                  text,
+                })
+              }
+            />
+          }
           notes={
             <NotesPanel
               open={tab === "notes"}
@@ -426,6 +459,10 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
         onNote={(picked) => {
           setPassage({ ...picked, chapter: place.chapter });
           setTab("notes");
+        }}
+        onAsk={(picked) => {
+          setAskAbout(picked);
+          setTab("ask");
         }}
       />
       {going && (

@@ -4,7 +4,8 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { db } from "./db";
 import { guideAt, knownFor, type Stretch, stretchesOf, toPart } from "./guide";
-import type { GuideErrorCode, GuideResponse } from "./guide-schema";
+import { ClaudeError, type ClaudeErrorCode, request } from "./claude-client";
+import type { GuideAnswer } from "./guide-schema";
 import { chapterText } from "./text";
 import type { Book, Chapter, GuidePart, Place } from "./types";
 
@@ -18,7 +19,7 @@ export function useGuide(book: Book, chapters: Chapter[], marker: Place) {
   const saved = useLiveQuery(() => db.guide.where("bookId").equals(book.id).toArray(), [book.id]);
   const parts = saved ?? NONE;
   const stretches = useMemo(() => stretchesOf(chapters), [chapters]);
-  const [error, setError] = useState<GuideErrorCode | null>(null);
+  const [error, setError] = useState<ClaudeErrorCode | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   const position = useMemo(() => {
@@ -44,7 +45,7 @@ export function useGuide(book: Book, chapters: Chapter[], marker: Place) {
     readAhead(book.id, chapters, stretches, latest, stop.signal).catch((reason: unknown) => {
       if (stop.signal.aborted) return;
       console.error("The story guide stopped", reason);
-      setError(reason instanceof GuideError ? reason.code : "failed");
+      setError(reason instanceof ClaudeError ? reason.code : "failed");
     });
     return () => stop.abort();
   }, [working, attempt, book.id, chapters, stretches]);
@@ -69,12 +70,6 @@ export function useGuide(book: Book, chapters: Chapter[], marker: Place) {
 }
 
 export type GuideState = ReturnType<typeof useGuide>;
-
-class GuideError extends Error {
-  constructor(readonly code: GuideErrorCode) {
-    super(code);
-  }
-}
 
 /** Reads stretches in order until stopped. Only one tab does this for a book at a time. */
 async function readAhead(
@@ -117,16 +112,12 @@ async function store(part: GuidePart) {
 
 async function ask(body: object, signal: AbortSignal) {
   for (let tries = 1; ; tries++) {
-    const response = await fetch("/api/guide", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-      signal,
-    });
-    const result = (await response.json()) as GuideResponse;
-    if (!("error" in result)) return result;
-    if (result.error !== "busy" || tries === 3) throw new GuideError(result.error);
-    await wait(tries * 15_000, signal);
+    try {
+      return await request<GuideAnswer>("/api/guide", body, signal);
+    } catch (error) {
+      if (!(error instanceof ClaudeError) || error.code !== "busy" || tries === 3) throw error;
+      await wait(tries * 15_000, signal);
+    }
   }
 }
 

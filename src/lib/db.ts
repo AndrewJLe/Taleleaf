@@ -1,6 +1,6 @@
 import Dexie, { type EntityTable } from "dexie";
 import { chapterLength } from "./text";
-import type { Book, BookText, GuidePart, Note, ParsedBook, Place } from "./types";
+import type { Asked, Book, BookText, GuidePart, Note, ParsedBook, Place } from "./types";
 
 /** Books live in this browser only. Accounts and sync come later. */
 class TaleLeafDB extends Dexie {
@@ -8,6 +8,7 @@ class TaleLeafDB extends Dexie {
   texts!: EntityTable<BookText, "bookId">;
   notes!: EntityTable<Note, "id">;
   guide!: EntityTable<GuidePart, "id">;
+  asked!: EntityTable<Asked, "id">;
 
   constructor() {
     super("taleleaf");
@@ -22,6 +23,7 @@ class TaleLeafDB extends Dexie {
         }),
     );
     this.version(4).stores({ guide: "id, bookId" });
+    this.version(5).stores({ asked: "id, bookId" });
   }
 }
 
@@ -67,10 +69,11 @@ export async function saveReading(bookId: string, change: { place?: Place; marke
 }
 
 export async function removeBook(bookId: string): Promise<void> {
-  await db.transaction("rw", db.books, db.texts, db.notes, db.guide, async () => {
+  await db.transaction("rw", db.books, db.texts, db.notes, db.guide, db.asked, async () => {
     await db.books.delete(bookId);
     await db.texts.delete(bookId);
     await db.notes.where("bookId").equals(bookId).delete();
     await db.guide.where("bookId").equals(bookId).delete();
+    await db.asked.where("bookId").equals(bookId).delete();
   });
 }

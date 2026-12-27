@@ -4,6 +4,7 @@ import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 
 import { db } from "@/lib/db";
 import type { Passage } from "@/lib/selection";
 import type { Note } from "@/lib/types";
+import { Quote } from "./Quote";
 
 interface Props {
   open: boolean;
@@ -216,13 +217,5 @@ function NoteBox({
       }}
       className="block w-full resize-y rounded-lg border border-edge bg-page px-3 py-2.5"
     />
-  );
-}
-
-function Quote({ text }: { text: string }) {
-  return (
-    <span className="line-clamp-4 font-serif">
-      <span className="box-decoration-clone bg-note px-1 py-0.5 text-ink">{text}</span>
-    </span>
   );
 }

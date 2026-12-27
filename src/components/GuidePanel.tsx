@@ -2,9 +2,9 @@
 
 import type { ReactNode } from "react";
 import { costOf, type GuideEntry } from "@/lib/guide";
-import type { GuideErrorCode } from "@/lib/guide-schema";
 import type { Note, Place } from "@/lib/types";
 import type { GuideState } from "@/lib/use-guide";
+import { Problem } from "./Problem";
 
 interface Props {
   state: GuideState;
@@ -151,43 +151,6 @@ function Invitation({ onStart }: { onStart: () => void }) {
       </p>
       <button className="btn-main mt-4" onClick={onStart}>
         Start the guide
-      </button>
-    </div>
-  );
-}
-
-const PROBLEMS: Record<GuideErrorCode, ReactNode> = {
-  "no-key": (
-    <>
-      <p className="font-semibold">The guide needs a Claude API key</p>
-      <ol className="mt-2 list-decimal space-y-1 pl-5">
-        <li>
-          Create a key at{" "}
-          <a className="text-leaf underline" href="https://platform.claude.com" target="_blank" rel="noreferrer">
-            platform.claude.com
-          </a>
-          .
-        </li>
-        <li>
-          In the project folder, copy <code>.env.example</code> to <code>.env.local</code> and paste the key into it.
-        </li>
-        <li>Save the file, wait a moment, then try again.</li>
-      </ol>
-    </>
-  ),
-  "bad-key": <p>Claude didn’t accept your API key. Check the one in .env.local, then try again.</p>,
-  "no-credit": <p>Your Claude account is out of credit. Add some at platform.claude.com, then try again.</p>,
-  "not-local": <p>For now, the guide only works at localhost on the computer that runs TaleLeaf.</p>,
-  busy: <p>Claude is busy or can’t be reached. Everything so far is saved.</p>,
-  failed: <p>Something went wrong, so the guide has stopped. Everything so far is saved.</p>,
-};
-
-function Problem({ code, onRetry }: { code: GuideErrorCode; onRetry: () => void }) {
-  return (
-    <div className="mb-5 rounded-lg bg-notice px-4 py-3">
-      {PROBLEMS[code]}
-      <button className="mt-1 min-h-11 font-semibold text-leaf hover:underline" onClick={onRetry}>
-        Try again
       </button>
     </div>
   );

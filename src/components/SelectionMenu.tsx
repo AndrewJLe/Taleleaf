@@ -9,13 +9,14 @@ interface Props {
   read: () => Passage | null;
   onHighlight: (passage: Passage) => void;
   onNote: (passage: Passage) => void;
+  onAsk: (passage: Passage) => void;
 }
 
-const WIDTH = 220;
+const WIDTH = 270;
 const HEIGHT = 44;
 
 /** The small menu that appears by selected text. */
-export function SelectionMenu({ frame, read, onHighlight, onNote }: Props) {
+export function SelectionMenu({ frame, read, onHighlight, onNote, onAsk }: Props) {
   const [menu, setMenu] = useState<{ passage: Passage; left: number; top: number } | null>(null);
 
   useEffect(() => {
@@ -104,6 +105,9 @@ export function SelectionMenu({ frame, read, onHighlight, onNote }: Props) {
       </button>
       <button className="flex-1 border-l border-page/25 font-semibold hover:bg-page/15" onClick={choose(onNote)}>
         Add note
+      </button>
+      <button className="flex-1 border-l border-page/25 font-semibold hover:bg-page/15" onClick={choose(onAsk)}>
+        Ask
       </button>
     </div>
   );

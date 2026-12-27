@@ -37,7 +37,3 @@ export const GuideAnswer = z.object({
 
 export type GuideRequest = z.infer<typeof GuideRequest>;
 export type GuideAnswer = z.infer<typeof GuideAnswer>;
-
-export type GuideErrorCode = "no-key" | "bad-key" | "no-credit" | "not-local" | "busy" | "failed";
-export type GuideResponse =
-  { answer: GuideAnswer | null; tokens: { input: number; output: number } } | { error: GuideErrorCode };

@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 
-export type Tab = "guide" | "notes";
+export type Tab = "guide" | "ask" | "notes";
 const TABS: { id: Tab; label: string }[] = [
   { id: "guide", label: "Guide" },
+  { id: "ask", label: "Ask" },
   { id: "notes", label: "Notes" },
 ];
 
@@ -11,14 +12,15 @@ interface Props {
   onTab: (tab: Tab) => void;
   onClose: () => void;
   guide: ReactNode;
+  ask: ReactNode;
   notes: ReactNode;
 }
 
-/** The panel beside the page. Both tabs stay loaded, so a half-written note isn't lost. */
+/** The panel beside the page. All tabs stay loaded, so a half-written note isn't lost. */
 export function SidePanel({ tab, onTab, onClose, ...content }: Props) {
   return (
     <aside
-      aria-label="Guide and notes"
+      aria-label="Guide, questions and notes"
       hidden={!tab}
       className="fixed inset-0 z-10 flex flex-col bg-panel [[hidden]]:hidden lg:static lg:w-[380px] lg:shrink-0 lg:border-l lg:border-line"
     >

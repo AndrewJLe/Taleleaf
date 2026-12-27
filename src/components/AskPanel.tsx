@@ -1,0 +1,240 @@
+"use client";
+
+import { useLiveQuery } from "dexie-react-hooks";
+import { type FormEvent, useEffect, useRef, useState } from "react";
+import { check, prepare } from "@/lib/ask";
+import type { AskAnswer } from "@/lib/ask-schema";
+import { ClaudeError, type ClaudeErrorCode, request } from "@/lib/claude-client";
+import { db } from "@/lib/db";
+import type { Guide } from "@/lib/guide";
+import { reached } from "@/lib/marker";
+import type { Passage } from "@/lib/selection";
+import type { Asked, Book, Chapter, Place } from "@/lib/types";
+import { Problem } from "./Problem";
+import { Quote } from "./Quote";
+
+interface Props {
+  open: boolean;
+  book: Book;
+  chapters: Chapter[];
+  marker: Place;
+  guide: Guide;
+  /** Selected text the question is about. */
+  about: Passage | null;
+  onDropAbout: () => void;
+  chapterTitle: (chapter: number) => string;
+  onOpenPlace: (place: Place) => void;
+  onSaveNote: (text: string) => Promise<unknown>;
+}
+
+interface Asking {
+  question: string;
+  about: string;
+}
+
+export function AskPanel(props: Props) {
+  const { open, book, chapters, marker, guide, about, onDropAbout, chapterTitle, onOpenPlace, onSaveNote } = props;
+  const [text, setText] = useState("");
+  const [waiting, setWaiting] = useState<Asking | null>(null);
+  const [failed, setFailed] = useState<{ code: ClaudeErrorCode; asking: Asking } | null>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const saved = useLiveQuery(() => db.asked.where("bookId").equals(book.id).sortBy("createdAt"), [book.id]);
+  // If the marker is moved back, answers from further on would be spoilers.
+  const visible = (saved ?? []).filter((a) => reached(marker, a.marker, book.chapterLengths));
+
+  useEffect(() => {
+    if (open) box.current?.focus();
+  }, [open, about]);
+
+  async function ask(asking: Asking) {
+    if (waiting) return;
+    setWaiting(asking);
+    setFailed(null);
+    try {
+      const { request: body, passages } = prepare(asking, chapters, marker, guide, visible, chapterTitle);
+      const { answer, tokens } = await request<AskAnswer>("/api/ask", body);
+      const checked = answer
+        ? check(answer, asking, chapters, marker, passages)
+        : { answer: "", trimmed: false, sources: [] };
+      const record: Asked = {
+        ...asking,
+        ...checked,
+        id: crypto.randomUUID(),
+        bookId: book.id,
+        marker,
+        createdAt: Date.now(),
+        tokens,
+      };
+      await db.transaction("rw", db.books, db.asked, async () => {
+        if (await db.books.get(book.id)) await db.asked.add(record);
+      });
+    } catch (error) {
+      console.error("Could not answer", error);
+      setFailed({ code: error instanceof ClaudeError ? error.code : "failed", asking });
+    } finally {
+      setWaiting(null);
+    }
+  }
+
+  function submit(event?: FormEvent) {
+    event?.preventDefault();
+    const question = text.trim();
+    if (!question || waiting) return;
+    setText("");
+    onDropAbout();
+    void ask({ question, about: about?.quote ?? "" });
+  }
+
+  const someone = guide.characters[0]?.name;
+  const ideas = [someone && `Who is ${someone}?`, "What just happened?", "Remind me of the story so far"];
+
+  return (
+    <div>
+      <form onSubmit={submit}>
+        {about && (
+          <div className="mb-3">
+            <Quote text={about.quote} />
+            <button type="button" className="mt-1 min-h-8 text-sm text-muted hover:underline" onClick={onDropAbout}>
+              Don’t ask about this passage
+            </button>
+          </div>
+        )}
+        <label htmlFor="question" className="mb-1.5 block font-semibold">
+          {about ? "Your question about this passage" : "Ask about the story so far"}
+        </label>
+        <textarea
+          id="question"
+          ref={box}
+          rows={2}
+          maxLength={2000}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              submit();
+            }
+          }}
+          className="block w-full resize-y rounded-lg border border-edge bg-page px-3 py-2.5"
+        />
+        <button className="btn-main mt-2" disabled={!text.trim() || waiting !== null}>
+          Ask
+        </button>
+      </form>
+
+      <div role="status">
+        {waiting && (
+          <div className="mt-5">
+            <p className="font-semibold">{waiting.question}</p>
+            <p className="mt-1 animate-pulse text-muted motion-reduce:animate-none">
+              Looking back through what you’ve read…
+            </p>
+          </div>
+        )}
+        {failed && (
+          <div className="mt-5">
+            <p className="mb-2 font-semibold">{failed.asking.question}</p>
+            <Problem code={failed.code} onRetry={() => void ask(failed.asking)} />
+          </div>
+        )}
+      </div>
+
+      {saved && visible.length === 0 && !waiting && !failed && (
+        <div className="mt-5">
+          <div className="flex flex-col items-start gap-2">
+            {ideas.map(
+              (idea) =>
+                idea && (
+                  <button
+                    key={idea}
+                    className="min-h-11 rounded-lg border border-line px-3.5 text-left hover:bg-shell"
+                    onClick={() => void ask({ question: idea, about: "" })}
+                  >
+                    {idea}
+                  </button>
+                ),
+            )}
+          </div>
+          <p className="mt-5 text-sm text-muted">
+            Each question sends Claude a few passages from pages you’ve read, and what your guide knows so far. Nothing
+            after your reading marker is sent. A question usually costs a fraction of a cent.
+          </p>
+        </div>
+      )}
+
+      <ul className="mt-5">
+        {visible.toReversed().map((item) => (
+          <Answer
+            key={item.id}
+            item={item}
+            chapterTitle={chapterTitle}
+            onOpenPlace={onOpenPlace}
+            onSaveNote={() => onSaveNote(`${item.question}\n${item.answer}`)}
+          />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function Answer({
+  item,
+  chapterTitle,
+  onOpenPlace,
+  onSaveNote,
+}: Pick<Props, "chapterTitle" | "onOpenPlace"> & { item: Asked; onSaveNote: () => Promise<unknown> }) {
+  const [noted, setNoted] = useState<"saved" | "failed" | null>(null);
+
+  return (
+    <li className="-mx-5 border-t border-line px-5 pt-4 pb-1.5">
+      {item.about && (
+        <div className="mb-1.5">
+          <Quote text={item.about} />
+        </div>
+      )}
+      <h3 className="font-semibold wrap-break-word">{item.question}</h3>
+      {item.answer && <p className="mt-1.5 whitespace-pre-wrap wrap-break-word">{item.answer}</p>}
+      {(item.trimmed || !item.answer) && (
+        <p className="mt-1.5 text-sm text-muted">
+          {!item.trimmed
+            ? "Claude didn’t answer this one. Try asking it another way."
+            : `${item.answer ? "Part of this answer" : "This answer"} was left out because it used a name that hasn’t come up in what you’ve read.`}
+        </p>
+      )}
+      {item.answer && item.sources.length > 0 && (
+        <ul className="mt-2">
+          {item.sources.map((source) => (
+            <li key={`${source.chapter}:${source.start}`}>
+              <button
+                className="block w-full py-1.5 text-left hover:underline"
+                onClick={() => onOpenPlace({ chapter: source.chapter, offset: source.start })}
+              >
+                <span className="line-clamp-2 font-serif">“{source.quote.replace(/^[“"]|[”"]$/g, "")}”</span>
+                <span className="block text-sm text-muted">{chapterTitle(source.chapter)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="flex gap-4 text-sm text-muted">
+        {item.answer && (
+          <button
+            className="min-h-11 enabled:hover:text-ink enabled:hover:underline"
+            disabled={noted === "saved"}
+            onClick={() =>
+              void onSaveNote().then(
+                () => setNoted("saved"),
+                () => setNoted("failed"),
+              )
+            }
+          >
+            {noted === "saved" ? "Saved to notes" : noted === "failed" ? "Didn’t save. Try again" : "Save to notes"}
+          </button>
+        )}
+        <button className="min-h-11 hover:text-ink hover:underline" onClick={() => void db.asked.delete(item.id)}>
+          Delete
+        </button>
+      </div>
+    </li>
+  );
+}

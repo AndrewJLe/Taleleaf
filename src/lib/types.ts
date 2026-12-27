@@ -65,6 +65,29 @@ export interface Note {
   createdAt: number;
 }
 
+export interface Tokens {
+  input: number;
+  output: number;
+}
+
+/** A question about the story, with its answer. */
+export interface Asked {
+  id: string;
+  bookId: string;
+  question: string;
+  /** Selected text the question is about, or "". */
+  about: string;
+  /** Empty if nothing in the answer could be shown. */
+  answer: string;
+  /** Whether part of the answer was left out as a possible spoiler. */
+  trimmed: boolean;
+  sources: { chapter: number; start: number; end: number; quote: string }[];
+  /** How far the reader had read. The answer is hidden if the marker moves back before this. */
+  marker: Place;
+  createdAt: number;
+  tokens: Tokens;
+}
+
 /** Words from the guide, and the offset a reader must have reached to see them. */
 export interface Stamped {
   text: string;
@@ -86,7 +109,7 @@ export interface GuidePart {
   summary: string;
   /** Claude gave no usable answer for this stretch, so the guide has a gap here. */
   skipped?: boolean;
-  tokens: { input: number; output: number };
+  tokens: Tokens;
 }
 
 export interface ParsedBook {

@@ -22,15 +22,18 @@ Then open http://localhost:3000.
 | `npm run typecheck` | Checks types                        |
 | `npm run build`     | Makes a production build            |
 
-## Story guide
+## Story guide and questions
 
-The guide uses Claude and needs an API key. Create one at [platform.claude.com](https://platform.claude.com), copy
+Both use Claude and need an API key. Create one at [platform.claude.com](https://platform.claude.com), copy
 `.env.example` to `.env.local`, and paste the key into it. Git ignores `.env.local`. Only pages opened at localhost can
 use the key.
 
-It reads the book once, in order, staying about 20 pages ahead of you. Claude must quote the book for every fact. The
+The guide reads the book once, in order, staying about 20 pages ahead of you. Claude must quote the book for every fact. The
 app finds that quote, hides the fact until you've read it, and drops facts whose quote isn't in the book or that use a
 name you haven't met. It can't tell when a real quote doesn't support what Claude says about it.
+
+A question sends Claude a few passages picked to suit it, plus what the guide knows. Nothing after your reading marker
+is sent. Claude may still recognise a famous book, so sentences that use a name you haven't met are left out.
 
 ## Features
 
@@ -39,30 +42,32 @@ name you haven't met. It can't tell when a real quote doesn't support what Claud
 - [x] 3. Highlights and notes, with links back to the passage
 - [x] 4. Reading marker: tracks how far you've really read, even if you skip ahead
 - [x] 5. Story guide: characters, places and summaries, filled in by AI as you read
-- [ ] 6. Ask questions about the story so far
+- [x] 6. Ask questions about the story so far
 - [ ] 7. Tidy up: suggestions for combining and linking notes
 - [ ] 8. Accounts and sync, then publishing
 
 ## How it works
 
-- Books are kept in the browser (IndexedDB). A book's text is only sent to Claude if you start its story guide.
+- Books are kept in the browser (IndexedDB). A book's text is only sent to Claude if you start its story guide or ask about it.
 - An EPUB is turned into plain text plus italics and bold when you add it. Its own HTML is never shown.
 - Every place in a book is a chapter number and a character offset (`src/lib/types.ts`). It stays exact when the
   screen or text size changes, and notes and the spoiler limit will use the same offsets.
 
-| Path                            | What's there                                       |
-| ------------------------------- | -------------------------------------------------- |
-| `src/lib/epub.ts`               | Reads EPUB files                                   |
-| `src/lib/db.ts`                 | Saves books, notes and your place                  |
-| `src/lib/marker.ts`             | Decides what counts as read                        |
-| `src/lib/guide.ts`              | Decides what the story guide may show, and when    |
-| `src/lib/use-guide.ts`          | Runs the guide a little ahead of the reader        |
-| `src/app/api/guide/route.ts`    | Asks Claude, using your key                        |
-| `src/lib/settings.ts`           | Remembers the reading mode and text size           |
-| `src/lib/pages.ts`              | Turns character offsets into page numbers and back |
-| `src/components/Library.tsx`    | The library screen                                 |
-| `src/components/Reader.tsx`     | The reading screen                                 |
-| `src/components/NotesPanel.tsx` | Notes beside the page                              |
+| Path                            | What's there                                                  |
+| ------------------------------- | ------------------------------------------------------------- |
+| `src/lib/epub.ts`               | Reads EPUB files                                              |
+| `src/lib/db.ts`                 | Saves books, notes and your place                             |
+| `src/lib/marker.ts`             | Decides what counts as read                                   |
+| `src/lib/guide.ts`              | Decides what the story guide may show, and when               |
+| `src/lib/use-guide.ts`          | Runs the guide a little ahead of the reader                   |
+| `src/lib/ask.ts`                | Picks what a question sends, and checks the answer            |
+| `src/lib/claude.ts`             | Asks Claude, using your key                                   |
+| `src/app/api/guide/route.ts`    | Instructions for the guide. `api/ask` has those for questions |
+| `src/lib/settings.ts`           | Remembers the reading mode and text size                      |
+| `src/lib/pages.ts`              | Turns character offsets into page numbers and back            |
+| `src/components/Library.tsx`    | The library screen                                            |
+| `src/components/Reader.tsx`     | The reading screen                                            |
+| `src/components/NotesPanel.tsx` | Notes beside the page                                         |
 
 ## Sample book
 

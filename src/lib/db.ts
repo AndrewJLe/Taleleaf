@@ -12,6 +12,14 @@ class TaleLeafDB extends Dexie {
     super("taleleaf");
     this.version(1).stores({ books: "id, addedAt, lastReadAt", texts: "bookId" });
     this.version(2).stores({ notes: "id, bookId" });
+    this.version(3).upgrade((tx) =>
+      tx
+        .table<Book>("books")
+        .toCollection()
+        .modify((book) => {
+          book.marker = book.place;
+        }),
+    );
   }
 }
 
@@ -43,6 +51,7 @@ export async function addBook(parsed: ParsedBook): Promise<string> {
       cover: parsed.cover,
       chapterLengths,
       place: { chapter: 0, offset: 0 },
+      marker: { chapter: 0, offset: 0 },
       addedAt: Date.now(),
       lastReadAt: null,
     });
@@ -51,8 +60,8 @@ export async function addBook(parsed: ParsedBook): Promise<string> {
   });
 }
 
-export async function savePlace(bookId: string, place: Place): Promise<void> {
-  await db.books.update(bookId, { place, lastReadAt: Date.now() });
+export async function saveReading(bookId: string, change: { place?: Place; marker?: Place }): Promise<void> {
+  await db.books.update(bookId, { ...change, lastReadAt: Date.now() });
 }
 
 export async function removeBook(bookId: string): Promise<void> {

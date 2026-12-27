@@ -12,16 +12,19 @@ import {
   useRef,
   useState,
 } from "react";
-import { addNote, db, savePlace } from "@/lib/db";
+import { addNote, db, saveReading } from "@/lib/db";
+import { later, reached } from "@/lib/marker";
 import { Pages } from "@/lib/pages";
 import { offsetAt, type Passage, selectedPassage } from "@/lib/selection";
 import { TEXT_SIZES } from "@/lib/settings";
-import { chapterLength, inBookOrder, noteAt, progress } from "@/lib/text";
+import { inBookOrder, noteAt, progress } from "@/lib/text";
 import type { Book, Chapter, Note, Place } from "@/lib/types";
 import { useSettings } from "@/lib/use-settings";
+import { ChapterMenu } from "./ChapterMenu";
 import { ChapterText } from "./ChapterText";
 import { DisplaySettings } from "./DisplaySettings";
 import { GoToPassage } from "./GoToPassage";
+import { MarkerPanel } from "./MarkerPanel";
 import { NotesPanel } from "./NotesPanel";
 import { SelectionMenu } from "./SelectionMenu";
 
@@ -33,8 +36,10 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
     offset: book.place.offset,
   }));
   const [size, setSize] = useState({ width: 0, height: 0 });
-  const [pages, setPages] = useState<Pages | null>(null);
-  /** Where you were reading before you followed a note. Your saved place stays there until you return. */
+  const [laidOut, setLaidOut] = useState<Pages | null>(null);
+  /** The end of the last page really read. */
+  const [marker, setMarker] = useState<Place>(book.marker);
+  /** Where you were before jumping elsewhere. Your saved place stays there until you return. */
   const [returnTo, setReturnTo] = useState<Place | null>(null);
   const [notesOpen, setNotesOpen] = useState(false);
   const [passage, setPassage] = useState<(Passage & { chapter: number }) | null>(null);
@@ -45,6 +50,8 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
   const touch = useRef<{ x: number; y: number } | null>(null);
 
   const chapter = chapters[place.chapter]!;
+  // Right after a change of chapter, the last measurements are for the wrong text.
+  const pages = laidOut?.chapter === chapter ? laidOut : null;
   const saved = useLiveQuery(() => db.notes.where("bookId").equals(book.id).toArray(), [book.id]);
   const notes = useMemo(() => inBookOrder(saved ?? []), [saved]);
   const highlights = useMemo(() => notes.filter((n) => n.chapter === place.chapter && n.quote), [notes, place.chapter]);
@@ -66,7 +73,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
     if (!flow.current || size.width === 0) return;
     let live = true;
     const layOut = () => {
-      if (live && flow.current) setPages(new Pages(flow.current, size.width + GAP, chapter));
+      if (live && flow.current) setLaidOut(new Pages(flow.current, size.width + GAP, chapter));
     };
     layOut();
     if (document.fonts.status !== "loaded") void document.fonts.ready.then(layOut);
@@ -79,16 +86,40 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
     document.title = `${book.title} · TaleLeaf`;
   }, [book.title]);
 
+  const save = useCallback(
+    (change: { place?: Place; marker?: Place }) => {
+      saveReading(book.id, change).catch((e) => console.error("Could not save your place", e));
+    },
+    [book.id],
+  );
+
+  /** Moves to a page as part of reading, rather than as a jump. */
   const go = useCallback(
     (next: Place) => {
       setPlace(next);
-      if (returnTo) return;
-      savePlace(book.id, next).catch((e) => console.error("Could not save your place", e));
+      if (!returnTo) save({ place: next });
     },
-    [book.id, returnTo],
+    [returnTo, save],
   );
 
+  /** Moves elsewhere in the book, remembering where you were. */
+  function jump(next: Place) {
+    setReturnTo(returnTo ?? place);
+    setPlace(next);
+  }
+
+  /** Makes this page the one you're reading, wherever you came from. */
+  function readFrom(next: Place, newMarker?: Place) {
+    setReturnTo(null);
+    setPlace(next);
+    if (newMarker) setMarker(newMarker);
+    save({ place: next, ...(newMarker && { marker: newMarker }) });
+  }
+
   const page = pages?.pageOf(place.offset) ?? 0;
+  const ahead = !reached(marker, place, book.chapterLengths);
+  const markerHere =
+    pages !== null && marker.chapter === place.chapter && pages.pageOf(Math.max(0, marker.offset - 1)) === page;
   const atStart = place.chapter === 0 && page === 0;
   const atEnd = place.chapter === chapters.length - 1 && pages !== null && page >= pages.count - 1;
 
@@ -110,11 +141,28 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
     [book.chapterLengths, chapters.length, go, pages, place],
   );
 
+  // Reading on from the marker brings it to the end of the page. Pages can shift
+  // while the book's font is still loading, so wait for that first.
+  useEffect(() => {
+    if (!pages || ahead || document.fonts.status !== "loaded") return;
+    const end = { chapter: place.chapter, offset: pages.endOf(pages.pageOf(place.offset)) };
+    if (later(marker, end) === marker) return;
+    setMarker(end);
+    save({ marker: end });
+  }, [ahead, marker, pages, place, save]);
+
+  // Turning pages back to where you were ends the detour.
+  useEffect(() => {
+    if (!pages || ahead || returnTo?.chapter !== place.chapter) return;
+    if (pages.pageOf(returnTo.offset) !== pages.pageOf(place.offset)) return;
+    setReturnTo(null);
+    setPlace(returnTo);
+  }, [ahead, pages, place, returnTo]);
+
   /** The selected text on this page. */
   const readPassage = useCallback(() => {
     if (!flow.current || !pages) return null;
-    const to = page + 1 < pages.count ? pages.startOf(page + 1) : chapterLength(chapter);
-    return selectedPassage(window.getSelection(), flow.current, chapter, pages.startOf(page), to);
+    return selectedPassage(window.getSelection(), flow.current, chapter, pages.startOf(page), pages.endOf(page));
   }, [chapter, page, pages]);
 
   /** Marks a note on the page and in the panel for a moment. */
@@ -151,8 +199,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
   }
 
   function goToNote(note: Note) {
-    setReturnTo(returnTo ?? place);
-    setPlace({ chapter: note.chapter, offset: note.start });
+    jump({ chapter: note.chapter, offset: note.start });
     setGoing(null);
     pointOut(note.id);
     showPage();
@@ -211,21 +258,18 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
           <h1 className="hidden truncate font-semibold sm:block">{book.title}</h1>
         </div>
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-          <select
-            aria-label="Chapter"
-            value={place.chapter}
-            onChange={(e) => {
-              go({ chapter: Number(e.target.value), offset: 0 });
-              e.target.blur();
+          <ChapterMenu
+            titles={chapters.map((_, i) => chapterTitle(i))}
+            current={place.chapter}
+            position={pages ? `Page ${page + 1} of ${pages.count}` : ""}
+            marked={marker.chapter}
+            onPick={(index) => {
+              const next = { chapter: index, offset: 0 };
+              // Starting the next chapter when you've finished this one is just reading on.
+              if (index > marker.chapter && reached(marker, next, book.chapterLengths)) go(next);
+              else jump(next);
             }}
-            className="min-h-11 min-w-0 flex-1 truncate rounded-lg border border-edge bg-panel px-3 sm:max-w-xs"
-          >
-            {chapters.map((_, i) => (
-              <option key={i} value={i}>
-                {chapterTitle(i)}
-              </option>
-            ))}
-          </select>
+          />
           <button
             className="btn-plain shrink-0 px-3.5"
             aria-expanded={notesOpen}
@@ -242,7 +286,9 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
         <div className="flex min-w-0 flex-1 flex-col">
           {returnTo && (
             <div className="flex flex-wrap items-center justify-center gap-x-5 border-b border-line bg-notice px-4 py-1 text-center">
-              <span>You’re looking at a note’s passage.</span>
+              <span>
+                {ahead ? "You’ve skipped ahead, so this doesn’t count as read." : "You’ve moved away from your place."}
+              </span>
               <span className="flex gap-1">
                 <button
                   className="min-h-11 rounded-lg px-3 font-semibold text-leaf hover:underline"
@@ -255,12 +301,11 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
                 </button>
                 <button
                   className="min-h-11 rounded-lg px-3 hover:underline"
-                  onClick={() => {
-                    setReturnTo(null);
-                    savePlace(book.id, place).catch((e) => console.error("Could not save your place", e));
-                  }}
+                  onClick={() =>
+                    readFrom(place, ahead && pages ? { chapter: place.chapter, offset: pages.endOf(page) } : undefined)
+                  }
                 >
-                  Read from here
+                  {ahead ? "I’ve read up to here" : "Read from here"}
                 </button>
               </span>
             </div>
@@ -301,7 +346,15 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
             <button className="btn-plain" disabled={atStart} onClick={() => turn(-1)}>
               Previous
             </button>
-            <p className="text-center text-sm text-muted" aria-live="polite">
+            <MarkerPanel
+              chapterTitle={chapterTitle(marker.chapter)}
+              percent={percent(progress(book.chapterLengths, marker))}
+              onThisPage={markerHere}
+              onGo={() => readFrom({ chapter: marker.chapter, offset: Math.max(0, marker.offset - 1) })}
+              onMoveHere={() => {
+                if (pages) readFrom(place, { chapter: place.chapter, offset: pages.endOf(page) });
+              }}
+            >
               {pages && (
                 <>
                   Page {page + 1} of {pages.count}
@@ -309,10 +362,11 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
                   <span className="mx-1.5" aria-hidden>
                     ·
                   </span>
-                  {Math.round((atEnd ? 1 : progress(book.chapterLengths, place)) * 100)}% of book
+                  {percent(progress(book.chapterLengths, { chapter: place.chapter, offset: pages.endOf(page) }))}%
+                  <span className="hidden sm:inline"> of book</span>
                 </>
               )}
-            </p>
+            </MarkerPanel>
             <button className="btn-plain" disabled={atEnd} onClick={() => turn(1)}>
               Next
             </button>
@@ -345,4 +399,9 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
       )}
     </div>
   );
+}
+
+/** Never shows 100% until it really is. */
+function percent(share: number): number {
+  return share === 1 ? 100 : Math.min(99, Math.round(share * 100));
 }

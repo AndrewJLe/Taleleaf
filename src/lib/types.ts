@@ -34,7 +34,10 @@ export interface Book {
   cover: Blob | null;
   /** Characters in each chapter. Enough to work out progress without loading the text. */
   chapterLengths: number[];
+  /** The page you're on. */
   place: Place;
+  /** The end of the last page you've really read. See marker.ts. */
+  marker: Place;
   addedAt: number;
   lastReadAt: number | null;
 }

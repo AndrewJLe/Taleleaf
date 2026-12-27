@@ -13,7 +13,7 @@ export class Pages {
   constructor(
     private readonly flow: HTMLElement,
     private readonly step: number,
-    chapter: Chapter,
+    readonly chapter: Chapter,
   ) {
     this.length = chapterLength(chapter);
     this.count = this.length === 0 ? 1 : this.pageOf(this.length - 1) + 1;
@@ -41,6 +41,12 @@ export class Pages {
       else low = middle + 1;
     }
     return low;
+  }
+
+  /** Just past the last character on a page. */
+  endOf(page: number): number {
+    const next = this.startOf(page + 1);
+    return this.pageOf(next) > page ? next : this.length;
   }
 
   private locate(offset: number): { node: Text; at: number; block: HTMLElement } | null {

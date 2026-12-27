@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { beforeEach, expect, it } from "vitest";
-import { addBook, db, removeBook, savePlace } from "@/lib/db";
+import { addBook, db, removeBook, saveReading } from "@/lib/db";
 import { blockStarts, chapterLength, progress } from "@/lib/text";
 import type { ParsedBook } from "@/lib/types";
 
@@ -34,7 +34,7 @@ it("measures places and progress", () => {
 
 it("keeps one copy of a book and remembers the place", async () => {
   const id = await addBook(book);
-  await savePlace(id, { chapter: 1, offset: 3 });
+  await saveReading(id, { place: { chapter: 1, offset: 3 } });
   expect(await addBook(book)).toBe(id);
   expect(await db.books.count()).toBe(1);
   expect((await db.books.get(id))?.place).toEqual({ chapter: 1, offset: 3 });

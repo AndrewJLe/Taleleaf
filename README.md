@@ -27,7 +27,7 @@ Then open http://localhost:3000.
 - [x] 1. Add an EPUB and read it. TaleLeaf remembers your place.
 - [x] 2. Reading modes: Light, Yellow, Sunset and Dark, plus text size
 - [x] 3. Highlights and notes, with links back to the passage
-- [ ] 4. Reading marker: tracks how far you've really read, even if you skip ahead
+- [x] 4. Reading marker: tracks how far you've really read, even if you skip ahead
 - [ ] 5. Story guide: characters, places and summaries, filled in by AI as you read
 - [ ] 6. Ask questions about the story so far
 - [ ] 7. Tidy up: suggestions for combining and linking notes
@@ -44,6 +44,7 @@ Then open http://localhost:3000.
 | ------------------------------- | -------------------------------------------------- |
 | `src/lib/epub.ts`               | Reads EPUB files                                   |
 | `src/lib/db.ts`                 | Saves books, notes and your place                  |
+| `src/lib/marker.ts`             | Decides what counts as read                        |
 | `src/lib/settings.ts`           | Remembers the reading mode and text size           |
 | `src/lib/pages.ts`              | Turns character offsets into page numbers and back |
 | `src/components/Library.tsx`    | The library screen                                 |

@@ -158,7 +158,7 @@ export function Library() {
 
 function CurrentBook({ book }: { book: Book }) {
   const started = book.lastReadAt !== null;
-  const share = progress(book.chapterLengths, book.place);
+  const share = progress(book.chapterLengths, book.marker);
   return (
     <section className="flex flex-col gap-6 rounded-2xl bg-panel p-6 sm:flex-row sm:items-center sm:gap-8">
       <Cover book={book} className="h-64 w-[171px] shrink-0 rounded-lg" />
@@ -212,5 +212,6 @@ function RemoveButton({ book }: { book: Book }) {
 
 function progressLabel(book: Book): string {
   if (book.lastReadAt === null) return "Not started";
-  return `${Math.round(progress(book.chapterLengths, book.place) * 100)}% read`;
+  const share = progress(book.chapterLengths, book.marker);
+  return share === 1 ? "Finished" : `${Math.min(99, Math.round(share * 100))}% read`;
 }

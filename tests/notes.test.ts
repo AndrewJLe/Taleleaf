@@ -1,0 +1,116 @@
+import "fake-indexeddb/auto";
+import { beforeEach, describe, expect, it } from "vitest";
+import { addBook, addNote, db, removeBook } from "@/lib/db";
+import { selectedPassage } from "@/lib/selection";
+import { blockStarts, inBookOrder, noteAt, trimSpan, wholeWords } from "@/lib/text";
+import type { Chapter, Note } from "@/lib/types";
+
+const chapter: Chapter = {
+  title: "1",
+  blocks: [
+    { kind: "heading", text: "One", marks: [] },
+    { kind: "paragraph", text: "The quick brown fox.", marks: [] },
+    { kind: "paragraph", text: "Jumps over.", marks: [] },
+  ],
+};
+
+const note = (over: Partial<Note>): Note => ({
+  id: "n",
+  bookId: "b",
+  chapter: 0,
+  start: 0,
+  end: 5,
+  quote: "x",
+  text: "",
+  createdAt: 0,
+  ...over,
+});
+
+it("trims white space from both ends", () => {
+  expect(trimSpan("  hi there ", 0, 11)).toEqual({ start: 2, end: 10 });
+  expect(trimSpan("a   b", 1, 4)).toBeNull();
+  expect(trimSpan("abc", -5, Infinity)).toEqual({ start: 0, end: 3 });
+});
+
+it("never cuts a word in half", () => {
+  const text = "Mr. Holmes, who’d usually";
+  const whole = (a: number, b: number) => {
+    const s = wholeWords(text, a, b);
+    return text.slice(s.start, s.end);
+  };
+  expect(whole(6, 13)).toBe("Holmes, who");
+  expect(whole(4, 10)).toBe("Holmes");
+  expect(whole(0, text.length)).toBe(text);
+});
+
+it("orders notes by place, and picks the closest highlight under a click", () => {
+  const notes = [
+    note({ id: "late", chapter: 1 }),
+    note({ id: "wide", start: 2, end: 50 }),
+    note({ id: "tight", start: 10, end: 20 }),
+  ];
+  expect(inBookOrder(notes).map((n) => n.id)).toEqual(["wide", "tight", "late"]);
+  expect(noteAt(notes, 12)?.id).toBe("tight");
+  expect(noteAt(notes, 20)?.id).toBe("wide");
+  expect(noteAt(notes, 60)).toBeUndefined();
+});
+
+describe("selectedPassage", () => {
+  const render = () => {
+    document.body.innerHTML = `<header>x</header><div id="flow"></div><footer>after</footer>`;
+    const flow = document.getElementById("flow")!;
+    const starts = blockStarts(chapter.blocks);
+    chapter.blocks.forEach((b, i) => {
+      const el = document.createElement("p");
+      el.dataset.start = String(starts[i]);
+      // Text in pieces, as it is when part of it is italic or highlighted.
+      el.innerHTML = `<span>${b.text.slice(0, 4)}</span><mark>${b.text.slice(4)}</mark>`;
+      flow.append(el);
+    });
+    return flow;
+  };
+  const select = (a: Node, i: number, b: Node, j: number) => {
+    const s = window.getSelection()!;
+    s.removeAllRanges();
+    s.setBaseAndExtent(a, i, b, j);
+    return s;
+  };
+  const text = (flow: HTMLElement, block: number, piece: number) => flow.children[block]!.children[piece]!.firstChild!;
+
+  it("finds text across pieces and paragraphs", () => {
+    const flow = render();
+    const s = select(text(flow, 1, 0), 0, text(flow, 1, 1), 5);
+    expect(selectedPassage(s, flow, chapter, 0, 999)).toEqual({ start: 4, end: 13, quote: "The quick" });
+    const across = select(text(flow, 1, 1), 12, text(flow, 2, 1), 1);
+    expect(selectedPassage(across, flow, chapter, 0, 999)?.quote).toBe("fox.\nJumps");
+  });
+
+  it("handles a triple click, which ends at the next paragraph", () => {
+    const flow = render();
+    const s = select(text(flow, 1, 0), 0, flow.children[2]!, 0);
+    expect(selectedPassage(s, flow, chapter, 0, 999)?.quote).toBe("The quick brown fox.");
+  });
+
+  it("stays within the page and ignores text outside the book", () => {
+    const flow = render();
+    const past = select(text(flow, 1, 0), 0, document.querySelector("footer")!.firstChild!, 2);
+    expect(selectedPassage(past, flow, chapter, 0, 13)?.quote).toBe("The quick");
+    const outside = select(document.querySelector("header")!.firstChild!, 0, text(flow, 1, 0), 3);
+    expect(selectedPassage(outside, flow, chapter, 0, 999)).toBeNull();
+  });
+});
+
+describe("storage", () => {
+  beforeEach(async () => {
+    await Promise.all([db.books.clear(), db.texts.clear(), db.notes.clear()]);
+  });
+
+  it("removes a book's notes with it, and no others", async () => {
+    const id = await addBook({ title: "T", author: "A", cover: null, chapters: [chapter] });
+    const base = { chapter: 0, start: 4, end: 7, quote: "The", text: "hi" };
+    await addNote({ ...base, bookId: id });
+    await addNote({ ...base, bookId: "other" });
+    await removeBook(id);
+    expect((await db.notes.toArray()).map((n) => n.bookId)).toEqual(["other"]);
+  });
+});

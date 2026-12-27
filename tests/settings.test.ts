@@ -44,6 +44,7 @@ it("keeps text readable in every mode", async () => {
     }
     check("danger", "panel", 4.5);
     check("ink", "notice", 7);
+    check("ink", "note", 7);
     check("on-leaf", "leaf", 4.5);
     check("on-leaf", "leaf-strong", 4.5);
   }

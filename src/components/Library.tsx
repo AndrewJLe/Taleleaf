@@ -182,6 +182,7 @@ function CurrentBook({ book }: { book: Book }) {
 
 function RemoveButton({ book }: { book: Book }) {
   const [asking, setAsking] = useState(false);
+  const notes = useLiveQuery(() => db.notes.where("bookId").equals(book.id).count(), [book.id]);
   if (!asking) {
     return (
       <button
@@ -200,7 +201,7 @@ function RemoveButton({ book }: { book: Book }) {
         className="min-h-11 rounded-lg px-3 font-semibold text-danger hover:underline"
         onClick={() => void removeBook(book.id)}
       >
-        Remove book
+        {notes ? `Remove book and ${notes === 1 ? "1 note" : `${notes} notes`}` : "Remove book"}
       </button>
       <button className="min-h-11 rounded-lg px-3 hover:underline" onClick={() => setAsking(false)}>
         Keep

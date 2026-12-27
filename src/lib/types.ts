@@ -45,6 +45,21 @@ export interface BookText {
   chapters: Chapter[];
 }
 
+/**
+ * A highlight, a note, or both. A note made without selecting text has an empty
+ * quote, and `start` and `end` both hold the page it was written on.
+ */
+export interface Note {
+  id: string;
+  bookId: string;
+  chapter: number;
+  start: number;
+  end: number;
+  quote: string;
+  text: string;
+  createdAt: number;
+}
+
 export interface ParsedBook {
   title: string;
   author: string;

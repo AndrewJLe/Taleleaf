@@ -9,7 +9,13 @@ const book: ParsedBook = {
   author: "A",
   cover: null,
   chapters: [
-    { title: "1", blocks: [{ kind: "paragraph", text: "abcd", marks: [] }, { kind: "paragraph", text: "efghi", marks: [] }] },
+    {
+      title: "1",
+      blocks: [
+        { kind: "paragraph", text: "abcd", marks: [] },
+        { kind: "paragraph", text: "efghi", marks: [] },
+      ],
+    },
     { title: "2", blocks: [{ kind: "paragraph", text: "0123456789", marks: [] }] },
   ],
 };

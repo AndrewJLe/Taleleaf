@@ -7,15 +7,56 @@ export class BookError extends Error {}
 const MAX_BYTES = 100 * 1024 * 1024;
 
 /** Pages that are packaging rather than story. */
-const SKIPPED_PAGES =
-  /\b(cover|titlepage|halftitlepage|halftitle|imprint|colophon|copyright-page|toc|landmarks|loi)\b/;
+const SKIPPED_PAGES = /\b(cover|titlepage|halftitlepage|halftitle|imprint|colophon|copyright-page|toc|landmarks|loi)\b/;
 
-const SKIPPED_ELEMENTS = new Set(["script", "style", "head", "svg", "img", "math", "audio", "video", "nav", "template"]);
+const SKIPPED_ELEMENTS = new Set([
+  "script",
+  "style",
+  "head",
+  "svg",
+  "img",
+  "math",
+  "audio",
+  "video",
+  "nav",
+  "template",
+]);
 
 const BLOCK_ELEMENTS = new Set([
-  "address", "article", "aside", "blockquote", "body", "dd", "div", "dl", "dt", "figcaption", "figure",
-  "footer", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hgroup", "hr", "li", "main", "ol", "p", "pre",
-  "section", "table", "tbody", "td", "th", "thead", "tr", "ul",
+  "address",
+  "article",
+  "aside",
+  "blockquote",
+  "body",
+  "dd",
+  "div",
+  "dl",
+  "dt",
+  "figcaption",
+  "figure",
+  "footer",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "header",
+  "hgroup",
+  "hr",
+  "li",
+  "main",
+  "ol",
+  "p",
+  "pre",
+  "section",
+  "table",
+  "tbody",
+  "td",
+  "th",
+  "thead",
+  "tr",
+  "ul",
 ]);
 
 interface TocEntry {
@@ -77,7 +118,11 @@ export async function parseEpub(file: Blob): Promise<ParsedBook> {
 
   return {
     title: clean(all(opf, "title")[0]?.textContent) || "Untitled",
-    author: all(opf, "creator").map((c) => clean(c.textContent)).filter(Boolean).slice(0, 3).join(", "),
+    author: all(opf, "creator")
+      .map((c) => clean(c.textContent))
+      .filter(Boolean)
+      .slice(0, 3)
+      .join(", "),
     cover: await readCover(zip, opf, manifest),
     chapters: story,
   };
@@ -93,8 +138,7 @@ function appendPage(chapters: Chapter[], page: Document, entries: TocEntry[]) {
 
   // A file that the contents list doesn't mention carries on the chapter before it.
   const last = chapters.at(-1);
-  let current: Chapter =
-    entries.length === 0 && last ? last : { title: opening?.title ?? "", blocks: [] };
+  let current: Chapter = entries.length === 0 && last ? last : { title: opening?.title ?? "", blocks: [] };
   if (current !== last) chapters.push(current);
 
   readBlocks(
@@ -128,9 +172,7 @@ function readBlocks(root: Element, onBlock: (block: Block) => void, onId: (id: s
       onBlock({
         kind: heading ? "heading" : "paragraph",
         text: body,
-        marks: marks
-          .map((m) => ({ ...m, end: Math.min(m.end, body.length) }))
-          .filter((m) => m.end > m.start),
+        marks: marks.map((m) => ({ ...m, end: Math.min(m.end, body.length) })).filter((m) => m.end > m.start),
       });
     }
     text = "";
@@ -166,7 +208,8 @@ function readBlocks(root: Element, onBlock: (block: Block) => void, onId: (id: s
     const start = text.length;
     el.childNodes.forEach(visit);
 
-    const kind = name === "i" || name === "em" || name === "cite" ? "em" : name === "b" || name === "strong" ? "strong" : null;
+    const kind =
+      name === "i" || name === "em" || name === "cite" ? "em" : name === "b" || name === "strong" ? "strong" : null;
     if (kind && text.length > start) marks.push({ start, end: text.length, kind });
 
     if (isBlock) flush();
@@ -223,7 +266,10 @@ async function readCover(
   opf: Document,
   manifest: Map<string, { path: string; type: string; properties: string }>,
 ): Promise<Blob | null> {
-  const named = all(opf, "meta").find((m) => m.getAttribute("name") === "cover")?.getAttribute("content") ?? "";
+  const named =
+    all(opf, "meta")
+      .find((m) => m.getAttribute("name") === "cover")
+      ?.getAttribute("content") ?? "";
   const item =
     [...manifest.values()].find((i) => i.properties.split(/\s+/).includes("cover-image")) ?? manifest.get(named);
   if (!item?.type.startsWith("image/")) return null;

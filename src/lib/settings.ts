@@ -24,8 +24,7 @@ export function parseSettings(saved: string | null): Settings {
   }
   return {
     mode: MODES.find((mode) => mode === value.mode) ?? DEFAULTS.mode,
-    textSize:
-      typeof value.textSize === "number" && value.textSize in TEXT_SIZES ? value.textSize : DEFAULTS.textSize,
+    textSize: typeof value.textSize === "number" && value.textSize in TEXT_SIZES ? value.textSize : DEFAULTS.textSize,
   };
 }
 

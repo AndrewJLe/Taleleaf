@@ -8,7 +8,10 @@ const page = (body: string, attrs = "") =>
 
 async function epub(files: Record<string, string>, toc: string, extra: Record<string, string> = {}) {
   const zip = new JSZip();
-  zip.file("META-INF/container.xml", `<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OPS/book.opf"/></rootfiles></container>`);
+  zip.file(
+    "META-INF/container.xml",
+    `<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OPS/book.opf"/></rootfiles></container>`,
+  );
   const names = Object.keys(files);
   zip.file(
     "OPS/book.opf",
@@ -28,13 +31,17 @@ describe("parseEpub", () => {
     expect(book.author).toBe("Arthur Conan Doyle");
     expect(book.cover).not.toBeNull();
     const first = book.chapters.find((c) => c.title.includes("Mr. Sherlock Holmes"));
-    expect(first?.blocks.find((b) => b.kind === "paragraph")?.text).toMatch(/^Mr\.\sSherlock Holmes, who was usually very late/);
+    expect(first?.blocks.find((b) => b.kind === "paragraph")?.text).toMatch(
+      /^Mr\.\sSherlock Holmes, who was usually very late/,
+    );
     expect(book.chapters.filter((c) => c.blocks.length > 5)).toHaveLength(15);
     expect(book.chapters.map((c) => c.title).join()).not.toMatch(/colophon|imprint|uncopyright/i);
   });
 
   it("collapses white space and keeps italics in the right place", async () => {
-    const book = await parseEpub(await epub({ "a.xhtml": page("<p>One\n   <i>two</i>  three<br/>four</p>") }, `<li><a href="a.xhtml">A</a></li>`));
+    const book = await parseEpub(
+      await epub({ "a.xhtml": page("<p>One\n   <i>two</i>  three<br/>four</p>") }, `<li><a href="a.xhtml">A</a></li>`),
+    );
     const block = book.chapters[0]!.blocks[0]!;
     expect(block.text).toBe("One two three\nfour");
     expect(block.marks.map((m) => block.text.slice(m.start, m.end))).toEqual(["two"]);
@@ -64,7 +71,10 @@ describe("parseEpub", () => {
 
   it("never carries scripts or note markers into the text", async () => {
     const book = await parseEpub(
-      await epub({ "a.xhtml": page(`<script>alert(1)</script><p>Safe<a epub:type="noteref" href="#n">1</a>.</p>`) }, `<li><a href="a.xhtml">A</a></li>`),
+      await epub(
+        { "a.xhtml": page(`<script>alert(1)</script><p>Safe<a epub:type="noteref" href="#n">1</a>.</p>`) },
+        `<li><a href="a.xhtml">A</a></li>`,
+      ),
     );
     expect(book.chapters[0]!.blocks.map((b) => b.text)).toEqual(["Safe."]);
   });

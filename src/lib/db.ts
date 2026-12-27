@@ -1,19 +1,27 @@
 import Dexie, { type EntityTable } from "dexie";
 import { chapterLength } from "./text";
-import type { Book, BookText, ParsedBook, Place } from "./types";
+import type { Book, BookText, Note, ParsedBook, Place } from "./types";
 
 /** Books live in this browser only. Accounts and sync come later. */
 class TaleLeafDB extends Dexie {
   books!: EntityTable<Book, "id">;
   texts!: EntityTable<BookText, "bookId">;
+  notes!: EntityTable<Note, "id">;
 
   constructor() {
     super("taleleaf");
     this.version(1).stores({ books: "id, addedAt, lastReadAt", texts: "bookId" });
+    this.version(2).stores({ notes: "id, bookId" });
   }
 }
 
 export const db = new TaleLeafDB();
+
+export async function addNote(note: Omit<Note, "id" | "createdAt">): Promise<Note> {
+  const saved = { ...note, id: crypto.randomUUID(), createdAt: Date.now() };
+  await db.notes.add(saved);
+  return saved;
+}
 
 /** Saves a book and returns its id. Adding the same book again returns the first copy. */
 export async function addBook(parsed: ParsedBook): Promise<string> {
@@ -22,9 +30,7 @@ export async function addBook(parsed: ParsedBook): Promise<string> {
     const same = await db.books
       .filter(
         (b) =>
-          b.title === parsed.title &&
-          b.author === parsed.author &&
-          b.chapterLengths.join() === chapterLengths.join(),
+          b.title === parsed.title && b.author === parsed.author && b.chapterLengths.join() === chapterLengths.join(),
       )
       .first();
     if (same) return same.id;
@@ -50,8 +56,9 @@ export async function savePlace(bookId: string, place: Place): Promise<void> {
 }
 
 export async function removeBook(bookId: string): Promise<void> {
-  await db.transaction("rw", db.books, db.texts, async () => {
+  await db.transaction("rw", db.books, db.texts, db.notes, async () => {
     await db.books.delete(bookId);
     await db.texts.delete(bookId);
+    await db.notes.where("bookId").equals(bookId).delete();
   });
 }

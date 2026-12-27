@@ -1,35 +1,76 @@
 import { memo } from "react";
 import { blockStarts } from "@/lib/text";
-import type { Block, Chapter } from "@/lib/types";
+import type { Block, Chapter, Note } from "@/lib/types";
+
+interface Props {
+  chapter: Chapter;
+  /** Highlights in this chapter. */
+  notes: Note[];
+  /** A highlight to point out, after jumping to it. */
+  activeId: string | null;
+}
 
 /** One chapter as blocks marked with their offsets, so any character can be found again. */
-export const ChapterText = memo(function ChapterText({ chapter }: { chapter: Chapter }) {
+export const ChapterText = memo(function ChapterText({ chapter, notes, activeId }: Props) {
   const starts = blockStarts(chapter.blocks);
-  return chapter.blocks.map((block, i) =>
-    block.kind === "heading" ? (
+  return chapter.blocks.map((block, i) => {
+    const start = starts[i]!;
+    const inside = notes.filter((n) => n.start < start + block.text.length && n.end > start);
+    const text = <Styled block={block} start={start} notes={inside} activeId={activeId} />;
+    return block.kind === "heading" ? (
       <h2
         key={i}
-        data-start={starts[i]}
+        data-start={start}
         className="mb-[0.6em] break-after-avoid text-[1.35em] leading-tight font-semibold whitespace-pre-line"
       >
-        <Styled block={block} />
+        {text}
       </h2>
     ) : (
-      <p key={i} data-start={starts[i]} className="mb-[0.9em] whitespace-pre-line [orphans:2] [widows:2]">
-        <Styled block={block} />
+      <p key={i} data-start={start} className="mb-[0.9em] whitespace-pre-line [orphans:2] [widows:2]">
+        {text}
       </p>
-    ),
-  );
+    );
+  });
 });
 
-function Styled({ block }: { block: Block }) {
-  if (block.marks.length === 0) return block.text;
-  const edges = [...new Set([0, block.text.length, ...block.marks.flatMap((m) => [m.start, m.end])])].sort((a, b) => a - b);
-  return edges.slice(0, -1).map((start, i) => {
-    const end = edges[i + 1]!;
-    const has = (kind: "em" | "strong") => block.marks.some((m) => m.kind === kind && m.start <= start && m.end >= end);
-    const text = block.text.slice(start, end);
-    const inner = has("em") ? <em>{text}</em> : text;
-    return has("strong") ? <strong key={start}>{inner}</strong> : <span key={start}>{inner}</span>;
+/** Cuts a block wherever styling or a highlight begins or ends, and styles each piece. */
+function Styled({
+  block,
+  start,
+  notes,
+  activeId,
+}: {
+  block: Block;
+  start: number;
+  notes: Note[];
+  activeId: string | null;
+}) {
+  if (block.marks.length === 0 && notes.length === 0) return block.text;
+  const spans = notes.map((n) => ({
+    id: n.id,
+    start: Math.max(0, n.start - start),
+    end: Math.min(block.text.length, n.end - start),
+  }));
+  const edges = [
+    ...new Set([0, block.text.length, ...[...block.marks, ...spans].flatMap((s) => [s.start, s.end])]),
+  ].sort((a, b) => a - b);
+
+  return edges.slice(0, -1).map((from, i) => {
+    const to = edges[i + 1]!;
+    const has = (kind: "em" | "strong") => block.marks.some((m) => m.kind === kind && m.start <= from && m.end >= to);
+    const over = spans.filter((s) => s.start <= from && s.end >= to);
+    const text = block.text.slice(from, to);
+    let piece = has("em") ? <em>{text}</em> : <>{text}</>;
+    if (has("strong")) piece = <strong>{piece}</strong>;
+    if (over.length === 0) return <span key={from}>{piece}</span>;
+    const active = over.some((s) => s.id === activeId);
+    return (
+      <mark
+        key={from}
+        className={`cursor-pointer bg-note text-inherit ${active ? "underline decoration-leaf decoration-3 underline-offset-4" : ""}`}
+      >
+        {piece}
+      </mark>
+    );
   });
 }

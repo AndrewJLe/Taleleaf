@@ -14,6 +14,7 @@
   --color-leaf-strong: #17442f;
   --color-on-leaf: #ffffff;
   --color-notice: #fff4cf;
+  --color-note: #bfe3d2;
   --color-danger: #a02c1c;
 }
 
@@ -40,6 +41,7 @@
   --color-leaf: #5b4a12;
   --color-leaf-strong: #43360b;
   --color-notice: #f6e08f;
+  --color-note: #cfe0a6;
   --color-danger: #962615;
 }
 
@@ -54,6 +56,7 @@
   --color-leaf: #8a3520;
   --color-leaf-strong: #6b2615;
   --color-notice: #ffc98f;
+  --color-note: #f0afa9;
   --color-danger: #8c1d14;
 }
 
@@ -70,6 +73,7 @@
   --color-leaf-strong: #a9dcc6;
   --color-on-leaf: #0e1f18;
   --color-notice: #3a3216;
+  --color-note: #24503f;
   --color-danger: #f0a294;
 }
 

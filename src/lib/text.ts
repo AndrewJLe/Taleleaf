@@ -1,4 +1,4 @@
-import type { Block, Chapter, Place } from "./types";
+import type { Block, Chapter, Note, Place } from "./types";
 
 /** Where each block starts in its chapter. Blocks are joined by one line break. */
 export function blockStarts(blocks: Block[]): number[] {
@@ -8,6 +8,10 @@ export function blockStarts(blocks: Block[]): number[] {
     at += block.text.length + 1;
     return start;
   });
+}
+
+export function chapterText(chapter: Chapter): string {
+  return chapter.blocks.map((block) => block.text).join("\n");
 }
 
 export function chapterLength(chapter: Chapter): number {
@@ -20,4 +24,37 @@ export function progress(chapterLengths: number[], place: Place): number {
   if (total === 0) return 0;
   const before = chapterLengths.slice(0, place.chapter).reduce((a, b) => a + b, 0);
   return Math.min(1, (before + place.offset) / total);
+}
+
+/** Narrows a stretch of text so it doesn't begin or end with white space. Null if nothing is left. */
+export function trimSpan(text: string, start: number, end: number): { start: number; end: number } | null {
+  let from = Math.max(0, start);
+  let to = Math.min(text.length, end);
+  while (from < to && /\s/.test(text[from]!)) from++;
+  while (to > from && /\s/.test(text[to - 1]!)) to--;
+  return from < to ? { start: from, end: to } : null;
+}
+
+const LETTER = /[\p{L}\p{M}\p{N}]/u;
+
+/** Widens a stretch of text so it doesn't cut a word in half. */
+export function wholeWords(text: string, start: number, end: number): { start: number; end: number } {
+  const joined = (at: number) => at > 0 && at < text.length && LETTER.test(text[at - 1]!) && LETTER.test(text[at]!);
+  let from = start;
+  let to = end;
+  while (joined(from)) from--;
+  while (joined(to)) to++;
+  return { start: from, end: to };
+}
+
+/** Notes in the order their passages appear in the book. */
+export function inBookOrder(notes: Note[]): Note[] {
+  return [...notes].sort((a, b) => a.chapter - b.chapter || a.start - b.start || a.createdAt - b.createdAt);
+}
+
+/** The note a click at this offset means: the shortest highlight covering it. */
+export function noteAt(notes: Note[], offset: number): Note | undefined {
+  return notes
+    .filter((note) => note.start <= offset && offset < note.end)
+    .sort((a, b) => a.end - a.start - (b.end - b.start))[0];
 }

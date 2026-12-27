@@ -19,14 +19,17 @@ import { offsetAt, type Passage, selectedPassage } from "@/lib/selection";
 import { TEXT_SIZES } from "@/lib/settings";
 import { inBookOrder, noteAt, progress } from "@/lib/text";
 import type { Book, Chapter, Note, Place } from "@/lib/types";
+import { useGuide } from "@/lib/use-guide";
 import { useSettings } from "@/lib/use-settings";
 import { ChapterMenu } from "./ChapterMenu";
 import { ChapterText } from "./ChapterText";
 import { DisplaySettings } from "./DisplaySettings";
 import { GoToPassage } from "./GoToPassage";
+import { GuidePanel } from "./GuidePanel";
 import { MarkerPanel } from "./MarkerPanel";
 import { NotesPanel } from "./NotesPanel";
 import { SelectionMenu } from "./SelectionMenu";
+import { SidePanel, type Tab } from "./SidePanel";
 
 const GAP = 64;
 
@@ -41,9 +44,10 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
   const [marker, setMarker] = useState<Place>(book.marker);
   /** Where you were before jumping elsewhere. Your saved place stays there until you return. */
   const [returnTo, setReturnTo] = useState<Place | null>(null);
-  const [notesOpen, setNotesOpen] = useState(false);
+  const [tab, setTab] = useState<Tab | null>(null);
   const [passage, setPassage] = useState<(Passage & { chapter: number }) | null>(null);
-  const [going, setGoing] = useState<Note | null>(null);
+  /** A passage the reader has asked to see, waiting for a yes. */
+  const [going, setGoing] = useState<(Place & { noteId?: string }) | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const frame = useRef<HTMLDivElement>(null);
   const flow = useRef<HTMLDivElement>(null);
@@ -56,6 +60,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
   const notes = useMemo(() => inBookOrder(saved ?? []), [saved]);
   const highlights = useMemo(() => notes.filter((n) => n.chapter === place.chapter && n.quote), [notes, place.chapter]);
   const chapterTitle = (index: number) => chapters[index]?.title || `Section ${index + 1}`;
+  const guide = useGuide(book, chapters, marker);
   const textSize = TEXT_SIZES[useSettings().textSize];
 
   useLayoutEffect(() => {
@@ -175,7 +180,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
 
   /** On small screens the panel covers the page, so close it to show the page again. */
   const showPage = () => {
-    if (!window.matchMedia("(min-width: 1024px)").matches) setNotesOpen(false);
+    if (!window.matchMedia("(min-width: 1024px)").matches) setTab(null);
   };
 
   async function highlight(picked: Passage) {
@@ -192,16 +197,21 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
   }
 
   function openNote(note: Note) {
-    const onThisPage = note.chapter === place.chapter && pages?.pageOf(note.start) === page;
-    if (!onThisPage) return setGoing(note);
-    pointOut(note.id);
+    openPlace({ chapter: note.chapter, offset: note.start, noteId: note.id });
+  }
+
+  /** Shows a passage, asking first if it's on another page. */
+  function openPlace(target: Place & { noteId?: string }) {
+    const onThisPage = target.chapter === place.chapter && pages?.pageOf(target.offset) === page;
+    if (!onThisPage) return setGoing(target);
+    if (target.noteId) pointOut(target.noteId);
     showPage();
   }
 
-  function goToNote(note: Note) {
-    jump({ chapter: note.chapter, offset: note.start });
+  function goToPlace({ noteId, ...target }: Place & { noteId?: string }) {
+    jump(target);
     setGoing(null);
-    pointOut(note.id);
+    if (noteId) pointOut(noteId);
     showPage();
   }
 
@@ -211,7 +221,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
     const piece = event.target.closest("mark")!;
     const note = noteAt(highlights, offsetAt(flow.current, piece, 0));
     if (!note) return;
-    setNotesOpen(true);
+    setTab("notes");
     pointOut(note.id);
   }
 
@@ -272,11 +282,19 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
           />
           <button
             className="btn-plain shrink-0 px-3.5"
-            aria-expanded={notesOpen}
-            onClick={() => setNotesOpen(!notesOpen)}
+            aria-expanded={tab === "guide"}
+            onClick={() => setTab(tab === "guide" ? null : "guide")}
+          >
+            Guide
+          </button>
+          {/* On a phone there's only room for one button, and Notes is a tab beside the guide. */}
+          <button
+            className="btn-plain shrink-0 px-3.5 max-sm:hidden"
+            aria-expanded={tab === "notes"}
+            onClick={() => setTab(tab === "notes" ? null : "notes")}
           >
             Notes
-            {notes.length > 0 && <span className="ml-1.5 hidden font-normal text-muted sm:inline">{notes.length}</span>}
+            {notes.length > 0 && <span className="ml-1.5 font-normal text-muted">{notes.length}</span>}
           </button>
           <DisplaySettings textSize />
         </div>
@@ -372,16 +390,32 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
             </button>
           </nav>
         </div>
-        <NotesPanel
-          open={notesOpen}
-          notes={notes}
-          chapterTitle={chapterTitle}
-          passage={passage}
-          onDropPassage={() => setPassage(null)}
-          onAdd={addFromPanel}
-          onOpenNote={openNote}
-          onClose={() => setNotesOpen(false)}
-          activeId={activeId}
+        <SidePanel
+          tab={tab}
+          onTab={setTab}
+          onClose={() => setTab(null)}
+          guide={
+            <GuidePanel
+              state={guide}
+              page={pages && { chapter: place.chapter, start: pages.startOf(page), end: pages.endOf(page) }}
+              notes={notes}
+              chapterTitle={chapterTitle}
+              onOpenPlace={openPlace}
+              onOpenNote={openNote}
+            />
+          }
+          notes={
+            <NotesPanel
+              open={tab === "notes"}
+              notes={notes}
+              chapterTitle={chapterTitle}
+              passage={passage}
+              onDropPassage={() => setPassage(null)}
+              onAdd={addFromPanel}
+              onOpenNote={openNote}
+              activeId={activeId}
+            />
+          }
         />
       </div>
 
@@ -391,11 +425,11 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
         onHighlight={(picked) => void highlight(picked).catch(console.error)}
         onNote={(picked) => {
           setPassage({ ...picked, chapter: place.chapter });
-          setNotesOpen(true);
+          setTab("notes");
         }}
       />
       {going && (
-        <GoToPassage where={chapterTitle(going.chapter)} onGo={() => goToNote(going)} onStay={() => setGoing(null)} />
+        <GoToPassage where={chapterTitle(going.chapter)} onGo={() => goToPlace(going)} onStay={() => setGoing(null)} />
       )}
     </div>
   );

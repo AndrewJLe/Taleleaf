@@ -15,21 +15,10 @@ interface Props {
   /** Saves a new note. Resolves once it is stored. */
   onAdd: (text: string) => Promise<void>;
   onOpenNote: (note: Note) => void;
-  onClose: () => void;
   activeId: string | null;
 }
 
-export function NotesPanel({
-  open,
-  notes,
-  chapterTitle,
-  passage,
-  onDropPassage,
-  onAdd,
-  onOpenNote,
-  onClose,
-  activeId,
-}: Props) {
+export function NotesPanel({ open, notes, chapterTitle, passage, onDropPassage, onAdd, onOpenNote, activeId }: Props) {
   const [text, setText] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
   const [removed, setRemoved] = useState<Note | null>(null);
@@ -68,109 +57,94 @@ export function NotesPanel({
   }
 
   return (
-    <aside
-      aria-label="Notes"
-      hidden={!open}
-      className="fixed inset-0 z-10 flex flex-col bg-panel [[hidden]]:hidden lg:static lg:w-[380px] lg:shrink-0 lg:border-l lg:border-line"
-    >
-      <div className="flex items-center justify-between border-b border-line py-2 pr-2 pl-5">
-        <h2 className="text-lg font-semibold">Notes</h2>
-        <button className="min-h-11 rounded-lg px-3 font-semibold text-leaf hover:underline" onClick={onClose}>
-          Close
+    <div>
+      <form onSubmit={add}>
+        {passage && (
+          <div className="mb-3">
+            <Quote text={passage.quote} />
+            <button type="button" className="mt-1 min-h-8 text-sm text-muted hover:underline" onClick={onDropPassage}>
+              Don’t attach this passage
+            </button>
+          </div>
+        )}
+        <label htmlFor="new-note" className="mb-1.5 block font-semibold">
+          {passage ? "Your note on this passage" : "New note"}
+        </label>
+        <NoteBox id="new-note" ref={box} value={text} onChange={setText} onSubmit={() => void add()} />
+        <button className="btn-main mt-2" disabled={!text.trim() && !passage}>
+          Save note
         </button>
-      </div>
+      </form>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-        <form onSubmit={add}>
-          {passage && (
-            <div className="mb-3">
-              <Quote text={passage.quote} />
-              <button type="button" className="mt-1 min-h-8 text-sm text-muted hover:underline" onClick={onDropPassage}>
-                Don’t attach this passage
-              </button>
-            </div>
-          )}
-          <label htmlFor="new-note" className="mb-1.5 block font-semibold">
-            {passage ? "Your note on this passage" : "New note"}
-          </label>
-          <NoteBox id="new-note" ref={box} value={text} onChange={setText} onSubmit={() => void add()} />
-          <button className="btn-main mt-2" disabled={!text.trim() && !passage}>
-            Save note
-          </button>
-        </form>
-
-        <div role="status">
-          {failed && <p className="mt-4 rounded-lg bg-notice px-4 py-3">That didn’t save. Please try again.</p>}
-          {removed && (
-            <p className="mt-4 flex items-center justify-between rounded-lg bg-notice py-1 pr-1 pl-4">
-              {removed.text ? "Note deleted." : "Highlight removed."}
-              <button
-                className="min-h-11 rounded-lg px-3 font-semibold hover:underline"
-                onClick={async () => {
-                  if (await save(() => db.notes.put(removed))) setRemoved(null);
-                }}
-              >
-                Undo
-              </button>
-            </p>
-          )}
-        </div>
-
-        {notes.length === 0 ? (
-          <p className="mt-6 text-muted">
-            Your notes for this book will show here. Select text on the page to highlight it or write a note about it.
+      <div role="status">
+        {failed && <p className="mt-4 rounded-lg bg-notice px-4 py-3">That didn’t save. Please try again.</p>}
+        {removed && (
+          <p className="mt-4 flex items-center justify-between rounded-lg bg-notice py-1 pr-1 pl-4">
+            {removed.text ? "Note deleted." : "Highlight removed."}
+            <button
+              className="min-h-11 rounded-lg px-3 font-semibold hover:underline"
+              onClick={async () => {
+                if (await save(() => db.notes.put(removed))) setRemoved(null);
+              }}
+            >
+              Undo
+            </button>
           </p>
-        ) : (
-          <ul ref={list} className="mt-5">
-            {notes.map((note) => (
-              <li
-                key={note.id}
-                data-note={note.id}
-                className={`-mx-5 border-t border-line px-5 ${note.id === activeId ? "bg-notice" : ""}`}
-              >
-                {editing === note.id ? (
-                  <EditNote
-                    note={note}
-                    onCancel={() => setEditing(null)}
-                    onSave={async (body) => {
-                      if (await save(() => db.notes.update(note.id, { text: body }))) setEditing(null);
-                    }}
-                  />
-                ) : (
-                  <>
-                    <button className="block w-full pt-3.5 text-left hover:underline" onClick={() => onOpenNote(note)}>
-                      {note.quote && <Quote text={note.quote} />}
-                      {note.text && (
-                        <span className="mt-1.5 block whitespace-pre-wrap wrap-break-word">{note.text}</span>
-                      )}
-                    </button>
-                    <div className="flex items-center justify-between gap-2 pb-1.5">
-                      <span className="min-w-0 truncate text-sm text-muted">{chapterTitle(note.chapter)}</span>
-                      <span className="flex shrink-0 text-sm">
-                        <button
-                          className="min-h-11 px-2 text-muted hover:text-ink hover:underline"
-                          onClick={() => setEditing(note.id)}
-                        >
-                          {note.text ? "Edit" : "Add note"}
-                        </button>
-                        <button
-                          className="min-h-11 pl-2 text-muted hover:text-ink hover:underline"
-                          onClick={async () => {
-                            if (await save(() => db.notes.delete(note.id))) setRemoved(note);
-                          }}
-                        >
-                          Delete
-                        </button>
-                      </span>
-                    </div>
-                  </>
-                )}
-              </li>
-            ))}
-          </ul>
         )}
       </div>
-    </aside>
+
+      {notes.length === 0 ? (
+        <p className="mt-6 text-muted">
+          Your notes for this book will show here. Select text on the page to highlight it or write a note about it.
+        </p>
+      ) : (
+        <ul ref={list} className="mt-5">
+          {notes.map((note) => (
+            <li
+              key={note.id}
+              data-note={note.id}
+              className={`-mx-5 border-t border-line px-5 ${note.id === activeId ? "bg-notice" : ""}`}
+            >
+              {editing === note.id ? (
+                <EditNote
+                  note={note}
+                  onCancel={() => setEditing(null)}
+                  onSave={async (body) => {
+                    if (await save(() => db.notes.update(note.id, { text: body }))) setEditing(null);
+                  }}
+                />
+              ) : (
+                <>
+                  <button className="block w-full pt-3.5 text-left hover:underline" onClick={() => onOpenNote(note)}>
+                    {note.quote && <Quote text={note.quote} />}
+                    {note.text && <span className="mt-1.5 block whitespace-pre-wrap wrap-break-word">{note.text}</span>}
+                  </button>
+                  <div className="flex items-center justify-between gap-2 pb-1.5">
+                    <span className="min-w-0 truncate text-sm text-muted">{chapterTitle(note.chapter)}</span>
+                    <span className="flex shrink-0 text-sm">
+                      <button
+                        className="min-h-11 px-2 text-muted hover:text-ink hover:underline"
+                        onClick={() => setEditing(note.id)}
+                      >
+                        {note.text ? "Edit" : "Add note"}
+                      </button>
+                      <button
+                        className="min-h-11 pl-2 text-muted hover:text-ink hover:underline"
+                        onClick={async () => {
+                          if (await save(() => db.notes.delete(note.id))) setRemoved(note);
+                        }}
+                      >
+                        Delete
+                      </button>
+                    </span>
+                  </div>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 

@@ -38,6 +38,8 @@ export interface Book {
   place: Place;
   /** The end of the last page you've really read. See marker.ts. */
   marker: Place;
+  /** Whether the reader has asked for the AI story guide. */
+  guideOn?: boolean;
   addedAt: number;
   lastReadAt: number | null;
 }
@@ -61,6 +63,30 @@ export interface Note {
   quote: string;
   text: string;
   createdAt: number;
+}
+
+/** Words from the guide, and the offset a reader must have reached to see them. */
+export interface Stamped {
+  text: string;
+  at: number;
+}
+
+/** What one stretch of a chapter adds to the story guide. See guide.ts. */
+export interface GuidePart {
+  id: string;
+  bookId: string;
+  /** Position among all the book's stretches, from 0. */
+  index: number;
+  chapter: number;
+  start: number;
+  end: number;
+  entries: { id: string; kind: "character" | "place"; names: Stamped[]; facts: Stamped[] }[];
+  /** Two entries that turn out to be the same person or place. */
+  merges: { from: string; into: string; at: number }[];
+  summary: string;
+  /** Claude gave no usable answer for this stretch, so the guide has a gap here. */
+  skipped?: boolean;
+  tokens: { input: number; output: number };
 }
 
 export interface ParsedBook {

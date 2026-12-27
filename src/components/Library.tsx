@@ -114,7 +114,8 @@ export function Library() {
           <section className="rounded-2xl border-2 border-dashed border-edge px-6 py-16 text-center">
             <h2 className="font-serif text-3xl font-semibold">Add your first book</h2>
             <p className="mx-auto mt-3 max-w-md text-lg text-muted">
-              Drop an EPUB file here, or choose one from your device. Your books stay in this browser.
+              Drop an EPUB file here, or choose one from your device. Your books are kept in this browser. Their text is
+              only sent to Claude if you turn on a book’s story guide.
             </p>
             <div className="mt-7 flex flex-wrap justify-center gap-3">
               <button className="btn-main" disabled={opening} onClick={() => picker.current?.click()}>

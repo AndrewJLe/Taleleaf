@@ -22,6 +22,8 @@ function read(): Settings {
 function show(next: Settings) {
   current = next;
   document.documentElement.dataset.mode = next.mode;
+  document.documentElement.dataset.leaves = next.leaves ? "on" : "off";
+  document.documentElement.dataset.leafMotion = next.leafMotion ? "on" : "off";
   listeners.forEach((listener) => listener());
 }
 

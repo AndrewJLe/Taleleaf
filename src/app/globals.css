@@ -1,6 +1,15 @@
 @import "tailwindcss";
 
+/* Literata's finer cut, for large words on the front page. */
+@font-face {
+  font-family: "Literata Display";
+  font-weight: 200 900;
+  font-display: swap;
+  src: url("@fontsource-variable/literata/files/literata-latin-opsz-normal.woff2") format("woff2-variations");
+}
+
 @theme {
+  --font-display: "Literata Display", "Literata Variable", Georgia, serif;
   --font-sans: "Figtree Variable", system-ui, sans-serif;
   --font-serif: "Literata Variable", Georgia, serif;
   --color-shell: #e9eeeb;
@@ -99,7 +108,7 @@
   min-height: 44px;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
+  border-radius: 10px;
   padding-inline: 18px;
   font-weight: 600;
 }
@@ -125,5 +134,34 @@
   }
   &:disabled {
     opacity: 0.45;
+  }
+}
+
+/* For actions that sit in a bar, where a border around each one would be clutter. */
+@utility btn-quiet {
+  @apply btn;
+  padding-inline: 13px;
+  &:hover {
+    background: var(--color-shell);
+  }
+  &[aria-expanded="true"] {
+    background: var(--color-shell);
+    color: var(--color-leaf);
+  }
+}
+
+/* A fact that has just appeared on the welcome page. */
+.learned {
+  animation: learned 1.6s ease-out;
+}
+@keyframes learned {
+  from {
+    background: var(--color-note);
+    box-shadow: 0 0 0 6px var(--color-note);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .learned {
+    animation: none;
   }
 }

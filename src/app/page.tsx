@@ -1,5 +1,5 @@
-import { Library } from "@/components/Library";
+import { Welcome } from "@/components/Welcome";
 
-export default function LibraryPage() {
-  return <Library />;
+export default function WelcomePage() {
+  return <Welcome />;
 }

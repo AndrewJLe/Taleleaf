@@ -1,0 +1,275 @@
+/*
+ * Beech branches at the edges of a page. They only grow into the space beside the page's own
+ * column, given as --leaf-column, so they never sit behind words.
+ */
+.leaves {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  container-type: inline-size;
+  pointer-events: none;
+}
+.leaves[data-quiet] {
+  opacity: 0.72;
+}
+html[data-leaves="off"] .leaves {
+  display: none;
+}
+.leaf-spray,
+.leaf-fall {
+  --free: calc((100cqw - var(--leaf-column)) / 2);
+}
+.leaf-spray {
+  position: absolute;
+  top: 0;
+  width: min(430px, calc((var(--free) + 16px) * 1.36));
+  aspect-ratio: 1;
+}
+.leaf-left {
+  left: -34px;
+}
+.leaf-right {
+  right: -34px;
+}
+.leaf-sway {
+  width: 100%;
+  height: 100%;
+  transform-origin: 0 14%;
+  animation: leaf-sway 13s ease-in-out infinite alternate;
+}
+.leaf-right .leaf-sway {
+  animation-delay: -6s;
+}
+/* The same drawing style from the other side. */
+.leaf-right {
+  transform: scaleX(-1);
+}
+@keyframes leaf-sway {
+  from {
+    transform: rotate(-0.8deg);
+  }
+  to {
+    transform: rotate(1.5deg);
+  }
+}
+.leaves svg {
+  display: block;
+  overflow: visible;
+}
+/* With hardly any room, a sprig would only be clutter. */
+@container (max-width: 860px) {
+  .leaf-spray,
+  .leaf-fall {
+    display: none;
+  }
+  .leaves[data-corner] .leaf-right {
+    display: block;
+    top: 8px;
+    width: 210px;
+    opacity: 0.85;
+  }
+}
+
+.leaf-la {
+  fill: var(--leaf-fa);
+}
+.leaf-lb {
+  fill: var(--leaf-fb);
+}
+.leaf-pl {
+  fill: var(--leaf-dip);
+  opacity: 0.075;
+}
+.leaf-vn {
+  fill: none;
+  stroke: var(--leaf-vein);
+  stroke-linecap: round;
+  stroke-opacity: 0.34;
+  stroke-width: 0.36;
+}
+.leaf-rb {
+  fill: var(--leaf-rib);
+  opacity: 0.72;
+}
+.leaf-st {
+  fill: var(--leaf-stalk);
+}
+.leaf-wood {
+  fill: var(--leaf-wood);
+}
+.leaf-far {
+  filter: blur(2.6px);
+  opacity: 0.4;
+}
+.leaf-tp {
+  --leaf-fa: url(#leaf-pa);
+  --leaf-fb: url(#leaf-pb);
+}
+.leaf-tq {
+  --leaf-fa: url(#leaf-qa);
+  --leaf-fb: url(#leaf-qb);
+}
+.leaf-tr {
+  --leaf-fa: url(#leaf-ra);
+  --leaf-fb: url(#leaf-rb);
+}
+.leaf-ts {
+  --leaf-fa: url(#leaf-sa);
+  --leaf-fb: url(#leaf-sb);
+}
+
+/* A leaf lets go now and then, drifts down and fades. */
+.leaf-fall {
+  position: absolute;
+  top: 0;
+  opacity: 0;
+  animation: leaf-fall 34s linear infinite;
+}
+.leaf-fall > * {
+  animation: leaf-drift 4.6s ease-in-out infinite alternate;
+}
+.leaf-fall > * > * {
+  animation: leaf-turn 6.4s ease-in-out infinite alternate;
+}
+@keyframes leaf-fall {
+  0% {
+    opacity: 0;
+    transform: translateY(40px);
+  }
+  6% {
+    opacity: 0.95;
+  }
+  38% {
+    opacity: 0.95;
+  }
+  62%,
+  100% {
+    opacity: 0;
+    transform: translateY(88vh);
+  }
+}
+@keyframes leaf-drift {
+  from {
+    transform: translateX(-22px) rotate(-22deg);
+  }
+  to {
+    transform: translateX(22px) rotate(26deg);
+  }
+}
+@keyframes leaf-turn {
+  from {
+    transform: rotate3d(1, 0.4, 0, -32deg);
+  }
+  to {
+    transform: rotate3d(1, 0.4, 0, 46deg);
+  }
+}
+/* Turned off in the settings. Branches stay where they are. */
+html[data-leaf-motion="off"] .leaf-sway {
+  animation-play-state: paused;
+}
+html[data-leaf-motion="off"] .leaf-fall {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .leaves * {
+    animation: none !important;
+  }
+}
+
+[data-mode="light"] {
+  --leaf-pa0: #5a9658;
+  --leaf-pa1: #93c274;
+  --leaf-pb0: #47834e;
+  --leaf-pb1: #78ad61;
+  --leaf-qa0: #3b7850;
+  --leaf-qa1: #68a267;
+  --leaf-qb0: #2f6646;
+  --leaf-qb1: #518a59;
+  --leaf-ra0: #84b45c;
+  --leaf-ra1: #b9d98c;
+  --leaf-rb0: #6fa04f;
+  --leaf-rb1: #a0c877;
+  --leaf-sa0: #8fae4c;
+  --leaf-sa1: #bfd079;
+  --leaf-sb0: #7a9a42;
+  --leaf-sb1: #a8bf66;
+  --leaf-wood: #7a6a52;
+  --leaf-stalk: #7d8f55;
+  --leaf-rib: #f1f6dc;
+  --leaf-vein: #ffffff;
+  --leaf-dip: #0b2a16;
+}
+
+[data-mode="yellow"] {
+  --leaf-pa0: #c99a34;
+  --leaf-pa1: #edcb68;
+  --leaf-pb0: #b2852b;
+  --leaf-pb1: #dcb550;
+  --leaf-qa0: #a98f35;
+  --leaf-qa1: #d2ba5e;
+  --leaf-qb0: #8f7a2c;
+  --leaf-qb1: #b9a24a;
+  --leaf-ra0: #c97f35;
+  --leaf-ra1: #eab060;
+  --leaf-rb0: #b16c2c;
+  --leaf-rb1: #d99a4d;
+  --leaf-sa0: #8b8b3e;
+  --leaf-sa1: #b9b562;
+  --leaf-sb0: #76772f;
+  --leaf-sb1: #a19f50;
+  --leaf-wood: #7b6238;
+  --leaf-stalk: #a08340;
+  --leaf-rib: #fff6d2;
+  --leaf-vein: #fffbe6;
+  --leaf-dip: #4a3205;
+}
+
+[data-mode="sunset"] {
+  --leaf-pa0: #b75a33;
+  --leaf-pa1: #e79a5c;
+  --leaf-pb0: #a04b2b;
+  --leaf-pb1: #d5834a;
+  --leaf-qa0: #97392d;
+  --leaf-qa1: #cc6a4c;
+  --leaf-qb0: #802e28;
+  --leaf-qb1: #b1553f;
+  --leaf-ra0: #d08a35;
+  --leaf-ra1: #f0bc68;
+  --leaf-rb0: #b87630;
+  --leaf-rb1: #e0a452;
+  --leaf-sa0: #7d2f3c;
+  --leaf-sa1: #b2545a;
+  --leaf-sb0: #692633;
+  --leaf-sb1: #96444c;
+  --leaf-wood: #5e3a2f;
+  --leaf-stalk: #95553a;
+  --leaf-rib: #ffe4c4;
+  --leaf-vein: #ffeeda;
+  --leaf-dip: #3a0d08;
+}
+
+[data-mode="dark"] {
+  --leaf-pa0: #1f5344;
+  --leaf-pa1: #3f8068;
+  --leaf-pb0: #184437;
+  --leaf-pb1: #2f6a56;
+  --leaf-qa0: #173f38;
+  --leaf-qa1: #2b6354;
+  --leaf-qb0: #12342e;
+  --leaf-qb1: #215045;
+  --leaf-ra0: #7f6a35;
+  --leaf-ra1: #b59a58;
+  --leaf-rb0: #6a582c;
+  --leaf-rb1: #978049;
+  --leaf-sa0: #2c5a57;
+  --leaf-sa1: #4f8a82;
+  --leaf-sb0: #234a48;
+  --leaf-sb1: #3e736d;
+  --leaf-wood: #33413a;
+  --leaf-stalk: #3d6354;
+  --leaf-rib: #b9d8c4;
+  --leaf-vein: #cfe8da;
+  --leaf-dip: #000000;
+}

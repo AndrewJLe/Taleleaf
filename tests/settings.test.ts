@@ -3,9 +3,17 @@ import { expect, it } from "vitest";
 import { DEFAULTS, MODES, parseSettings } from "@/lib/settings";
 
 it("keeps valid settings and replaces anything else with the default", () => {
-  expect(parseSettings('{"mode":"dark","textSize":4}')).toEqual({ mode: "dark", textSize: 4 });
-  expect(parseSettings('{"mode":"neon","textSize":99}')).toEqual(DEFAULTS);
-  expect(parseSettings('{"textSize":0}')).toEqual({ mode: "light", textSize: 0 });
+  expect(parseSettings('{"mode":"dark","textSize":4,"numbers":"words","leaves":false,"leafMotion":false}')).toEqual({
+    mode: "dark",
+    textSize: 4,
+    numbers: "words",
+    leaves: false,
+    leafMotion: false,
+  });
+  expect(parseSettings('{"mode":"neon","textSize":99,"numbers":"tally","leaves":"yes","leafMotion":1}')).toEqual(
+    DEFAULTS,
+  );
+  expect(parseSettings('{"textSize":0}')).toEqual({ ...DEFAULTS, textSize: 0 });
   for (const bad of [null, "", "null", "{oops", "[]"]) expect(parseSettings(bad)).toEqual(DEFAULTS);
 });
 
@@ -26,7 +34,8 @@ it("keeps text readable in every mode", async () => {
   const css = await readFile("src/app/globals.css", "utf8");
   const colours = (block: string) =>
     Object.fromEntries([...block.matchAll(/--color-([\w-]+):\s*(#[0-9a-f]{6})/g)].map((m) => [m[1]!, m[2]!]));
-  const base = colours(css.slice(css.indexOf("@theme"), css.indexOf("}")));
+  const theme = css.indexOf("@theme");
+  const base = colours(css.slice(theme, css.indexOf("}", theme)));
 
   const faint: string[] = [];
   for (const mode of MODES) {

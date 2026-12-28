@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { catchUp } from "@/lib/account";
 import { db } from "@/lib/db";
 import type { Book, Chapter } from "@/lib/types";
+import { Leaves } from "./Leaves";
 import { Reader } from "./Reader";
 
 type State =
@@ -57,14 +58,15 @@ const MESSAGES = {
 
 function Message({ status }: { status: "loading" | keyof typeof MESSAGES }) {
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center gap-5 bg-page px-6 text-center">
+    <main className="relative isolate flex min-h-dvh flex-col items-center justify-center gap-5 bg-page px-6 text-center">
+      {status !== "loading" && <Leaves column={440} />}
       {status === "loading" ? (
         <p className="text-muted">Opening your book…</p>
       ) : (
         <>
           <h1 className="font-serif text-2xl font-semibold">{MESSAGES[status][0]}</h1>
           <p className="max-w-sm text-muted">{MESSAGES[status][1]}</p>
-          <Link href="/" className="btn-main">
+          <Link href="/library" className="btn-main">
             Go to your library
           </Link>
         </>

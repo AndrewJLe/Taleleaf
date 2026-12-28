@@ -30,7 +30,7 @@ export function ChapterMenu({ titles, current, position, marked, onPick }: Props
       <button
         type="button"
         popoverTarget="chapters"
-        className="btn-plain min-w-0 flex-1 justify-between gap-2 px-3 font-normal sm:max-w-xs"
+        className="btn-quiet min-w-0 flex-1 justify-between gap-2 font-normal sm:max-w-xs"
       >
         <span className="sr-only">Chapters. Now on</span>
         <span className="truncate">{titles[current]}</span>
@@ -51,6 +51,9 @@ export function ChapterMenu({ titles, current, position, marked, onPick }: Props
         }}
         className="fixed inset-auto top-16 right-4 m-0 max-h-[min(70dvh,36rem)] w-96 max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain rounded-xl border border-line bg-panel py-2 text-ink shadow-xl sm:right-6"
       >
+        {marked < titles.length - 1 && (
+          <p className="px-4 pt-1.5 pb-2 text-sm text-muted">Names stay hidden until you reach them.</p>
+        )}
         <ol>
           {titles.map((title, i) => {
             const here = i === current;

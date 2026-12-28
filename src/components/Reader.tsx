@@ -13,6 +13,7 @@ import {
   useState,
 } from "react";
 import { addNote, db, saveReading } from "@/lib/db";
+import { chapterNames } from "@/lib/chapter-names";
 import { later, reached } from "@/lib/marker";
 import { Pages } from "@/lib/pages";
 import { offsetAt, type Passage, selectedPassage } from "@/lib/selection";
@@ -26,6 +27,7 @@ import { ChapterMenu } from "./ChapterMenu";
 import { ChapterText } from "./ChapterText";
 import { GoToPassage } from "./GoToPassage";
 import { GuidePanel } from "./GuidePanel";
+import { Leaves } from "./Leaves";
 import { MarkerPanel } from "./MarkerPanel";
 import { NotesPanel } from "./NotesPanel";
 import { SelectionMenu } from "./SelectionMenu";
@@ -72,9 +74,20 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
       ),
     [notes, place.chapter],
   );
-  const chapterTitle = (index: number) => chapters[index]?.title || `Section ${index + 1}`;
+  const settings = useSettings();
+  const names = useMemo(
+    () =>
+      chapterNames(
+        chapters.map((c) => c.title),
+        book.title,
+        marker.chapter,
+        settings.numbers,
+      ),
+    [chapters, book.title, marker.chapter, settings.numbers],
+  );
+  const chapterTitle = (index: number) => names[index] ?? "";
   const guide = useGuide(book, chapters, marker);
-  const textSize = TEXT_SIZES[useSettings().textSize];
+  const textSize = TEXT_SIZES[settings.textSize];
 
   useLayoutEffect(() => {
     const el = frame.current;
@@ -291,14 +304,14 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
     <div className="flex h-dvh flex-col bg-page">
       <header className="flex items-center justify-between gap-3 border-b border-line bg-panel px-4 py-2 sm:gap-4 sm:px-6">
         <div className="flex shrink-0 items-center gap-4 sm:min-w-0 sm:shrink">
-          <Link href="/" className="flex min-h-11 shrink-0 items-center font-semibold text-leaf hover:underline">
+          <Link href="/library" className="flex min-h-11 shrink-0 items-center font-semibold text-leaf hover:underline">
             Library
           </Link>
           <h1 className="hidden truncate font-semibold sm:block">{book.title}</h1>
         </div>
-        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+        <div className="flex min-w-0 items-center gap-1">
           <ChapterMenu
-            titles={chapters.map((_, i) => chapterTitle(i))}
+            titles={names}
             current={place.chapter}
             position={pages ? `Page ${page + 1} of ${pages.count}` : ""}
             marked={marker.chapter}
@@ -310,7 +323,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
             }}
           />
           <button
-            className="btn-plain shrink-0 px-3.5"
+            className="btn-quiet shrink-0"
             aria-expanded={tab === "guide"}
             onClick={() => setTab(tab === "guide" ? null : "guide")}
           >
@@ -318,26 +331,27 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
           </button>
           {/* Smaller screens have less room for buttons. Ask and Notes are tabs beside the guide. */}
           <button
-            className="btn-plain shrink-0 px-3.5 max-lg:hidden"
+            className="btn-quiet shrink-0 max-lg:hidden"
             aria-expanded={tab === "ask"}
             onClick={() => setTab(tab === "ask" ? null : "ask")}
           >
             Ask
           </button>
           <button
-            className="btn-plain shrink-0 px-3.5 max-sm:hidden"
+            className="btn-quiet shrink-0 max-sm:hidden"
             aria-expanded={tab === "notes"}
             onClick={() => setTab(tab === "notes" ? null : "notes")}
           >
             Notes
             {notes.length > 0 && <span className="ml-1.5 font-normal text-muted">{notes.length}</span>}
           </button>
-          <SettingsMenu textSize />
+          <SettingsMenu reading />
         </div>
       </header>
 
       <div className="flex min-h-0 flex-1">
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="relative isolate flex min-w-0 flex-1 flex-col">
+          <Leaves column={690} quiet />
           {returnTo && (
             <div className="flex flex-wrap items-center justify-center gap-x-5 border-b border-line bg-notice px-4 py-1 text-center">
               <span>

@@ -1,32 +1,19 @@
 import type { NextConfig } from "next";
 
-const dev = process.env.NODE_ENV === "development";
-
-const connect = [
-  "'self'",
-  "https://api.anthropic.com",
-  "https://api.openai.com",
-  "https://generativelanguage.googleapis.com",
-];
-const database = process.env.NEXT_PUBLIC_SUPABASE_URL;
-if (database) connect.push(new URL(database).origin);
-if (dev) connect.push("ws:");
-
-/** Pages may only talk to TaleLeaf, its database and the AI services, so nothing else can be sent a key or book. */
-const POLICY = [
-  "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`,
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' blob: data:",
-  `connect-src ${connect.join(" ")}`,
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'none'",
-].join("; ");
-
+/** What pages may load and contact is set in src/proxy.ts. */
 const nextConfig: NextConfig = {
-  headers: async () => [{ source: "/:path*", headers: [{ key: "Content-Security-Policy", value: POLICY }] }],
+  poweredByHeader: false,
+  // Hides the badge that shows while developing. Errors still appear.
+  devIndicators: false,
+  headers: async () => [
+    {
+      source: "/:path*",
+      headers: [
+        { key: "X-Content-Type-Options", value: "nosniff" },
+        { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+      ],
+    },
+  ],
 };
 
 export default nextConfig;

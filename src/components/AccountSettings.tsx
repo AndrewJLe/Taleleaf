@@ -123,6 +123,13 @@ export function AccountSettings() {
             >
               Continue with Google
             </button>
+            <p className="mt-4 text-sm text-muted">
+              See{" "}
+              <a href="/privacy" target="_blank" className="text-leaf underline">
+                what’s stored and how to delete it
+              </a>
+              .
+            </p>
           </>
         )}
 

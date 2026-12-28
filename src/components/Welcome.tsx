@@ -1,0 +1,141 @@
+"use client";
+
+import { useLiveQuery } from "dexie-react-hooks";
+import Link from "next/link";
+import { signIn, useAccount } from "@/lib/account";
+import { db } from "@/lib/db";
+import { useOpenBook } from "@/lib/use-open-book";
+import { openAccount } from "./AccountSettings";
+import { GuideDemo } from "./GuideDemo";
+import { Lakeside } from "./Lakeside";
+import { Logo } from "./Logo";
+import { ModePicker } from "./ModePicker";
+
+/** The book someone was last reading here, if its file is here too. */
+async function lastBook() {
+  const files = new Set(await db.texts.toCollection().primaryKeys());
+  const read = (await db.books.toArray()).filter((b) => b.lastReadAt !== null && files.has(b.id));
+  return read.sort((a, b) => b.lastReadAt! - a.lastReadAt!)[0] ?? null;
+}
+
+const big = "min-h-12 rounded-xl px-6 text-[17px]";
+
+/** The front page. */
+export function Welcome() {
+  const account = useAccount();
+  const { opening, error, openSample } = useOpenBook();
+  const reading = useLiveQuery(lastBook);
+
+  return (
+    <Lakeside
+      below={
+        <div className="mx-auto max-w-[70rem] px-5 sm:px-8">
+          <div className="grid gap-x-16 gap-y-14 pt-14 pb-16 sm:pt-16 sm:pb-20 md:grid-cols-2">
+            <section>
+              <h2 className="font-display text-3xl font-medium tracking-tight">Ask about anything so far</h2>
+              <p className="mt-3 max-w-md text-lg text-muted">
+                Answers come from the pages behind you, with the passage to prove it.
+              </p>
+              <p className="mt-6 font-semibold">Why did Dr. Mortimer leave the hospital?</p>
+              <p className="mt-1.5">He got married and needed a home of his own.</p>
+            </section>
+            <section>
+              <h2 className="font-display text-3xl font-medium tracking-tight">Keep notes on the page</h2>
+              <p className="mt-3 max-w-md text-lg text-muted">
+                Highlight a line, write down a hunch, and go straight back to it later.
+              </p>
+              <p className="mt-6 font-serif text-lg leading-relaxed">
+                “…when you hear <mark className="bg-note text-ink">a step upon the stair</mark> which is walking into
+                your life”
+              </p>
+              <p className="mt-1.5">Who’s at the door?</p>
+            </section>
+          </div>
+
+          {(account.status === "out" || account.status === "loading") && (
+            <section className="flex flex-wrap items-center justify-between gap-x-10 gap-y-5 border-t border-line py-9">
+              <p className="max-w-[37rem] text-lg">
+                Reading on more than one device? A free account keeps your place, notes and guides together.
+              </p>
+              <button
+                className="btn-plain min-h-12 rounded-xl px-6"
+                disabled={account.status === "loading"}
+                onClick={() => void signIn()}
+              >
+                Continue with Google
+              </button>
+            </section>
+          )}
+
+          <footer className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-t border-line py-5 text-muted">
+            <p>Your books stay on your device. The guide and Ask need an AI key, which can be free.</p>
+            <Link href="/privacy" className="inline-flex min-h-11 items-center hover:text-ink hover:underline">
+              Privacy
+            </Link>
+          </footer>
+        </div>
+      }
+    >
+      <div className="mx-auto max-w-[70rem] px-5 sm:px-8">
+        <div className="flex min-h-(--lk-first) flex-col">
+          <header className="flex flex-wrap items-center justify-between gap-x-2 pt-4 sm:h-24 sm:flex-nowrap sm:gap-x-5 sm:pt-3">
+            <Logo large />
+            <nav className="-ml-3 flex items-center gap-1 max-sm:order-last max-sm:w-full sm:ml-auto">
+              <Link href="/library" className="btn-quiet hover:bg-(--lk-pill)">
+                Library
+              </Link>
+              {account.status !== "off" && account.status !== "in" && (
+                <button className="btn-quiet hover:bg-(--lk-pill)" onClick={openAccount}>
+                  Sign in
+                </button>
+              )}
+            </nav>
+            <ModePicker />
+          </header>
+
+          <main className="pt-8 text-center sm:pt-11">
+            <h1 className="font-display text-[clamp(2.375rem,4.6cqw,3.75rem)] leading-[1.08] font-medium tracking-[-0.025em] text-balance">
+              It only knows what you’ve read
+            </h1>
+            <p className="mx-auto mt-[18px] max-w-[31rem] text-lg text-pretty sm:text-[19px]">
+              TaleLeaf is a reader for your own books, with a guide that follows the story up to your page and no
+              further.
+            </p>
+            <div className="mt-7 flex flex-wrap justify-center gap-3">
+              {reading ? (
+                <Link href={`/read/${reading.id}`} className={`btn-main ${big}`}>
+                  Continue reading
+                </Link>
+              ) : (
+                <button className={`btn-main ${big}`} disabled={opening} onClick={openSample}>
+                  {opening ? "Opening…" : "Try a sample book"}
+                </button>
+              )}
+              <Link href="/library" className={`btn-plain border-transparent ${big}`}>
+                {reading ? "Go to your library" : "Use my own book"}
+              </Link>
+            </div>
+            {error && (
+              <p role="alert" className="mx-auto mt-5 max-w-xl rounded-xl bg-panel px-5 py-4">
+                {error}
+              </p>
+            )}
+          </main>
+
+          <a
+            href="#how"
+            className="mx-auto mt-auto mb-5 inline-flex min-h-11 items-center gap-2 font-semibold text-(--lk-bank) hover:underline"
+          >
+            See how it works
+            <svg width="13" height="9" viewBox="0 0 12 8" fill="none" aria-hidden>
+              <path d="M1 1.5l5 5 5-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+            </svg>
+          </a>
+        </div>
+        <div id="how" className="scroll-mt-10 pb-28 sm:pb-[150px]">
+          <GuideDemo />
+        </div>
+      </div>
+    </Lakeside>
+  );
+}

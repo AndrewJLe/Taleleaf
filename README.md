@@ -2,7 +2,7 @@
 
 Read your books with a companion that never spoils the story.
 
-TaleLeaf is being rebuilt from scratch, one feature at a time.
+It's a reader for EPUB books with a story guide, questions and notes that only ever use what you've read so far.
 
 ## Run it
 
@@ -32,6 +32,17 @@ leave the browser.
 2. Under Authentication > Providers, turn on Google and paste in a client ID and secret from Google Cloud.
 3. Under Authentication > URL Configuration, add `http://localhost:3000/**` to the redirect URLs.
 4. Copy `.env.example` to `.env.local` and fill in the project's URL and publishable key. Restart the app.
+
+## Put it online
+
+Any host that runs Next.js works. On [Vercel](https://vercel.com):
+
+1. Import this repository, and add the two variables from `.env.example` before the first deploy.
+2. In Supabase, under Authentication > URL Configuration, set the site URL to the new address and add
+   `https://your-address/**` to the redirect URLs. Keep the localhost one for development.
+3. In Google Cloud, add the new address to the client's authorized JavaScript origins.
+
+If you change what's stored or where it goes, update `src/app/privacy/page.tsx` too.
 
 ## AI features
 
@@ -88,6 +99,7 @@ is sent. The AI may still recognise a famous book, so sentences that use a name 
 | `src/components/Library.tsx`    | The library screen                                  |
 | `src/components/Reader.tsx`     | The reading screen                                  |
 | `src/components/NotesPanel.tsx` | Notes beside the page                               |
+| `src/scene/lake-scene.ts`       | Moves the front page's sun, light, lake and birds   |
 
 ## Sample book
 

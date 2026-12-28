@@ -211,7 +211,10 @@ export async function signIn(): Promise<void> {
   update({ signInFailed: false });
   const { error } = await supabase!.auth.signInWithOAuth({
     provider: "google",
-    options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: "select_account" } },
+    options: {
+      redirectTo: location.origin + (location.pathname === "/" ? "/library" : location.pathname),
+      queryParams: { prompt: "select_account" },
+    },
   });
   if (error) update({ signInFailed: true });
 }

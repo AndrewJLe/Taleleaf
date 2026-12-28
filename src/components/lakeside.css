@@ -1,0 +1,376 @@
+/*
+ * The lakeside scene on the front page. Colours come from src/scene/colours.ts, and src/scene/lake-scene.ts
+ * moves everything that isn't animated here.
+ */
+.lk {
+  position: relative;
+  container-type: inline-size;
+}
+.lk-front {
+  /* One unit of the drawing, which always fills the width. */
+  --lk-u: max(1px, 100cqw / 1440);
+  /* Extra sky at the top, for narrow screens, where the words need more room. */
+  --lk-extra: 0px;
+  /* The first screen, down to the near bank. A wide, short window crops the sky so that the bank still fits. */
+  --lk-first: max(884px + var(--lk-extra), min(884 * var(--lk-u), 100svh));
+  /* How much is cropped off the top. Less than nothing when there's extra. */
+  --lk-lift: calc(884 * var(--lk-u) - var(--lk-first));
+  position: relative;
+  overflow: hidden;
+}
+@container (max-width: 639.98px) {
+  .lk-front {
+    --lk-extra: 84px;
+  }
+}
+
+/* The page's own colours, taken from the scene so that they change with it. */
+.lk,
+.lk-live {
+  --color-ink: var(--lk-ink);
+  --color-muted: var(--lk-panelMuted);
+  --color-page: var(--lk-page);
+  --color-panel: var(--lk-panel);
+  --color-shell: var(--lk-side);
+  --color-line: var(--lk-line);
+  --color-edge: var(--lk-panelMuted);
+  --color-leaf: var(--lk-button);
+  --color-leaf-strong: color-mix(in srgb, var(--lk-button) 82%, var(--lk-ink));
+  --color-on-leaf: var(--lk-onButton);
+  --color-note: var(--lk-note);
+}
+.lk {
+  background: var(--lk-page);
+}
+
+.lk-stage {
+  position: absolute;
+  inset: calc(-1 * var(--lk-lift)) 0 0;
+  pointer-events: none;
+}
+.lk-layer {
+  position: absolute;
+  top: 0;
+  left: calc(50% - 720 * var(--lk-u));
+  width: calc(1440 * var(--lk-u));
+  height: calc(1240 * var(--lk-u));
+  overflow: visible;
+}
+
+/* Night lies over day, and shows as far as night has fallen. */
+[data-night],
+.lk-stars {
+  opacity: 0;
+  will-change: opacity;
+}
+[data-mode="dark"] :is([data-night], .lk-stars) {
+  opacity: 1;
+}
+[data-mode="dark"] .lk [data-day] {
+  opacity: 0;
+}
+
+/* The sky, and what the setting and rising sun do to it. */
+.lk-sky {
+  position: absolute;
+  inset: calc(-1 * var(--lk-extra)) 0 auto;
+  height: calc(var(--lk-extra) + 1240 * var(--lk-u));
+  background: var(--lk-sky);
+}
+.lk-dusk,
+.lk-dawn {
+  height: calc(var(--lk-extra) + 700 * var(--lk-u));
+  opacity: 0;
+}
+.lk-dusk {
+  background: linear-gradient(rgb(196 108 120 / 0.5), rgb(238 150 118 / 0.72) 45%, rgb(255 196 130 / 0.9) 74%);
+}
+.lk-dawn {
+  background: linear-gradient(rgb(70 96 140 / 0.35), rgb(150 140 170 / 0.5) 45%, rgb(240 190 170 / 0.65) 74%);
+}
+.lk-dim {
+  position: absolute;
+  inset: calc(340 * var(--lk-u)) 0 0;
+  background: linear-gradient(rgb(255 214 190 / 0), #d59a92 25%, #9a7284 60%);
+  mix-blend-mode: multiply;
+  opacity: 0;
+}
+.lk-sun,
+.lk-glow {
+  position: absolute;
+  border-radius: 50%;
+}
+.lk-shooting-star {
+  position: absolute;
+  top: calc(var(--lk-lift) + 52px);
+  left: 62%;
+  width: 110px;
+  height: 1.5px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, rgb(255 255 255 / 0), rgb(255 255 255 / 0.9));
+  opacity: 0;
+}
+.lk-star {
+  animation: lk-twinkle 9s ease-in-out infinite;
+}
+.lk-stars {
+  fill: #f0f4ee;
+}
+@keyframes lk-twinkle {
+  0%,
+  62%,
+  78%,
+  100% {
+    opacity: 0.9;
+  }
+  66%,
+  74% {
+    opacity: 0.15;
+  }
+}
+.lk-cloud {
+  position: absolute;
+  top: calc(var(--lk-lift) + var(--top));
+  /* Smaller on narrower screens. */
+  width: calc(var(--width) * min(1px, 100cqw / 1280));
+  fill: var(--lk-cloud);
+  animation: lk-hover 48s ease-in-out infinite alternate;
+}
+@container (max-width: 639.98px) {
+  .lk-cloud {
+    display: none;
+  }
+  /* One, below the words. */
+  .lk-cloud:first-child {
+    display: block;
+    top: calc(var(--lk-lift) + 474px);
+    right: 5%;
+    left: auto !important;
+    width: 92px;
+  }
+}
+@keyframes lk-hover {
+  from {
+    transform: translateX(-16px);
+  }
+  to {
+    transform: translateX(26px);
+  }
+}
+
+/* Hills, village and grass. */
+.lk-f1 {
+  fill: url(#lk-g1);
+}
+.lk-dark .lk-f1 {
+  fill: url(#lk-dark-g1);
+}
+.lk-h1a {
+  stop-color: var(--lk-h1a);
+}
+.lk-h1b {
+  stop-color: var(--lk-h1b);
+}
+.lk-f2 {
+  fill: url(#lk-g2);
+}
+.lk-dark .lk-f2 {
+  fill: url(#lk-dark-g2);
+}
+.lk-h2a {
+  stop-color: var(--lk-h2a);
+}
+.lk-h2b {
+  stop-color: var(--lk-h2b);
+}
+.lk-f3 {
+  fill: url(#lk-g3);
+}
+.lk-dark .lk-f3 {
+  fill: url(#lk-dark-g3);
+}
+.lk-h3a {
+  stop-color: var(--lk-h3a);
+}
+.lk-h3b {
+  stop-color: var(--lk-h3b);
+}
+.lk-f4 {
+  fill: url(#lk-g4);
+}
+.lk-dark .lk-f4 {
+  fill: url(#lk-dark-g4);
+}
+.lk-h4a {
+  stop-color: var(--lk-h4a);
+}
+.lk-h4b {
+  stop-color: var(--lk-h4b);
+}
+.lk-f5 {
+  fill: url(#lk-g5);
+}
+.lk-dark .lk-f5 {
+  fill: url(#lk-dark-g5);
+}
+.lk-h5a {
+  stop-color: var(--lk-h5a);
+}
+.lk-h5b {
+  stop-color: var(--lk-h5b);
+}
+.lk-f6 {
+  fill: url(#lk-g6);
+}
+.lk-dark .lk-f6 {
+  fill: url(#lk-dark-g6);
+}
+.lk-h6a {
+  stop-color: var(--lk-h6a);
+}
+.lk-h6b {
+  stop-color: var(--lk-h6b);
+}
+.lk-wall {
+  fill: var(--lk-wall);
+}
+.lk-wall2 {
+  fill: var(--lk-wall2);
+}
+.lk-roof {
+  fill: var(--lk-roof);
+}
+.lk-roof2 {
+  fill: var(--lk-roof2);
+}
+.lk-door {
+  fill: var(--lk-door);
+}
+.lk-win {
+  fill: var(--lk-win);
+}
+.lk-tree {
+  fill: var(--lk-tree);
+}
+.lk-tree2 {
+  fill: var(--lk-tree2);
+}
+.lk-trunk {
+  fill: var(--lk-trunk);
+}
+.lk-grass {
+  fill: var(--lk-reed);
+}
+.lk-grass2 {
+  fill: var(--lk-reed2);
+}
+.lk-rush {
+  fill: var(--lk-rush);
+}
+.lk-treeL {
+  fill: var(--lk-treeLight);
+  opacity: 0.38;
+}
+.lk-halo {
+  opacity: 0;
+}
+.lk-dark .lk-halo {
+  opacity: 0.55;
+}
+.lk-reeds {
+  top: calc(600 * var(--lk-u));
+  height: calc(260 * var(--lk-u));
+}
+.lk-ground {
+  position: absolute;
+  inset: calc(1290 * var(--lk-u)) 0 0;
+  background: var(--lk-h6b);
+}
+.lk-edge {
+  position: absolute;
+  bottom: 0;
+  left: -2px;
+  width: calc(100% + 4px);
+  height: 41px;
+  fill: var(--lk-page);
+}
+@media (min-width: 640px) {
+  .lk-edge {
+    height: 71px;
+  }
+}
+
+/* The lake. */
+.lk-water {
+  position: absolute;
+  inset: calc(634 * var(--lk-u) - 1px) 0 auto;
+  height: calc(400 * var(--lk-u));
+  background: var(--lk-water);
+}
+.lk-lake {
+  top: calc(634 * var(--lk-u));
+  height: calc(176 * var(--lk-u));
+}
+.lk-air {
+  height: calc(760 * var(--lk-u));
+}
+
+.lk-puffs {
+  stop-color: var(--lk-puff);
+}
+.lk-puff {
+  fill: url(#lk-smoke);
+  opacity: 0;
+  animation: lk-puff 9.1s linear infinite;
+}
+@keyframes lk-puff {
+  0% {
+    opacity: 0;
+    transform: translate(0, 2px) scale(0.55);
+  }
+  10% {
+    opacity: 0.8;
+  }
+  45% {
+    opacity: 0.55;
+    transform: translate(6px, -40px) scale(1.7);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(26px, -104px) scale(3.6);
+  }
+}
+.lk-fly {
+  fill: #ffe08a;
+  opacity: 0;
+  animation: lk-firefly 8s ease-in-out infinite;
+}
+@keyframes lk-firefly {
+  0%,
+  100% {
+    opacity: 0;
+    transform: translate(0, 6px);
+  }
+  30% {
+    opacity: 0.95;
+    transform: translate(9px, -8px);
+  }
+  55% {
+    opacity: 0.2;
+    transform: translate(-4px, -17px);
+  }
+  75% {
+    opacity: 0.85;
+    transform: translate(-12px, -9px);
+  }
+}
+
+/* Nothing moves while it's out of sight, or for people who'd rather it didn't. */
+.lk-front[data-still] .lk-stage * {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lk-stage * {
+    animation: none !important;
+  }
+}

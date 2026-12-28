@@ -165,3 +165,50 @@
     animation: none;
   }
 }
+
+/* A bar that fills up to its handle. Browsers each need their own names for the parts. */
+@utility slider {
+  height: 44px;
+  cursor: pointer;
+  appearance: none;
+  background: transparent;
+  &:focus-visible {
+    outline: none;
+  }
+  &:focus-visible::-webkit-slider-thumb {
+    outline: 3px solid #e0a100;
+    outline-offset: 1px;
+  }
+  &:focus-visible::-moz-range-thumb {
+    outline: 3px solid #e0a100;
+    outline-offset: 1px;
+  }
+  &::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 3px;
+    background: linear-gradient(to right, var(--color-leaf) var(--filled), var(--color-line) var(--filled));
+  }
+  &::-moz-range-track {
+    height: 6px;
+    border-radius: 3px;
+    background: linear-gradient(to right, var(--color-leaf) var(--filled), var(--color-line) var(--filled));
+  }
+  &::-webkit-slider-thumb {
+    appearance: none;
+    width: 24px;
+    height: 24px;
+    margin-top: -9px;
+    border: 3px solid var(--color-panel);
+    border-radius: 50%;
+    background: var(--color-leaf);
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+  }
+  &::-moz-range-thumb {
+    width: 18px;
+    height: 18px;
+    border: 3px solid var(--color-panel);
+    border-radius: 50%;
+    background: var(--color-leaf);
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+  }
+}

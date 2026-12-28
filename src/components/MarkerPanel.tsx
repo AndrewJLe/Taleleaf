@@ -48,7 +48,7 @@ export function MarkerPanel({ children, chapterTitle, percent, onThisPage, onGo,
             : `You’ve read ${percent}% of the book, up to “${chapterTitle}”.`}
         </p>
         <p className="mt-1.5 text-sm text-muted">
-          It moves as you turn pages. Skipping ahead doesn’t move it unless you say you’ve read that far.
+          It moves as you read. Skipping ahead doesn’t move it unless you say you’ve read that far.
         </p>
         {onThisPage ? (
           <p className="mt-4 font-semibold text-leaf">It’s on this page.</p>

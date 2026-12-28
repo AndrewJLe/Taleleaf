@@ -1,20 +1,49 @@
 import { readFile } from "node:fs/promises";
 import { expect, it } from "vitest";
-import { DEFAULTS, MODES, parseSettings } from "@/lib/settings";
+import { DEFAULTS, modeFor, MODES, parseSettings, pickMode, type Settings } from "@/lib/settings";
 
 it("keeps valid settings and replaces anything else with the default", () => {
-  expect(parseSettings('{"mode":"dark","textSize":4,"numbers":"words","leaves":false,"leafMotion":false}')).toEqual({
+  const all: Settings = {
     mode: "dark",
-    textSize: 4,
+    matchDevice: true,
+    font: "atkinson",
+    size: 31,
+    align: "justify",
+    lineSpacing: 2,
+    paragraphSpacing: 0,
+    wordSpacing: 0.3,
+    letterSpacing: 0.05,
+    width: 800,
+    layout: "scroll",
+    turnMotion: false,
+    focus: true,
     numbers: "words",
     leaves: false,
     leafMotion: false,
-  });
-  expect(parseSettings('{"mode":"neon","textSize":99,"numbers":"tally","leaves":"yes","leafMotion":1}')).toEqual(
-    DEFAULTS,
-  );
-  expect(parseSettings('{"textSize":0}')).toEqual({ ...DEFAULTS, textSize: 0 });
+  };
+  expect(parseSettings(JSON.stringify(all))).toEqual(all);
+  const wrong = Object.fromEntries(Object.keys(DEFAULTS).map((key) => [key, "neon"]));
+  expect(parseSettings(JSON.stringify(wrong))).toEqual(DEFAULTS);
+  expect(parseSettings('{"size":99,"lineSpacing":0,"letterSpacing":-1,"leaves":1}')).toEqual(DEFAULTS);
   for (const bad of [null, "", "null", "{oops", "[]"]) expect(parseSettings(bad)).toEqual(DEFAULTS);
+});
+
+it("goes dark with the device, until a mode is picked that goes against it", () => {
+  const match = { mode: "sunset", matchDevice: true } as const;
+  expect(modeFor(match, true)).toBe("dark");
+  expect(modeFor(match, false)).toBe("sunset");
+  expect(modeFor({ ...match, mode: "dark" }, false)).toBe("light");
+  expect(modeFor({ ...match, matchDevice: false }, true)).toBe("sunset");
+  expect(pickMode(match, "yellow", false)).toEqual({ mode: "yellow", matchDevice: true });
+  expect(pickMode(match, "yellow", true)).toEqual({ mode: "yellow", matchDevice: false });
+  expect(pickMode(match, "dark", false)).toEqual({ mode: "dark", matchDevice: false });
+});
+
+it("understands text sizes saved as steps", () => {
+  expect(parseSettings('{"textSize":0}').size).toBe(16);
+  expect(parseSettings('{"textSize":5}').size).toBe(29);
+  expect(parseSettings('{"textSize":5,"size":18}').size).toBe(18);
+  expect(parseSettings('{"textSize":9}').size).toBe(DEFAULTS.size);
 });
 
 /** WCAG contrast between two hex colours. */

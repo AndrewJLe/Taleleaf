@@ -19,6 +19,18 @@ export function reached(marker: Place, place: Place, chapterLengths: number[]): 
   return place.offset <= marker.offset;
 }
 
+export const samePlace = (a: Place, b: Place) => a.chapter === b.chapter && a.offset === b.offset;
+
 export function later(a: Place, b: Place): Place {
   return a.chapter > b.chapter || (a.chapter === b.chapter && a.offset >= b.offset) ? a : b;
+}
+
+/** The stretch of the book that's on screen, up to but not including `to`. */
+export interface View {
+  from: Place;
+  to: Place;
+}
+
+export function inView(view: View, place: Place): boolean {
+  return later(place, view.from) === place && later(place, view.to) !== place;
 }

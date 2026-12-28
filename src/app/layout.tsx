@@ -1,6 +1,17 @@
 import "@fontsource-variable/figtree";
 import "@fontsource-variable/literata";
 import "@fontsource-variable/literata/wght-italic.css";
+// More fonts to read in. The browser only fetches the ones in use.
+import "@fontsource-variable/atkinson-hyperlegible-next";
+import "@fontsource-variable/atkinson-hyperlegible-next/wght-italic.css";
+import "@fontsource-variable/figtree/wght-italic.css";
+import "@fontsource-variable/lora";
+import "@fontsource-variable/lora/wght-italic.css";
+import "@fontsource-variable/merriweather";
+import "@fontsource-variable/merriweather/wght-italic.css";
+import "@fontsource/opendyslexic";
+import "@fontsource/opendyslexic/400-italic.css";
+import "@fontsource/opendyslexic/700.css";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import type { ReactNode } from "react";

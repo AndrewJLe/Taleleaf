@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { MODES, type Mode } from "@/lib/settings";
-import { updateSettings, useSettings } from "@/lib/use-settings";
+import { chooseMode, useMode } from "@/lib/use-settings";
 
 export const MODE_NAMES: Record<Mode, string> = { light: "Light", yellow: "Yellow", sunset: "Sunset", dark: "Dark" };
 
@@ -38,7 +38,7 @@ const ICONS: Record<Mode, ReactNode> = {
 
 /** The four reading modes in a row, for the front page. */
 export function ModePicker() {
-  const { mode: current } = useSettings();
+  const current = useMode();
   return (
     <fieldset className="flex gap-0.5 rounded-full bg-(--lk-pill) p-[3px]">
       <legend className="sr-only">Reading mode</legend>
@@ -53,7 +53,7 @@ export function ModePicker() {
             name="scene-mode"
             className="sr-only"
             checked={mode === current}
-            onChange={() => updateSettings({ mode })}
+            onChange={() => chooseMode(mode)}
           />
           <span className="sr-only">{MODE_NAMES[mode]}</span>
           <svg

@@ -3,7 +3,9 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import Link from "next/link";
 import {
+  type CSSProperties,
   type MouseEvent,
+  type PointerEvent,
   type TouchEvent,
   useCallback,
   useEffect,
@@ -14,28 +16,38 @@ import {
 } from "react";
 import { addNote, db, saveReading } from "@/lib/db";
 import { chapterNames } from "@/lib/chapter-names";
-import { later, reached } from "@/lib/marker";
-import { Pages } from "@/lib/pages";
-import { offsetAt, type Passage, selectedPassage } from "@/lib/selection";
-import { TEXT_SIZES } from "@/lib/settings";
-import { highlightsOf, inBookOrder, noteAt, progress } from "@/lib/text";
+import { inView, later, reached, samePlace, type View } from "@/lib/marker";
+import { boxAt, Pages, startPageAt } from "@/lib/pages";
+import { offsetAt, type Passage, type PlacedPassage, selectedPassage } from "@/lib/selection";
+import { FONTS } from "@/lib/settings";
+import { chapterLength, highlightsOf, inBookOrder, noteAt, progress } from "@/lib/text";
 import type { Book, Chapter, Note, Place } from "@/lib/types";
 import { useGuide } from "@/lib/use-guide";
-import { useSettings } from "@/lib/use-settings";
+import { updateSettings, useSettings } from "@/lib/use-settings";
 import { AskPanel } from "./AskPanel";
 import { ChapterMenu } from "./ChapterMenu";
-import { ChapterText } from "./ChapterText";
+import { ChapterText, type Highlight } from "./ChapterText";
 import { GoToPassage } from "./GoToPassage";
 import { GuidePanel } from "./GuidePanel";
 import { Leaves } from "./Leaves";
 import { MarkerPanel } from "./MarkerPanel";
 import { PhoneTabs } from "./PhoneTabs";
 import { NotesPanel } from "./NotesPanel";
+import { ScrollText } from "./ScrollText";
 import { SelectionMenu } from "./SelectionMenu";
+import { ReadingSettings } from "./settings/ReadingSettings";
 import { SettingsMenu } from "./SettingsMenu";
 import { SidePanel, type Tab } from "./SidePanel";
 
 const GAP = 64;
+/** How much of the screen, at each side, turns the page when touched. */
+const EDGE = 0.28;
+/** How long a page takes to turn, in milliseconds. */
+const TURN = 320;
+const EASE = "cubic-bezier(0.25, 0.7, 0.25, 1)";
+/** How the bars come and go in focus mode. */
+const BAR = "transition-[translate,opacity,visibility] duration-200 motion-reduce:transition-none";
+const NO_HIGHLIGHTS: Highlight[] = [];
 
 export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) {
   const [place, setPlace] = useState<Place>(() => ({
@@ -44,6 +56,19 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
   }));
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [laidOut, setLaidOut] = useState<Pages | null>(null);
+  /** What's on screen, when the book is one long scroll. */
+  const [scrolled, setScrolled] = useState<View | null>(null);
+  /** The end of what was on screen in the scroll that was just switched off. */
+  const [lastSeen, setLastSeen] = useState<Place | null>(null);
+  /** What was on screen last time it was drawn. */
+  const onScreen = useRef<{ place: Place; view: View | null }>({ place, view: null });
+  /** The place just drawn, for laying out its pages. */
+  const placeNow = useRef(place);
+  useLayoutEffect(() => {
+    placeNow.current = place;
+  });
+  /** The page turn being animated. */
+  const [turning, setTurning] = useState<{ by: 1 | -1; chapter: number } | null>(null);
   /** The end of the last page really read. */
   const [marker, setMarker] = useState<Place>(book.marker);
   /** Where you were before jumping elsewhere. Your saved place stays there until you return. */
@@ -51,7 +76,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
   /** Whether that's because you read on somewhere else. */
   const [elsewhere, setElsewhere] = useState(false);
   const [tab, setTab] = useState<Tab | null>(null);
-  const [passage, setPassage] = useState<(Passage & { chapter: number }) | null>(null);
+  const [passage, setPassage] = useState<PlacedPassage | null>(null);
   /** Selected text to ask about. */
   const [askAbout, setAskAbout] = useState<Passage | null>(null);
   /** A passage the reader has asked to see, waiting for a yes. */
@@ -60,22 +85,45 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
   const frame = useRef<HTMLDivElement>(null);
   const flow = useRef<HTMLDivElement>(null);
   const touch = useRef<{ x: number; y: number } | null>(null);
+  /** What's pressing the page, unless that press only closes something. */
+  const press = useRef<string | null>(null);
+  /** Whether the bars are showing, in focus mode. */
+  const [bars, setBars] = useState(true);
+  /** Says how to get the bars back, the first time they go. */
+  const [hint, setHint] = useState<"new" | "showing" | "seen">("new");
 
   const chapter = chapters[place.chapter]!;
   // Right after a change of chapter, the last measurements are for the wrong text.
   const pages = laidOut?.chapter === chapter ? laidOut : null;
   const saved = useLiveQuery(() => db.notes.where("bookId").equals(book.id).toArray(), [book.id]);
   const notes = useMemo(() => inBookOrder(saved ?? []), [saved]);
-  const highlights = useMemo(
-    () =>
-      notes.flatMap((note) =>
-        highlightsOf(note)
-          .filter((h) => h.chapter === place.chapter)
-          .map(({ start, end }) => ({ id: note.id, start, end })),
-      ),
-    [notes, place.chapter],
-  );
+  /** Highlights by chapter. */
+  const highlights = useMemo(() => {
+    const all = new Map<number, Highlight[]>();
+    for (const note of notes) {
+      for (const { chapter, start, end } of highlightsOf(note)) {
+        all.set(chapter, [...(all.get(chapter) ?? []), { id: note.id, start, end }]);
+      }
+    }
+    return all;
+  }, [notes]);
   const settings = useSettings();
+  const scrolling = settings.layout === "scroll";
+  // With a panel open there's nothing to focus on, and phones need the tabs to leave it.
+  const focus = settings.focus && !tab;
+  const hidden = focus && !bars;
+  /** Reading on puts the bars away. */
+  const hideBars = useCallback(() => {
+    // An open menu would go with the bar it belongs to.
+    if (!focus || document.querySelector(":popover-open")) return;
+    setBars(false);
+    setHint((now) => (now === "new" ? "showing" : now));
+  }, [focus]);
+  useEffect(() => {
+    if (hint !== "showing") return;
+    const timer = setTimeout(() => setHint("seen"), 3500);
+    return () => clearTimeout(timer);
+  }, [hint]);
   const names = useMemo(
     () =>
       chapterNames(
@@ -88,31 +136,87 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
   );
   const chapterTitle = (index: number) => names[index] ?? "";
   const guide = useGuide(book, chapters, marker);
-  const textSize = TEXT_SIZES[settings.textSize];
+  const { font, size: textSize, align, lineSpacing, paragraphSpacing, wordSpacing, letterSpacing, width } = settings;
+  const textStyle = useMemo<CSSProperties>(
+    () =>
+      ({
+        fontFamily: FONTS[font].family,
+        fontSize: textSize,
+        lineHeight: lineSpacing,
+        wordSpacing: `${wordSpacing}em`,
+        letterSpacing: `${letterSpacing}em`,
+        textAlign: align,
+        // Without hyphens, straight edges leave wide gaps between words.
+        hyphens: align === "justify" ? "auto" : "manual",
+        WebkitHyphens: align === "justify" ? "auto" : "manual",
+        "--paragraph-gap": `${paragraphSpacing}em`,
+        "--column": `${width}px`,
+      }) as CSSProperties,
+    [align, font, letterSpacing, lineSpacing, paragraphSpacing, textSize, width, wordSpacing],
+  );
 
   useLayoutEffect(() => {
     const el = frame.current;
-    if (!el) return;
+    if (!el || scrolling) return;
     const measure = () => setSize({ width: el.clientWidth, height: el.clientHeight });
     measure();
     const watcher = new ResizeObserver(measure);
     watcher.observe(el);
-    return () => watcher.disconnect();
-  }, []);
-
-  // Work out the pages again whenever the chapter, the space or the text size changes.
+    return () => {
+      watcher.disconnect();
+      // These pages are about to go. Measured again later, they'd say the whole chapter is on one page.
+      setLaidOut(null);
+      setSize({ width: 0, height: 0 });
+      laidOutChapter.current = null;
+      // The scroll starts with the page's first line.
+      const { place, view } = onScreen.current;
+      if (view && !samePlace(view.from, place)) setPlace(view.from);
+    };
+  }, [scrolling]);
+  // The same goes for what the scroll last showed.
   useLayoutEffect(() => {
-    if (!flow.current || size.width === 0) return;
+    if (!scrolling) return;
+    return () => {
+      setLastSeen(onScreen.current.view?.to ?? null);
+      setScrolled(null);
+    };
+  }, [scrolling]);
+
+  /** How far down the screen your place was in the scroll that was just switched off. */
+  const leftAt = useRef<number | null>(null);
+  /** The chapter last laid out, to tell a change of chapter from a change of shape. */
+  const laidOutChapter = useRef<number | null>(null);
+  // Work out the pages again whenever the chapter, the space or the look of the text changes. Unless you've
+  // just turned to this chapter, a page then begins with the line you were on, so you never lose it.
+  useLayoutEffect(() => {
+    if (scrolling || !flow.current || size.width === 0) return;
     let live = true;
     const layOut = () => {
-      if (live && flow.current) setLaidOut(new Pages(flow.current, size.width + GAP, chapter));
+      const el = flow.current;
+      if (!live || !el) return;
+      const place = placeNow.current;
+      const same = laidOutChapter.current === null || laidOutChapter.current === place.chapter;
+      const last = place.offset >= chapterLength(chapter) - 1;
+      const shifted = startPageAt(el, size.width + GAP, same && !last ? place.offset : undefined);
+      laidOutChapter.current = place.chapter;
+      setLaidOut(new Pages(el, size.width + GAP, chapter, shifted));
+
+      // The line glides the last few pixels from where it was in the scroll.
+      const from = leftAt.current;
+      leftAt.current = null;
+      const at = boxAt(el, place.offset);
+      if (from === null || !at || calm()) return;
+      frame.current?.animate([{ transform: `translateY(${from - at.top}px)` }, { transform: "none" }], {
+        duration: 280,
+        easing: EASE,
+      });
     };
     layOut();
     if (document.fonts.status !== "loaded") void document.fonts.ready.then(layOut);
     return () => {
       live = false;
     };
-  }, [chapter, size, textSize]);
+  }, [chapter, scrolling, size, textStyle]);
 
   useEffect(() => {
     document.title = `${book.title} · TaleLeaf`;
@@ -120,8 +224,13 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
 
   /** When this screen last saved your place, to tell its changes from another device's. */
   const savedAt = useRef(new Set([book.lastReadAt]));
+  /** What was last saved. Saving it again would look like news to other devices. */
+  const kept = useRef({ place: book.place, marker: book.marker });
   const save = useCallback(
     (change: { place?: Place; marker?: Place }) => {
+      const next = { ...kept.current, ...change };
+      if (samePlace(next.place, kept.current.place) && samePlace(next.marker, kept.current.marker)) return;
+      kept.current = next;
       const now = Date.now();
       savedAt.current.add(now);
       saveReading(book.id, change, now).catch((e) => console.error("Could not save your place", e));
@@ -134,22 +243,29 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
   useEffect(() => {
     if (!latest || savedAt.current.has(latest.lastReadAt)) return;
     savedAt.current.add(latest.lastReadAt);
+    kept.current = { place: latest.place, marker: latest.marker };
     setMarker(latest.marker);
-    setReturnTo(latest.place);
-    setElsewhere(true);
+    // Nothing to say if it's the same page.
+    const { place, view } = onScreen.current;
+    const here = samePlace(place, latest.place) || (view !== null && inView(view, latest.place));
+    setReturnTo(here ? null : latest.place);
+    setElsewhere(!here);
   }, [latest]);
 
   /** Moves to a page as part of reading, rather than as a jump. */
   const go = useCallback(
     (next: Place) => {
       setPlace(next);
-      if (!returnTo) save({ place: next });
+      // Reading on here, rather than going to where another device got to, makes this your place again.
+      if (elsewhere) setReturnTo(null);
+      if (!returnTo || elsewhere) save({ place: next });
     },
-    [returnTo, save],
+    [elsewhere, returnTo, save],
   );
 
   /** Moves elsewhere in the book, remembering where you were. */
   function jump(next: Place) {
+    setTurning(null);
     if (!returnTo) setElsewhere(false);
     setReturnTo(returnTo ?? place);
     setPlace(next);
@@ -164,15 +280,47 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
   }
 
   const page = pages?.pageOf(place.offset) ?? 0;
+  // The chapter's first page is shown as it should be, without the space that lined up a later one.
+  useLayoutEffect(() => {
+    if (!pages?.shifted || page > 0 || !flow.current) return;
+    startPageAt(flow.current, size.width + GAP);
+    setLaidOut(new Pages(flow.current, size.width + GAP, chapter));
+  }, [chapter, page, pages, size.width]);
   const ahead = !reached(marker, place, book.chapterLengths);
-  const markerHere =
-    pages !== null && marker.chapter === place.chapter && pages.pageOf(Math.max(0, marker.offset - 1)) === page;
+  const view = useMemo<View | null>(() => {
+    if (scrolling) return scrolled;
+    if (!pages) return null;
+    const { chapter } = place;
+    const now = pages.pageOf(place.offset);
+    return { from: { chapter, offset: pages.startOf(now) }, to: { chapter, offset: pages.endOf(now) } };
+  }, [pages, place, scrolled, scrolling]);
+  useLayoutEffect(() => {
+    onScreen.current = { place, view };
+  });
+  // A page holds a little less than the scroll did. Say where the rest went.
+  const cutOff = !scrolling && lastSeen !== null && view !== null && later(lastSeen, view.to) !== view.to;
+  useEffect(() => {
+    if (scrolling || !lastSeen) return;
+    const timer = setTimeout(() => setLastSeen(null), 4000);
+    return () => clearTimeout(timer);
+  }, [lastSeen, scrolling]);
+  /** The last thing read, for going back to it. */
+  const markerSpot = { chapter: marker.chapter, offset: Math.max(0, marker.offset - 1) };
+  const markerHere = view !== null && inView(view, markerSpot);
   const atStart = place.chapter === 0 && page === 0;
   const atEnd = place.chapter === chapters.length - 1 && pages !== null && page >= pages.count - 1;
 
   const turn = useCallback(
     (by: 1 | -1) => {
+      hideBars();
+      setLastSeen(null);
+      if (scrolling) {
+        const el = frame.current;
+        el?.scrollBy({ top: by * 0.88 * el.clientHeight, behavior: calm() ? "auto" : "smooth" });
+        return;
+      }
       if (!pages) return;
+      if (settings.turnMotion && !calm()) setTurning({ by, chapter: place.chapter });
       const now = pages.pageOf(place.offset);
       const next = now + by;
       if (next >= 0 && next < pages.count) {
@@ -185,32 +333,76 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
         go({ chapter: before, offset: Math.max(0, book.chapterLengths[before]! - 1) });
       }
     },
-    [book.chapterLengths, chapters.length, go, pages, place],
+    [book.chapterLengths, chapters.length, go, hideBars, pages, place, scrolling, settings.turnMotion],
   );
 
   // Reading on from the marker brings it to the end of the page. Pages can shift
   // while the book's font is still loading, so wait for that first.
   useEffect(() => {
-    if (!pages || ahead || document.fonts.status !== "loaded") return;
-    const end = { chapter: place.chapter, offset: pages.endOf(pages.pageOf(place.offset)) };
-    if (later(marker, end) === marker) return;
-    setMarker(end);
-    save({ marker: end });
-  }, [ahead, marker, pages, place, save]);
+    if (scrolling || !view || ahead || document.fonts.status !== "loaded") return;
+    if (later(marker, view.to) === marker) return;
+    setMarker(view.to);
+    save({ marker: view.to });
+  }, [ahead, marker, save, scrolling, view]);
+
+  /** The same, for one long scroll: reading on moves the marker, and skipping past text doesn't. */
+  function onView(now: View, { near, still, moved }: { near: boolean; still: boolean; moved: boolean }) {
+    setScrolled(now);
+    const reading = reached(marker, now.from, book.chapterLengths) || (near && !ahead);
+    const next = reading ? later(marker, now.to) : marker;
+    if (next !== marker) setMarker(next);
+    if (!moved) {
+      // Only the text changed shape, or the reader switched to scrolling. The place stays exactly as it was.
+      if (still) save({ marker: next });
+      return;
+    }
+    const back = returnTo && reading && (inView(now, returnTo) || (elsewhere && still));
+    if (back) setReturnTo(null);
+    if (!reading && !returnTo) {
+      setElsewhere(false);
+      setReturnTo(place);
+    }
+    setPlace(now.from);
+    const here = back || (!returnTo && reading);
+    if (still) save({ ...(here && { place: now.from }), marker: next });
+  }
 
   // Turning pages back to where you were ends the detour.
   useEffect(() => {
-    if (!pages || ahead || returnTo?.chapter !== place.chapter) return;
-    if (pages.pageOf(returnTo.offset) !== pages.pageOf(place.offset)) return;
+    if (scrolling || !view || ahead || !returnTo || !inView(view, returnTo)) return;
     setReturnTo(null);
     setPlace(returnTo);
-  }, [ahead, pages, place, returnTo]);
+  }, [ahead, returnTo, scrolling, view]);
 
-  /** The selected text on this page. */
+  /** The selected text, kept to this page if there are pages. */
   const readPassage = useCallback(() => {
-    if (!flow.current || !pages) return null;
-    return selectedPassage(window.getSelection(), flow.current, chapter, pages.startOf(page), pages.endOf(page));
-  }, [chapter, page, pages]);
+    const selection = window.getSelection();
+    if (!selection?.rangeCount) return null;
+    const start = selection.getRangeAt(0).startContainer;
+    const el = chapterAround(start) ?? flow.current;
+    if (!el || !frame.current?.contains(el)) return null;
+    const index = Number(el.dataset.chapter);
+    const text = chapters[index]!;
+    const [from, to] = view && !scrolling ? [view.from.offset, view.to.offset] : [0, chapterLength(text)];
+    const passage = selectedPassage(selection, el, text, from, to);
+    return passage && { ...passage, chapter: index };
+  }, [chapters, scrolling, view]);
+
+  // A page that turns into another chapter comes in from the side, as there's nothing beside it to slide from.
+  useLayoutEffect(() => {
+    if (!turning) return;
+    if (turning.chapter !== place.chapter) {
+      frame.current?.animate(
+        [
+          { opacity: 0, transform: `translateX(${turning.by * 56}px)` },
+          { opacity: 1, transform: "none" },
+        ],
+        { duration: TURN, easing: EASE },
+      );
+    }
+    const timer = setTimeout(() => setTurning(null), TURN + 40);
+    return () => clearTimeout(timer);
+  }, [place.chapter, turning]);
 
   /** Marks a note on the page and in the panel for a moment. */
   const pointOut = useCallback((id: string) => setActiveId(id), []);
@@ -225,10 +417,10 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
     if (!window.matchMedia("(min-width: 1024px)").matches) setTab(null);
   };
 
-  async function highlight(picked: Passage) {
-    const same = highlights.find((n) => n.start === picked.start && n.end === picked.end);
+  async function highlight(picked: PlacedPassage) {
+    const same = highlights.get(picked.chapter)?.find((n) => n.start === picked.start && n.end === picked.end);
     if (same) return pointOut(same.id);
-    await addNote({ bookId: book.id, chapter: place.chapter, ...picked, text: "" });
+    await addNote({ bookId: book.id, ...picked, text: "" });
   }
 
   async function addFromPanel(text: string) {
@@ -245,8 +437,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
 
   /** Shows a passage, asking first if it's on another page. */
   function openPlace(target: Place & { noteId?: string }) {
-    const onThisPage = target.chapter === place.chapter && pages?.pageOf(target.offset) === page;
-    if (!onThisPage) return setGoing(target);
+    if (!view || !inView(view, target)) return setGoing(target);
     if (target.noteId) pointOut(target.noteId);
     showPage();
   }
@@ -258,11 +449,34 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
     showPage();
   }
 
+  function onPointerDown(event: PointerEvent) {
+    const closing = !window.getSelection()?.isCollapsed || document.querySelector(":popover-open");
+    press.current = closing ? null : event.pointerType;
+  }
+
+  /** Touching the sides turns the page. Anywhere else shows or hides the bars, in focus mode. */
+  function onTap(event: MouseEvent) {
+    const by = press.current;
+    press.current = null;
+    if (!by || event.detail > 1) return;
+    if (by === "touch" && !scrolling) {
+      const { left, width } = event.currentTarget.getBoundingClientRect();
+      const at = (event.clientX - left) / width;
+      if (at < EDGE) return turn(-1);
+      if (at > 1 - EDGE) return turn(1);
+    }
+    if (!focus) return;
+    if (bars) hideBars();
+    else setBars(true);
+  }
+
   function onTextClick(event: MouseEvent) {
-    if (!(event.target instanceof Element) || !event.target.closest("mark")) return;
-    if (!flow.current || !window.getSelection()?.isCollapsed) return;
+    if (!(event.target instanceof Element) || !window.getSelection()?.isCollapsed) return;
+    if (!event.target.closest("mark")) return onTap(event);
+    const el = chapterAround(event.target);
+    if (!el) return;
     const piece = event.target.closest("mark")!;
-    const note = noteAt(highlights, offsetAt(flow.current, piece, 0));
+    const note = noteAt(highlights.get(Number(el.dataset.chapter)) ?? [], offsetAt(el, piece, 0));
     if (!note) return;
     setTab("notes");
     pointOut(note.id);
@@ -283,27 +497,42 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
       ) {
         event.preventDefault();
         turn(1);
+      } else if (scrolling && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+        event.preventDefault();
+        hideBars();
+        frame.current?.scrollBy({ top: event.key === "ArrowDown" ? 72 : -72 });
       } else if (event.key === "ArrowLeft" || event.key === "PageUp" || (event.key === " " && !onButton)) {
         event.preventDefault();
         turn(-1);
+      } else if (event.key.toLowerCase() === "f" && !event.repeat) {
+        setBars(true);
+        updateSettings({ focus: !settings.focus });
+      } else if (event.key === "Escape") {
+        setBars(true);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [turn]);
+  }, [hideBars, scrolling, settings.focus, turn]);
 
   function onTouchEnd(event: TouchEvent) {
     const from = touch.current;
     const to = event.changedTouches[0];
     touch.current = null;
-    if (!from || !to || !window.getSelection()?.isCollapsed) return;
+    if (scrolling || !from || !to || !window.getSelection()?.isCollapsed) return;
     const x = to.clientX - from.x;
-    if (Math.abs(x) > 50 && Math.abs(x) > 2 * Math.abs(to.clientY - from.y)) turn(x < 0 ? 1 : -1);
+    if (Math.abs(x) <= 50 || Math.abs(x) <= 2 * Math.abs(to.clientY - from.y)) return;
+    press.current = null;
+    turn(x < 0 ? 1 : -1);
   }
 
   return (
     <div className="relative flex h-dvh flex-col bg-page">
-      <header className="flex items-center justify-between gap-3 border-b border-line bg-panel px-4 py-2 sm:gap-4 sm:px-6">
+      <header
+        className={`flex items-center justify-between gap-3 border-b border-line bg-panel px-4 py-2 sm:gap-4 sm:px-6 ${
+          focus ? `absolute inset-x-0 top-0 z-20 ${BAR} ${hidden ? "invisible -translate-y-3 opacity-0" : ""}` : ""
+        }`}
+      >
         <div className="flex shrink-0 items-center gap-4 sm:min-w-0 sm:shrink">
           <Link href="/library" className="flex min-h-11 shrink-0 items-center font-semibold text-leaf hover:underline">
             Library
@@ -314,7 +543,13 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
           <ChapterMenu
             titles={names}
             current={place.chapter}
-            position={pages ? `Page ${page + 1} of ${pages.count}` : ""}
+            position={
+              scrolling
+                ? `${percent(place.offset / Math.max(1, book.chapterLengths[place.chapter]!))}% through`
+                : pages
+                  ? `Page ${page + 1} of ${pages.count}`
+                  : ""
+            }
             marked={marker.chapter}
             onPick={(index) => {
               const next = { chapter: index, offset: 0 };
@@ -345,15 +580,25 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
             Notes
             {notes.length > 0 && <span className="ml-1.5 font-normal text-muted">{notes.length}</span>}
           </button>
+          <ReadingSettings />
           <SettingsMenu reading />
         </div>
       </header>
 
       <div className="flex min-h-0 flex-1">
-        <div className="relative isolate flex min-w-0 flex-1 flex-col">
-          <Leaves column={690} quiet />
+        <div
+          className="relative isolate flex min-w-0 flex-1 flex-col"
+          onWheel={scrolling ? hideBars : undefined}
+          onTouchMove={scrolling ? hideBars : undefined}
+        >
+          <Leaves column={width + 50} quiet />
           {returnTo && (
-            <div className="flex flex-wrap items-center justify-center gap-x-5 border-b border-line bg-notice px-4 py-1 text-center">
+            <div
+              // Slides out from under the top bar while that covers the page.
+              className={`z-10 flex flex-wrap items-center justify-center gap-x-5 border-b border-line bg-notice px-4 py-1 text-center ${
+                focus ? `${BAR} ${hidden ? "" : "translate-y-[61px]"}` : ""
+              }`}
+            >
               <span>
                 {elsewhere
                   ? "You’ve been reading this on another device."
@@ -373,59 +618,105 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
                 </button>
                 <button
                   className="min-h-11 rounded-lg px-3 hover:underline"
-                  onClick={() =>
-                    readFrom(place, ahead && pages ? { chapter: place.chapter, offset: pages.endOf(page) } : undefined)
-                  }
+                  onClick={() => readFrom(place, ahead && view ? view.to : undefined)}
                 >
                   {ahead ? "I’ve read up to here" : "Read from here"}
                 </button>
               </span>
             </div>
           )}
-          <main className="flex min-h-0 flex-1 justify-center px-6 pt-8 pb-2 sm:pt-12">
-            <div
-              ref={frame}
-              className="h-full w-full max-w-[640px] overflow-clip"
-              onTouchStart={(e) => {
-                const t = e.touches.length === 1 ? e.touches[0] : undefined;
-                touch.current = t ? { x: t.clientX, y: t.clientY } : null;
+          {scrolling ? (
+            <ScrollText
+              frame={frame}
+              chapters={chapters}
+              place={place}
+              highlights={highlights}
+              activeId={activeId}
+              style={textStyle}
+              onPointerDown={onPointerDown}
+              onClick={onTextClick}
+              onLeave={(top) => {
+                leftAt.current = top;
               }}
-              onTouchEnd={onTouchEnd}
+              onView={onView}
+            />
+          ) : (
+            <main
+              className={`flex min-h-0 flex-1 touch-manipulation justify-center px-6 pt-8 sm:pt-12 ${focus ? "pb-6 sm:pb-10" : "pb-2"}`}
+              onPointerDown={onPointerDown}
+              onClick={onTextClick}
             >
               <div
-                ref={flow}
-                onClick={onTextClick}
-                className="font-serif leading-[1.65] wrap-break-word"
-                style={{
-                  fontSize: textSize,
-                  height: size.height || undefined,
-                  columnWidth: size.width || undefined,
-                  columnGap: GAP,
-                  columnFill: "auto",
-                  transform: `translateX(${-page * (size.width + GAP)}px)`,
-                  visibility: pages ? "visible" : "hidden",
+                ref={frame}
+                className="h-full w-full overflow-clip"
+                style={{ maxWidth: width }}
+                onTouchStart={(e) => {
+                  const t = e.touches.length === 1 ? e.touches[0] : undefined;
+                  touch.current = t ? { x: t.clientX, y: t.clientY } : null;
                 }}
+                onTouchEnd={onTouchEnd}
               >
-                <ChapterText chapter={chapter} notes={highlights} activeId={activeId} />
+                <div
+                  ref={flow}
+                  data-chapter={place.chapter}
+                  className="wrap-break-word"
+                  style={{
+                    ...textStyle,
+                    height: size.height || undefined,
+                    columnWidth: size.width || undefined,
+                    columnGap: GAP,
+                    columnFill: "auto",
+                    transform: `translateX(${-page * (size.width + GAP)}px)`,
+                    transition: turning?.chapter === place.chapter ? `transform ${TURN}ms ${EASE}` : undefined,
+                    visibility: pages ? "visible" : "hidden",
+                  }}
+                >
+                  <ChapterText
+                    chapter={chapter}
+                    notes={highlights.get(place.chapter) ?? NO_HIGHLIGHTS}
+                    activeId={activeId}
+                  />
+                </div>
               </div>
-            </div>
-          </main>
+            </main>
+          )}
 
+          {cutOff && (
+            <p
+              role="status"
+              className="pointer-events-none absolute bottom-3 left-1/2 z-20 -translate-x-1/2 rounded-full bg-ink px-4 py-2 text-sm whitespace-nowrap text-page"
+            >
+              The last lines you saw are on the next page
+            </p>
+          )}
           <nav
             aria-label="Pages"
-            className="mx-auto flex w-full max-w-[688px] items-center justify-between gap-3 px-3 py-1 sm:px-6 sm:py-3"
+            className={`mx-auto flex w-full items-center gap-3 px-3 py-1 sm:px-6 sm:py-3 ${scrolling ? "justify-center" : "justify-between"} ${
+              focus
+                ? `absolute inset-x-0 bottom-0 z-10 border-t border-line bg-panel max-sm:bottom-14 sm:px-[max(1.5rem,calc(50%-20rem))] ${BAR} ${hidden ? "invisible translate-y-3 opacity-0" : ""}`
+                : "max-w-[688px]"
+            }`}
           >
-            <TurnButton label="Previous" disabled={atStart} onClick={() => turn(-1)} />
+            {!scrolling && <TurnButton label="Previous" disabled={atStart} onClick={() => turn(-1)} />}
             <MarkerPanel
               chapterTitle={chapterTitle(marker.chapter)}
               percent={percent(progress(book.chapterLengths, marker))}
               onThisPage={markerHere}
-              onGo={() => readFrom({ chapter: marker.chapter, offset: Math.max(0, marker.offset - 1) })}
+              onGo={() => readFrom(markerSpot)}
               onMoveHere={() => {
-                if (pages) readFrom(place, { chapter: place.chapter, offset: pages.endOf(page) });
+                if (view) readFrom(place, view.to);
               }}
             >
-              {pages && (
+              {scrolling && scrolled && (
+                <>
+                  {percent(scrolled.to.offset / Math.max(1, book.chapterLengths[scrolled.to.chapter]!))}% of chapter
+                  <span className="mx-1.5" aria-hidden>
+                    ·
+                  </span>
+                  {percent(progress(book.chapterLengths, scrolled.to))}% of book
+                </>
+              )}
+              {pages && !scrolling && (
                 <>
                   Page {page + 1} of {pages.count}
                   <span className="hidden sm:inline"> in this chapter</span>
@@ -437,7 +728,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
                 </>
               )}
             </MarkerPanel>
-            <TurnButton label="Next" disabled={atEnd} onClick={() => turn(1)} />
+            {!scrolling && <TurnButton label="Next" disabled={atEnd} onClick={() => turn(1)} />}
           </nav>
         </div>
         <SidePanel
@@ -447,7 +738,13 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
           guide={
             <GuidePanel
               state={guide}
-              page={pages && { chapter: place.chapter, start: pages.startOf(page), end: pages.endOf(page) }}
+              page={
+                view && {
+                  chapter: view.from.chapter,
+                  start: view.from.offset,
+                  end: view.to.chapter === view.from.chapter ? view.to.offset : book.chapterLengths[view.from.chapter]!,
+                }
+              }
               notes={notes}
               chapterTitle={chapterTitle}
               onOpenPlace={openPlace}
@@ -498,14 +795,24 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
       </div>
 
       {/* Selecting text on a phone swaps the tabs for what can be done with it, in the same place. */}
-      <div className="relative shrink-0">
-        <PhoneTabs tab={tab} onTab={setTab} />
+      <div
+        className={
+          focus
+            ? "pointer-events-none absolute inset-x-0 bottom-0 z-20 h-14 *:pointer-events-auto"
+            : "relative shrink-0"
+        }
+      >
+        <PhoneTabs
+          tab={tab}
+          onTab={setTab}
+          className={focus ? `${BAR} ${hidden ? "invisible translate-y-3 opacity-0" : ""}` : ""}
+        />
         <SelectionMenu
           frame={frame}
           read={readPassage}
           onHighlight={(picked) => void highlight(picked).catch(console.error)}
           onNote={(picked) => {
-            setPassage({ ...picked, chapter: place.chapter });
+            setPassage(picked);
             setTab("notes");
           }}
           onAsk={(picked) => {
@@ -514,11 +821,28 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
           }}
         />
       </div>
+      {hidden && hint === "showing" && (
+        <p
+          role="status"
+          className="pointer-events-none absolute bottom-6 left-1/2 z-10 -translate-x-1/2 rounded-full bg-ink px-4 py-2 text-sm whitespace-nowrap text-page"
+        >
+          <span className="pointer-coarse:hidden">Click the page or press Esc for the bars</span>
+          <span className="hidden pointer-coarse:inline">Tap the page for the bars</span>
+        </p>
+      )}
       {going && (
         <GoToPassage where={chapterTitle(going.chapter)} onGo={() => goToPlace(going)} onStay={() => setGoing(null)} />
       )}
     </div>
   );
+}
+
+const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** The chapter's own element, which its offsets are counted in. */
+function chapterAround(node: Node): HTMLElement | null {
+  const el = node instanceof Element ? node : node.parentElement;
+  return el?.closest<HTMLElement>("[data-chapter]") ?? null;
 }
 
 /** Turns the page. Just an arrow on phones, where swiping does the same. */

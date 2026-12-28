@@ -33,7 +33,11 @@ export const ChapterText = memo(function ChapterText({ chapter, notes, activeId 
         {text}
       </h2>
     ) : (
-      <p key={i} data-start={start} className="mb-[0.9em] whitespace-pre-line [orphans:2] [widows:2]">
+      <p
+        key={i}
+        data-start={start}
+        className="mb-(--paragraph-gap) whitespace-pre-line [orphans:var(--together,2)] [widows:var(--together,2)]"
+      >
         {text}
       </p>
     );

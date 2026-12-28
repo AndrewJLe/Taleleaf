@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import Dexie from "dexie";
 import { expect, it } from "vitest";
-import { later, reached } from "@/lib/marker";
+import { inView, later, reached } from "@/lib/marker";
 
 const lengths = [100, 50, 80];
 
@@ -34,4 +34,12 @@ it("starts the marker at the saved place for books added before it existed", asy
   old.close();
   const { db } = await import("@/lib/db");
   expect((await db.books.toArray())[0]?.marker).toEqual({ chapter: 0, offset: 4 });
+});
+
+it("knows what's on screen, even across chapters", () => {
+  const view = { from: { chapter: 1, offset: 900 }, to: { chapter: 2, offset: 50 } };
+  const seen = (chapter: number, offset: number) => inView(view, { chapter, offset });
+  expect([seen(1, 899), seen(1, 900), seen(1, 5000), seen(2, 0), seen(2, 49)]).toEqual([false, true, true, true, true]);
+  // It ends just before `to`.
+  expect([seen(2, 50), seen(3, 0)]).toEqual([false, false]);
 });

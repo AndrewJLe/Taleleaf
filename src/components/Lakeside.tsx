@@ -3,7 +3,7 @@
 import { type CSSProperties, type ReactNode, useEffect, useRef } from "react";
 import { BANK, FIREFLIES, GRASS, SMOKE, STARS, VILLAGE } from "@/art/lakeside";
 import { MODES, type Mode } from "@/lib/settings";
-import { useSettings } from "@/lib/use-settings";
+import { useMode } from "@/lib/use-settings";
 import { type Colour, declare, PALETTES } from "@/scene/colours";
 import { type LakeScene, startLakeScene } from "@/scene/lake-scene";
 import { glow, HORIZON, LAYOUTS, reach, resting, SUNS } from "@/scene/sun";
@@ -90,7 +90,7 @@ const CLOUDS: (CSSProperties & Record<`--${string}`, string | number>)[] = [
  * they change with the light.
  */
 export function Lakeside({ children, below }: { children: ReactNode; below: ReactNode }) {
-  const { mode } = useSettings();
+  const mode = useMode();
   const root = useRef<HTMLDivElement>(null);
   const front = useRef<HTMLDivElement>(null);
   const scene = useRef<LakeScene | null>(null);

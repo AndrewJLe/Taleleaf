@@ -10,8 +10,12 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource-variable/atkinson-hyperlegible-next": "^6.0.0",
     "@fontsource-variable/figtree": "^6.0.0",
     "@fontsource-variable/literata": "^6.0.1",
+    "@fontsource-variable/lora": "^6.0.1",
+    "@fontsource-variable/merriweather": "^6.0.1",
+    "@fontsource/opendyslexic": "^6.0.0",
     "@supabase/supabase-js": "^2.121.0",
     "dexie": "^4.4.7",
     "dexie-react-hooks": "^4.4.0",

@@ -13,9 +13,20 @@ const ICONS: Record<Tab, ReactNode> = {
 };
 
 /** The guide, questions and notes, along the bottom of a phone where a thumb can reach them. */
-export function PhoneTabs({ tab, onTab }: { tab: Tab | null; onTab: (tab: Tab | null) => void }) {
+export function PhoneTabs({
+  tab,
+  onTab,
+  className = "",
+}: {
+  tab: Tab | null;
+  onTab: (tab: Tab | null) => void;
+  className?: string;
+}) {
   return (
-    <nav aria-label="Guide, questions and notes" className="flex h-14 shrink-0 border-t border-line bg-panel sm:hidden">
+    <nav
+      aria-label="Guide, questions and notes"
+      className={`flex h-14 shrink-0 border-t border-line bg-panel sm:hidden ${className}`}
+    >
       {TABS.map(({ id, label }) => (
         <button
           key={id}

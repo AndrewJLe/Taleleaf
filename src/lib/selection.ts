@@ -7,6 +7,9 @@ export interface Passage {
   quote: string;
 }
 
+/** A passage, and the chapter it's in. */
+export type PlacedPassage = Passage & { chapter: number };
+
 /** Turns the browser's text selection into offsets, kept within `from` and `to`. */
 export function selectedPassage(
   selection: Selection | null,
@@ -15,7 +18,11 @@ export function selectedPassage(
   from: number,
   to: number,
 ): Passage | null {
-  if (!selection || selection.isCollapsed || !flow.contains(selection.anchorNode)) return null;
+  if (!selection?.anchorNode || selection.isCollapsed) return null;
+  // Dragging back from the next chapter starts outside this one, but still in the book.
+  const { anchorNode } = selection;
+  const origin = anchorNode instanceof Element ? anchorNode : anchorNode.parentElement;
+  if (!flow.contains(anchorNode) && !origin?.closest("[data-chapter]")) return null;
   const range = selection.getRangeAt(0);
   const text = chapterText(chapter);
   const start = Math.max(from, offsetAt(flow, range.startContainer, range.startOffset));

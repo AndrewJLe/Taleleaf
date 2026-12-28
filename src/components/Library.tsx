@@ -10,7 +10,7 @@ import { BookError, parseEpub } from "@/lib/epub";
 import { progress } from "@/lib/text";
 import type { Book } from "@/lib/types";
 import { Cover } from "./Cover";
-import { DisplaySettings } from "./DisplaySettings";
+import { SettingsMenu } from "./SettingsMenu";
 
 const SAMPLE = "/samples/hound-of-the-baskervilles.epub";
 
@@ -96,7 +96,7 @@ export function Library() {
             }}
           />
           <div className="flex items-center gap-3">
-            <DisplaySettings />
+            <SettingsMenu />
             {shelf.length > 0 && (
               <button className="btn-main" disabled={opening} onClick={() => picker.current?.click()}>
                 {opening ? "Opening…" : "Add a book"}
@@ -116,7 +116,7 @@ export function Library() {
             <h2 className="font-serif text-3xl font-semibold">Add your first book</h2>
             <p className="mx-auto mt-3 max-w-md text-lg text-muted">
               Drop an EPUB file here, or choose one from your device. Your books are kept in this browser. Their text is
-              only sent to Claude if you start a book’s story guide or ask a question about it.
+              only sent to an AI if you connect one and use it.
             </p>
             <div className="mt-7 flex flex-wrap justify-center gap-3">
               <button className="btn-main" disabled={opening} onClick={() => picker.current?.click()}>

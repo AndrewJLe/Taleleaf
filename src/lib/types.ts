@@ -105,6 +105,8 @@ export interface Tidy {
 export interface Tokens {
   input: number;
   output: number;
+  /** US dollars, at the prices of the AI that was used. */
+  cost?: number;
 }
 
 /** A question about the story, with its answer. */
@@ -152,7 +154,7 @@ export interface GuidePart {
   /** Two entries that turn out to be the same person or place. */
   merges: { from: string; into: string; at: number }[];
   summary: string;
-  /** Claude gave no usable answer for this stretch, so the guide has a gap here. */
+  /** The AI gave no usable answer for this stretch, so the guide has a gap here. */
   skipped?: boolean;
   tokens: Tokens;
 }

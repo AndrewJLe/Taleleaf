@@ -3,14 +3,17 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { check, prepare } from "@/lib/ask";
-import type { AskAnswer } from "@/lib/ask-schema";
-import { type ClaudeErrorCode, request } from "@/lib/claude-client";
+import { askAi } from "@/lib/ai/ask-ai";
+import { useConnection } from "@/lib/ai/connection";
+import type { AiErrorCode } from "@/lib/ai/providers";
+import { ASK } from "@/lib/prompts/ask";
 import { db } from "@/lib/db";
 import { problemWith } from "@/lib/storage";
 import type { Guide } from "@/lib/guide";
 import { reached } from "@/lib/marker";
 import type { Passage } from "@/lib/selection";
 import type { Asked, Book, Chapter, Place } from "@/lib/types";
+import { ConnectAi } from "./ConnectAi";
 import { Problem } from "./Problem";
 import { Quote } from "./Quote";
 
@@ -35,9 +38,10 @@ interface Asking {
 
 export function AskPanel(props: Props) {
   const { open, book, chapters, marker, guide, about, onDropAbout, chapterTitle, onOpenPlace, onSaveNote } = props;
+  const ai = useConnection();
   const [text, setText] = useState("");
   const [waiting, setWaiting] = useState<Asking | null>(null);
-  const [failed, setFailed] = useState<{ code: ClaudeErrorCode | "full"; asking: Asking } | null>(null);
+  const [failed, setFailed] = useState<{ code: AiErrorCode | "full"; asking: Asking } | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const saved = useLiveQuery(() => db.asked.where("bookId").equals(book.id).sortBy("createdAt"), [book.id]);
   // If the marker is moved back, answers from further on would be spoilers.
@@ -53,7 +57,7 @@ export function AskPanel(props: Props) {
     setFailed(null);
     try {
       const { request: body, passages } = prepare(asking, chapters, marker, guide, visible, chapterTitle);
-      const { answer, tokens } = await request<AskAnswer>("/api/ask", body);
+      const { answer, tokens } = await askAi(ASK, body);
       const checked = answer
         ? check(answer, asking, chapters, marker, passages)
         : { answer: "", trimmed: false, sources: [] };
@@ -91,37 +95,47 @@ export function AskPanel(props: Props) {
 
   return (
     <div>
-      <form onSubmit={submit}>
-        {about && (
-          <div className="mb-3">
-            <Quote text={about.quote} />
-            <button type="button" className="mt-1 min-h-8 text-sm text-muted hover:underline" onClick={onDropAbout}>
-              Don’t ask about this passage
-            </button>
-          </div>
-        )}
-        <label htmlFor="question" className="mb-1.5 block font-semibold">
-          {about ? "Your question about this passage" : "Ask about the story so far"}
-        </label>
-        <textarea
-          id="question"
-          ref={box}
-          rows={2}
-          maxLength={2000}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              submit();
-            }
-          }}
-          className="block w-full resize-y rounded-lg border border-edge bg-page px-3 py-2.5"
-        />
-        <button className="btn-main mt-2" disabled={!text.trim() || waiting !== null}>
-          Ask
-        </button>
-      </form>
+      {!ai && (
+        <ConnectAi>
+          <h2 className="text-lg font-semibold">Ask about the story so far</h2>
+          <p className="mt-2">
+            Forgotten who someone is, or what just happened? Ask, and get an answer from only the pages you’ve read.
+          </p>
+        </ConnectAi>
+      )}
+      {ai && (
+        <form onSubmit={submit}>
+          {about && (
+            <div className="mb-3">
+              <Quote text={about.quote} />
+              <button type="button" className="mt-1 min-h-8 text-sm text-muted hover:underline" onClick={onDropAbout}>
+                Don’t ask about this passage
+              </button>
+            </div>
+          )}
+          <label htmlFor="question" className="mb-1.5 block font-semibold">
+            {about ? "Your question about this passage" : "Ask about the story so far"}
+          </label>
+          <textarea
+            id="question"
+            ref={box}
+            rows={2}
+            maxLength={2000}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                submit();
+              }
+            }}
+            className="block w-full resize-y rounded-lg border border-edge bg-page px-3 py-2.5"
+          />
+          <button className="btn-main mt-2" disabled={!text.trim() || waiting !== null}>
+            Ask
+          </button>
+        </form>
+      )}
 
       <div role="status">
         {waiting && (
@@ -140,7 +154,7 @@ export function AskPanel(props: Props) {
         )}
       </div>
 
-      {saved && visible.length === 0 && !waiting && !failed && (
+      {ai && saved && visible.length === 0 && !waiting && !failed && (
         <div className="mt-5">
           <div className="flex flex-col items-start gap-2">
             {ideas.map(
@@ -157,8 +171,8 @@ export function AskPanel(props: Props) {
             )}
           </div>
           <p className="mt-5 text-sm text-muted">
-            Each question sends Claude a few passages from pages you’ve read, and what your guide knows so far. Nothing
-            after your reading marker is sent. A question usually costs a fraction of a cent.
+            Each question sends {ai?.name} a few passages from pages you’ve read, and what your guide knows so far.
+            Nothing after your reading marker is sent. A question usually costs a fraction of a cent.
           </p>
         </div>
       )}
@@ -198,7 +212,7 @@ function Answer({
       {(item.trimmed || !item.answer) && (
         <p className="mt-1.5 text-sm text-muted">
           {!item.trimmed
-            ? "Claude didn’t answer this one. Try asking it another way."
+            ? "There was no answer to this one. Try asking it another way."
             : `${item.answer ? "Part of this answer" : "This answer"} was left out because it used a name that hasn’t come up in what you’ve read.`}
         </p>
       )}

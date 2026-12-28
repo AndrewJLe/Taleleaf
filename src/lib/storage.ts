@@ -1,4 +1,4 @@
-import { ClaudeError, type ClaudeErrorCode } from "./claude-client";
+import { AiError, type AiErrorCode } from "./ai/providers";
 
 /** Whether something couldn't be saved because the browser has no room left. */
 export function isFull(error: unknown): boolean {
@@ -9,8 +9,8 @@ export function isFull(error: unknown): boolean {
   return false;
 }
 
-/** What went wrong while asking Claude, or while saving the answer. */
-export function problemWith(error: unknown): ClaudeErrorCode | "full" {
-  if (error instanceof ClaudeError) return error.code;
+/** What went wrong while asking the AI, or while saving the answer. */
+export function problemWith(error: unknown): AiErrorCode | "full" {
+  if (error instanceof AiError) return error.code;
   return isFull(error) ? "full" : "failed";
 }

@@ -8,7 +8,7 @@ import type { Chapter, Note, Place, Source, Suggestion } from "./types";
 /**
  * Tidying up notes.
  *
- * Claude only suggests. The reader's notes change when they accept something, and
+ * The AI only suggests. The reader's notes change when they accept something, and
  * each change can be undone. Combining leaves one note, and the reader decides which
  * highlights it keeps. A highlight without a note is there for the reader's own
  * reasons, so a suggestion may attach it to a note but never removes it.
@@ -149,7 +149,7 @@ export function keyOf(s: Suggestion): string {
 /** Turns an answer into suggestions, dropping any that don't hold up. */
 export function toSuggestions(answer: TidyAnswer, prepared: Prepared, safe: (text: string) => boolean): Suggestion[] {
   const { notes, facts, scenes } = prepared;
-  /** The lines that show who the notes are about. Null if Claude gave some, but they aren't in the book. */
+  /** The lines that show who the notes are about. Null if the AI gave some, but they aren't in the book. */
   const prove = (quotes: string[]) => {
     const proof = findQuotes(quotes.slice(0, 4), scenes);
     return quotes.length > 0 && proof.length === 0 ? null : proof;

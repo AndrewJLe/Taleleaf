@@ -159,7 +159,7 @@ function isNamed(entry: Entry): boolean {
   return entry.names.some((n) => n.real !== false);
 }
 
-/** Two entries that Claude takes for the same person or place, and why. */
+/** Two entries that the AI takes for the same person or place, and why. */
 export interface Join {
   from: string;
   into: string;
@@ -207,7 +207,7 @@ export function draft(
 
   let count = Math.max(0, ...parts.flatMap((p) => p.entries.map((e) => Number(e.id.slice(1)))));
   const entries = new Map<string, GuidePart["entries"][number]>();
-  /** What Claude called each new entry, and the id it got here. */
+  /** What the AI called each new entry, and the id it got here. */
   const newIds = new Map<string, string>();
   const claims: { first: string; second: string; quotes: string[] }[] = [];
 
@@ -222,7 +222,7 @@ export function draft(
     if (!name || facts.length === 0) continue;
     facts.sort((a, b) => a.at - b.at);
 
-    // If Claude and the book disagree on whether it's a name, treat it as a description.
+    // If the AI and the book disagree on whether it's a name, treat it as a description.
     const same = (n: Named) => n.text.toLowerCase() === name.toLowerCase();
     const isKnown = known.some((e) => e.names.some((n) => n.real !== false && same(n)));
     const real = given.named && (isKnown || nameWords(name).some((word) => bookNames.has(word)));
@@ -336,9 +336,10 @@ export function mentions(note: Note, entry: GuideEntry, match: "full" | "any"): 
   return [entry.name, ...entry.alsoKnownAs].some((name) => simple(said).includes(simple(name)));
 }
 
-/** What some requests cost, in US dollars, at Claude Haiku 5.5's prices. */
+/** What some requests cost, in US dollars. */
 export function costOf(parts: { tokens: Tokens }[]): number {
-  return parts.reduce((sum, p) => sum + (p.tokens.input * 0.1 + p.tokens.output * 0.5) / 1_000_000, 0);
+  // Early guides only counted tokens. They were all made by Claude, at these prices.
+  return parts.reduce((sum, { tokens: t }) => sum + (t.cost ?? (t.input * 0.1 + t.output * 0.5) / 1_000_000), 0);
 }
 
 function inOrder(parts: GuidePart[]): GuidePart[] {

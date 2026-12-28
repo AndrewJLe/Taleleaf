@@ -2,10 +2,14 @@
 
 import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ClaudeError, type ClaudeErrorCode, request } from "./claude-client";
+import type { z } from "zod";
+import { askAi, type Task } from "./ai/ask-ai";
+import { useConnection } from "./ai/connection";
+import { AiError, type AiErrorCode } from "./ai/providers";
 import { db } from "./db";
 import { costOf, draft, GUIDE_VERSION, guideAt, type Join, knownFor, settle, type Stretch, stretchesOf } from "./guide";
-import type { GuideAnswer, SameAnswer } from "./guide-schema";
+import { GUIDE } from "./prompts/guide";
+import { SAME } from "./prompts/same";
 import { problemWith } from "./storage";
 import { chapterText } from "./text";
 import type { Book, Chapter, GuidePart, Place, Tokens } from "./types";
@@ -28,7 +32,11 @@ export function useGuide(book: Book, chapters: Chapter[], marker: Place) {
     };
   }, [saved]);
   const stretches = useMemo(() => stretchesOf(chapters), [chapters]);
-  const [error, setError] = useState<ClaudeErrorCode | "full" | null>(null);
+  const connection = useConnection();
+  const key = connection?.key ?? null;
+  const [problem, setProblem] = useState<{ code: AiErrorCode | "full"; key: string | null } | null>(null);
+  // A new key deserves a fresh try.
+  const error = problem?.key === key ? problem.code : null;
   const [attempt, setAttempt] = useState(0);
 
   const position = useMemo(() => {
@@ -47,17 +55,17 @@ export function useGuide(book: Book, chapters: Chapter[], marker: Place) {
   }, [wanted]);
 
   // This stays on until the guide has caught up, so turning a page never cancels a request that's been paid for.
-  const working = on === true && saved !== undefined && fresh.length < wanted && error === null;
+  const working = on === true && key !== null && saved !== undefined && fresh.length < wanted && error === null;
   useEffect(() => {
     if (!working) return;
     const stop = new AbortController();
     readAhead(book.id, chapters, stretches, latest, stop.signal).catch((reason: unknown) => {
       if (stop.signal.aborted) return;
       console.error("The story guide stopped", reason);
-      setError(problemWith(reason));
+      setProblem({ code: problemWith(reason), key });
     });
     return () => stop.abort();
-  }, [working, attempt, book.id, chapters, stretches]);
+  }, [working, attempt, key, book.id, chapters, stretches]);
 
   const ready = saved !== undefined && old.length > 0 && fresh.length >= needed;
   useEffect(() => {
@@ -68,6 +76,7 @@ export function useGuide(book: Book, chapters: Chapter[], marker: Place) {
   const guide = useMemo(() => guideAt(parts, marker), [parts, marker]);
   return {
     on,
+    connected: key !== null,
     guide,
     parts,
     error: on ? error : null,
@@ -77,11 +86,11 @@ export function useGuide(book: Book, chapters: Chapter[], marker: Place) {
     updating: old.length > 0 && !ready,
     cost: costOf([...fresh, ...old, ...(live?.guideSpent ? [{ tokens: live.guideSpent }] : [])]),
     async setOn(value: boolean) {
-      setError(null);
+      setProblem(null);
       await db.books.update(book.id, { guideOn: value });
     },
     retry() {
-      setError(null);
+      setProblem(null);
       setAttempt((n) => n + 1);
     },
   };
@@ -116,15 +125,11 @@ async function readAhead(
         await store(draft(blank, place, chapters, parts, { input: 0, output: 0 }).part);
         continue;
       }
-      const { answer, tokens } = await ask<GuideAnswer>(
-        "/api/guide",
-        { passage, known: knownFor(parts, passage) },
-        signal,
-      );
+      const { answer, tokens } = await ask(GUIDE, { passage, known: knownFor(parts, passage) }, signal);
       const { part, joins } = draft(answer ?? blank, place, chapters, parts, tokens);
       const proven: Join[] = [];
       for (const join of joins) {
-        const second = await ask<SameAnswer>("/api/same", join.question, signal);
+        const second = await ask(SAME, join.question, signal);
         if (second.answer?.same) proven.push(join);
         part.tokens = add(part.tokens, second.tokens);
       }
@@ -151,15 +156,16 @@ async function retire(bookId: string) {
 }
 
 function add(a: Tokens, b: Tokens): Tokens {
-  return { input: a.input + b.input, output: a.output + b.output };
+  return { input: a.input + b.input, output: a.output + b.output, cost: costOf([{ tokens: a }, { tokens: b }]) };
 }
 
-async function ask<T>(url: string, body: object, signal: AbortSignal) {
+/** Asks, waiting and trying again if the AI is busy. Free plans only allow so many requests a minute. */
+async function ask<In, Out extends z.ZodType>(task: Task<In, Out>, input: In, signal: AbortSignal) {
   for (let tries = 1; ; tries++) {
     try {
-      return await request<T>(url, body, signal);
+      return await askAi(task, input, signal);
     } catch (error) {
-      if (!(error instanceof ClaudeError) || error.code !== "busy" || tries === 3) throw error;
+      if (!(error instanceof AiError) || error.code !== "busy" || tries === 4) throw error;
       await wait(tries * 15_000, signal);
     }
   }

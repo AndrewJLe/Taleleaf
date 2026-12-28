@@ -7,7 +7,7 @@ import { capitals, finder, namesIn, plain, refersTo, WORD, wordsIn } from "./wor
 /**
  * Questions about the story so far.
  *
- * Claude is never sent anything past the reading marker. To keep the cost of a
+ * The AI is never sent anything past the reading marker. To keep the cost of a
  * question small and steady however long the book is, only the passages that suit
  * it are sent, along with the latest page or so and what the guide already knows.
  */

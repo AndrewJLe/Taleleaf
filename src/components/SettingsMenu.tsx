@@ -1,26 +1,39 @@
 "use client";
 
+import { useConnection } from "@/lib/ai/connection";
 import { MODES, type Mode, TEXT_SIZES } from "@/lib/settings";
 import { updateSettings, useSettings } from "@/lib/use-settings";
+import { openAiSettings } from "./AiSettings";
 
 const NAMES: Record<Mode, string> = { light: "Light", yellow: "Yellow", sunset: "Sunset", dark: "Dark" };
 
-/** The "Aa" button and its panel. The library leaves out text size, which only changes book text. */
-export function DisplaySettings({ textSize = false }: { textSize?: boolean }) {
+/** The cog and its panel. The library leaves out text size, which only changes book text. */
+export function SettingsMenu({ textSize = false }: { textSize?: boolean }) {
   const settings = useSettings();
+  const ai = useConnection();
 
   return (
     <>
-      <button
-        type="button"
-        popoverTarget="display-settings"
-        aria-label={textSize ? "Reading mode and text size" : "Reading mode"}
-        className="btn-plain w-12 shrink-0 px-0 font-serif text-lg"
-      >
-        Aa
+      <button type="button" popoverTarget="settings" aria-label="Settings" className="btn-plain w-12 shrink-0 px-0">
+        <svg
+          width="22"
+          height="22"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinejoin="round"
+          aria-hidden
+        >
+          <circle cx="12" cy="12" r="3.2" />
+          <path
+            d="M10.3 2.8h3.4l.5 2.7 1.9.8 2.3-1.6 2.4 2.4-1.6 2.3.8 1.9 2.7.5v3.4l-2.7.5-.8 1.9 1.6 2.3-2.4 2.4-2.3-1.6-1.9.8-.5 2.7h-3.4l-.5-2.7-1.9-.8-2.3 1.6-2.4-2.4 1.6-2.3-.8-1.9-2.7-.5v-3.4l2.7-.5.8-1.9-1.6-2.3 2.4-2.4 2.3 1.6 1.9-.8z"
+            transform="translate(1.1 1.1) scale(.91)"
+          />
+        </svg>
       </button>
       <div
-        id="display-settings"
+        id="settings"
         popover="auto"
         className="fixed inset-auto top-16 right-4 m-0 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-line bg-panel p-5 text-ink shadow-xl sm:right-6"
       >
@@ -78,6 +91,22 @@ export function DisplaySettings({ textSize = false }: { textSize?: boolean }) {
             </div>
           </div>
         )}
+
+        <div className="mt-5 flex items-center justify-between gap-3 border-t border-line pt-4">
+          <span>
+            <span className="block font-semibold">AI</span>
+            <span className="text-sm text-muted">{ai ? `${ai.name} is connected` : "Not connected"}</span>
+          </span>
+          <button
+            type="button"
+            popoverTarget="settings"
+            popoverTargetAction="hide"
+            className="btn-plain px-4"
+            onClick={openAiSettings}
+          >
+            {ai ? "Change" : "Connect"}
+          </button>
+        </div>
       </div>
     </>
   );

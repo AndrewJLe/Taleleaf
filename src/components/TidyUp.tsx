@@ -3,7 +3,10 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { type ReactNode, useState } from "react";
 import { nameCheck } from "@/lib/ask";
-import { ClaudeError, type ClaudeErrorCode, request } from "@/lib/claude-client";
+import { askAi } from "@/lib/ai/ask-ai";
+import { useConnection } from "@/lib/ai/connection";
+import { AiError, type AiErrorCode } from "@/lib/ai/providers";
+import { TIDY } from "@/lib/prompts/tidy";
 import { db } from "@/lib/db";
 import { problemWith } from "@/lib/storage";
 import type { Guide } from "@/lib/guide";
@@ -19,9 +22,9 @@ import {
   stillFits,
   toSuggestions,
 } from "@/lib/tidy";
-import type { TidyAnswer } from "@/lib/tidy-schema";
 import type { Book, Chapter, Note, Place, Suggestion } from "@/lib/types";
 import { wordsOf } from "@/lib/text";
+import { openAiSettings } from "./AiSettings";
 import { KeepHighlights } from "./KeepHighlights";
 import { Problem } from "./Problem";
 import { Quote } from "./Quote";
@@ -49,7 +52,8 @@ const WORDS = {
 /** Suggests ways to combine, link and fill in notes, for the reader to accept or refuse. */
 export function TidyUp(props: TidyUpProps) {
   const { book, chapters, marker, guide, notes, chapterTitle, onOpenPlace, save, onDone } = props;
-  const [state, setState] = useState<"idle" | "working" | ClaudeErrorCode | "full">("idle");
+  const ai = useConnection();
+  const [state, setState] = useState<"idle" | "working" | AiErrorCode | "full">("idle");
   // Undefined while loading, and null if these notes have never been tidied.
   const tidy = useLiveQuery(async () => (await db.tidy.get(book.id)) ?? null, [book.id]);
 
@@ -65,8 +69,8 @@ export function TidyUp(props: TidyUpProps) {
     setState("working");
     try {
       const prepared = prepareTidy(usable, guide, chapters, marker, chapterTitle);
-      const { answer } = await request<TidyAnswer>("/api/tidy", prepared.request);
-      if (!answer) throw new ClaudeError("failed");
+      const { answer } = await askAi(TIDY, prepared.request);
+      if (!answer) throw new AiError("failed");
       const own = usable.map(wordsOf).join("\n");
       const found = toSuggestions(answer, prepared, nameCheck(chapters, marker, own));
       await db.transaction("rw", db.books, db.tidy, async () => {
@@ -115,10 +119,10 @@ export function TidyUp(props: TidyUpProps) {
             {suggestions.length > 0
               ? `${suggestions.length === 1 ? "1 suggestion" : `${suggestions.length} suggestions`}. Your notes only change if you say so.`
               : tidy === null
-                ? "Claude can suggest notes to combine, link or fill in. This sends it your notes and highlights, the scenes they’re about, and what your guide knows. Your notes only change if you say so."
+                ? `${ai?.name ?? "An AI"} can suggest notes to combine, link or fill in. This sends it your notes and highlights, the scenes they’re about, and what your guide knows. Your notes only change if you say so.`
                 : tidy.found === 0
-                  ? "Claude looked and found nothing new to combine, link or fill in. Try again once you’ve written more."
-                  : "That’s every suggestion dealt with. Claude can check again once you’ve written more."}
+                  ? "There was nothing new to combine, link or fill in. Try again once you’ve written more."
+                  : "That’s every suggestion dealt with. You can check again once you’ve written more."}
           </p>
         )}
         {state === "working" && (
@@ -126,8 +130,12 @@ export function TidyUp(props: TidyUpProps) {
         )}
       </div>
       {(state === "working" || (state === "idle" && suggestions.length === 0)) && (
-        <button className="btn-plain mt-3" disabled={state === "working"} onClick={() => void run()}>
-          {state === "working" ? "Finding suggestions…" : "Find suggestions"}
+        <button
+          className="btn-plain mt-3"
+          disabled={state === "working"}
+          onClick={() => (ai ? void run() : openAiSettings())}
+        >
+          {state === "working" ? "Finding suggestions…" : ai ? "Find suggestions" : "Connect an AI"}
         </button>
       )}
 

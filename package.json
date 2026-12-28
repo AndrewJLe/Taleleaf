@@ -10,7 +10,6 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.25.0",
     "@fontsource-variable/figtree": "^6.0.0",
     "@fontsource-variable/literata": "^6.0.1",
     "dexie": "^4.4.7",

@@ -1,20 +1,16 @@
 import { z } from "zod";
 
-/** What the browser sends for one stretch of a chapter. */
-export const GuideRequest = z.object({
-  passage: z.string().min(1).max(40_000),
-  known: z
-    .array(
-      z.object({
-        id: z.string(),
-        kind: z.enum(["character", "place"]),
-        names: z.array(z.string()),
-        /** For someone known only by a description: where they were, and the last thing they did. */
-        seen: z.string().optional(),
-      }),
-    )
-    .max(400),
-});
+/** What is sent for one stretch of a chapter. */
+export interface GuideRequest {
+  passage: string;
+  known: {
+    id: string;
+    kind: "character" | "place";
+    names: string[];
+    /** For someone known only by a description: where they were, and the last thing they did. */
+    seen?: string;
+  }[];
+}
 
 /** What the model answers with. Nothing here is trusted until guide.ts has checked it against the book. */
 export const GuideAnswer = z.object({
@@ -45,19 +41,17 @@ export const GuideAnswer = z.object({
 });
 
 /** A second, separate look at whether two entries are the same. */
-export const SameRequest = z.object({
-  first: z.object({ name: z.string(), facts: z.array(z.string()) }),
-  second: z.object({ name: z.string(), facts: z.array(z.string()) }),
-  text: z.string().max(12_000),
-  lines: z.array(z.string()).max(8),
-});
+export interface SameRequest {
+  first: { name: string; facts: string[] };
+  second: { name: string; facts: string[] };
+  text: string;
+  lines: string[];
+}
 
 export const SameAnswer = z.object({
   otherReading: z.string().describe('The most reasonable reading in which they are different, or "None"'),
   same: z.boolean().describe("True only if no reasonable reading has them as different"),
 });
 
-export type SameRequest = z.infer<typeof SameRequest>;
 export type SameAnswer = z.infer<typeof SameAnswer>;
-export type GuideRequest = z.infer<typeof GuideRequest>;
 export type GuideAnswer = z.infer<typeof GuideAnswer>;

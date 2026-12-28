@@ -1,9 +1,12 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { useConnection } from "@/lib/ai/connection";
 import { type GuideEntry, mentions } from "@/lib/guide";
 import type { Note, Place } from "@/lib/types";
 import type { GuideState } from "@/lib/use-guide";
+import { openAiSettings } from "./AiSettings";
+import { ConnectAi } from "./ConnectAi";
 import { Problem } from "./Problem";
 
 interface Props {
@@ -19,8 +22,9 @@ interface Props {
 export function GuidePanel({ state, page, notes, chapterTitle, onOpenPlace, onOpenNote }: Props) {
   const { on, guide, parts, error, progress } = state;
   const { characters, places, reveals, story } = guide;
+  const ai = useConnection();
   if (on === undefined) return null;
-  if (!on && parts.length === 0) return <Invitation onStart={() => void state.setOn(true)} />;
+  if (parts.length === 0 && !(on && state.connected)) return <Invitation onStart={() => void state.setOn(true)} />;
 
   const onPage = ({ chapter, at }: { chapter: number; at: number }) =>
     page !== null && chapter === page.chapter && at > page.start && at <= page.end;
@@ -48,6 +52,13 @@ export function GuidePanel({ state, page, notes, chapterTitle, onOpenPlace, onOp
       <div role="status">
         {error ? (
           <Problem code={error} onRetry={state.retry} />
+        ) : on && !state.connected ? (
+          <div className="mb-5 rounded-lg bg-notice px-4 py-3">
+            <p>No AI is connected, so the guide won’t add anything new.</p>
+            <button className="mt-1 min-h-11 font-semibold hover:underline" onClick={openAiSettings}>
+              Connect an AI
+            </button>
+          </div>
         ) : on && behind ? (
           <div className="mb-5">
             <p className="text-muted">
@@ -119,14 +130,17 @@ export function GuidePanel({ state, page, notes, chapterTitle, onOpenPlace, onOp
 
       {gaps.length > 0 && (
         <p className="mb-5 text-sm text-muted">
-          Claude couldn’t read part of{" "}
+          The AI couldn’t read part of{" "}
           {[...new Set(gaps.map((g) => g.chapter))].map((c) => `“${chapterTitle(c)}”`).join(", ")}, so the guide may be
           missing something there.
         </p>
       )}
 
       <div className="border-t border-line pt-3 text-sm text-muted">
-        <p>Written by Claude, which can make mistakes. It has cost {dollars(state.cost)} for this book so far.</p>
+        <p>
+          Written by AI, which can make mistakes. It has cost {dollars(state.cost)} for this book so far
+          {ai?.id === "gemini" && state.cost > 0 ? ", or nothing if you’re on Gemini’s free plan" : ""}.
+        </p>
         {on && (
           <button className="min-h-11 hover:text-ink hover:underline" onClick={() => void state.setOn(false)}>
             Turn off the guide
@@ -138,17 +152,23 @@ export function GuidePanel({ state, page, notes, chapterTitle, onOpenPlace, onOp
 }
 
 function Invitation({ onStart }: { onStart: () => void }) {
-  return (
-    <div>
+  const ai = useConnection();
+  const pitch = (
+    <>
       <h2 className="text-lg font-semibold">Keep track of the story</h2>
       <p className="mt-2">
-        Claude can note the characters, places and events in this book as you read. You’ll only see things from pages
+        An AI can note the characters, places and events in this book as you read. You’ll only see things from pages
         you’ve already read.
       </p>
+    </>
+  );
+  if (!ai) return <ConnectAi>{pitch}</ConnectAi>;
+  return (
+    <div>
+      {pitch}
       <p className="mt-3 text-muted">
-        This sends the book’s text to Claude, Anthropic’s AI, a few pages at a time. It uses your API key and costs a
-        little for each part it reads. It stays about 20 pages ahead of you, so it doesn’t read a whole book you may not
-        finish.
+        This sends the book’s text to {ai.name}, made by {ai.company}, a few pages at a time. It uses your own key. It
+        stays about 20 pages ahead of you, so it doesn’t read a whole book you may not finish.
       </p>
       <button className="btn-main mt-4" onClick={onStart}>
         Start the guide

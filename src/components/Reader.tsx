@@ -24,12 +24,12 @@ import { useSettings } from "@/lib/use-settings";
 import { AskPanel } from "./AskPanel";
 import { ChapterMenu } from "./ChapterMenu";
 import { ChapterText } from "./ChapterText";
-import { DisplaySettings } from "./DisplaySettings";
 import { GoToPassage } from "./GoToPassage";
 import { GuidePanel } from "./GuidePanel";
 import { MarkerPanel } from "./MarkerPanel";
 import { NotesPanel } from "./NotesPanel";
 import { SelectionMenu } from "./SelectionMenu";
+import { SettingsMenu } from "./SettingsMenu";
 import { SidePanel, type Tab } from "./SidePanel";
 
 const GAP = 64;
@@ -315,7 +315,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
             Notes
             {notes.length > 0 && <span className="ml-1.5 font-normal text-muted">{notes.length}</span>}
           </button>
-          <DisplaySettings textSize />
+          <SettingsMenu textSize />
         </div>
       </header>
 

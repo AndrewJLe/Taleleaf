@@ -3,6 +3,7 @@ import "@fontsource-variable/literata";
 import "@fontsource-variable/literata/wght-italic.css";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { AiSettings } from "@/components/AiSettings";
 import { DEFAULTS, MODE_SCRIPT } from "@/lib/settings";
 import "./globals.css";
 
@@ -18,7 +19,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: MODE_SCRIPT }} />
       </head>
-      <body className="font-sans antialiased">{children}</body>
+      <body className="font-sans antialiased">
+        {children}
+        <AiSettings />
+      </body>
     </html>
   );
 }

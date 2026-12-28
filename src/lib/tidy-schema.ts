@@ -1,22 +1,11 @@
 import { z } from "zod";
 
-export const TidyRequest = z.object({
-  notes: z
-    .array(
-      z.object({
-        id: z.string(),
-        chapter: z.string(),
-        quote: z.string(),
-        text: z.string(),
-        scenes: z.array(z.string()),
-      }),
-    )
-    .min(1)
-    .max(200),
+export interface TidyRequest {
+  notes: { id: string; chapter: string; quote: string; text: string; scenes: string[] }[];
   /** Parts of the book the notes are about. The reader has read all of it. */
-  scenes: z.array(z.object({ id: z.string(), chapter: z.string(), text: z.string() })).max(200),
-  facts: z.array(z.object({ id: z.string(), about: z.string(), text: z.string() })).max(200),
-});
+  scenes: { id: string; chapter: string; text: string }[];
+  facts: { id: string; about: string; text: string }[];
+}
 
 const QUOTES = z
   .array(z.string())
@@ -51,5 +40,4 @@ export const TidyAnswer = z.object({
   ),
 });
 
-export type TidyRequest = z.infer<typeof TidyRequest>;
 export type TidyAnswer = z.infer<typeof TidyAnswer>;

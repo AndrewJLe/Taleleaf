@@ -4,7 +4,8 @@ import { useLiveQuery } from "dexie-react-hooks";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type DragEvent, useRef, useState } from "react";
-import { addBook, db, removeBook } from "@/lib/db";
+import { useAccount } from "@/lib/account";
+import { addBook, db, removeBook, removeFile } from "@/lib/db";
 import { isFull } from "@/lib/storage";
 import { BookError, parseEpub } from "@/lib/epub";
 import { progress } from "@/lib/text";
@@ -17,17 +18,30 @@ const SAMPLE = "/samples/hound-of-the-baskervilles.epub";
 export function Library() {
   const router = useRouter();
   const books = useLiveQuery(() => db.books.toArray());
+  const files = useLiveQuery(async () => new Set(await db.texts.toCollection().primaryKeys()));
   const picker = useRef<HTMLInputElement>(null);
+  /** The book whose file is being picked, if it came from another device. */
+  const wanted = useRef<Book | null>(null);
   const [opening, setOpening] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function open(load: () => Promise<Blob>) {
+  function pick(book: Book | null = null) {
+    wanted.current = book;
+    picker.current?.click();
+  }
+
+  async function open(load: () => Promise<Blob>, book?: Book | null) {
     if (opening) return;
     setOpening(true);
     setError(null);
     try {
-      const id = await addBook(await parseEpub(await load()));
+      const id = await addBook(await parseEpub(await load()), book?.id);
+      if (!id) {
+        throw new BookError(
+          `That file isn’t the same as your copy of ${book?.title}. Notes only fit the exact file they were made in, so choose that one. To add this one as a separate book, choose Add a book.`,
+        );
+      }
       // Ask the browser not to clear the library when it runs low on space.
       void navigator.storage?.persist?.();
       router.push(`/read/${id}`);
@@ -44,13 +58,13 @@ export function Library() {
     }
   }
 
-  function openFile(file: File | undefined) {
+  function openFile(file: File | undefined, book?: Book | null) {
     if (!file) return;
     if (!/\.epub$/i.test(file.name)) {
       setError("TaleLeaf opens EPUB files for now. PDF support is planned.");
       return;
     }
-    void open(async () => file);
+    void open(async () => file, book);
   }
 
   const openSample = () =>
@@ -91,14 +105,14 @@ export function Library() {
             aria-label="Choose an EPUB file"
             className="hidden"
             onChange={(e) => {
-              openFile(e.target.files?.[0]);
+              openFile(e.target.files?.[0], wanted.current);
               e.target.value = "";
             }}
           />
           <div className="flex items-center gap-3">
             <SettingsMenu />
             {shelf.length > 0 && (
-              <button className="btn-main" disabled={opening} onClick={() => picker.current?.click()}>
+              <button className="btn-main" disabled={opening} onClick={() => pick()}>
                 {opening ? "Opening…" : "Add a book"}
               </button>
             )}
@@ -119,7 +133,7 @@ export function Library() {
               only sent to an AI if you connect one and use it.
             </p>
             <div className="mt-7 flex flex-wrap justify-center gap-3">
-              <button className="btn-main" disabled={opening} onClick={() => picker.current?.click()}>
+              <button className="btn-main" disabled={opening} onClick={() => pick()}>
                 {opening ? "Opening…" : "Choose a file"}
               </button>
               <button className="btn-plain" disabled={opening} onClick={openSample}>
@@ -129,9 +143,11 @@ export function Library() {
           </section>
         )}
 
-        {current && <CurrentBook book={current} />}
+        {current && files && (
+          <CurrentBook book={current} hasFile={files.has(current.id)} onAddFile={() => pick(current)} />
+        )}
 
-        {others.length > 0 && (
+        {files && others.length > 0 && (
           <section className="mt-12">
             <h2 className="mb-4 text-xl font-semibold">Also on your shelf</h2>
             <ul className="grid gap-4 sm:grid-cols-2">
@@ -139,13 +155,26 @@ export function Library() {
                 <li key={book.id} className="flex gap-4 rounded-xl bg-panel p-4">
                   <Cover book={book} className="h-32 w-[86px] shrink-0 rounded-md" />
                   <div className="flex min-w-0 flex-1 flex-col">
-                    <Link href={`/read/${book.id}`} className="text-lg leading-snug font-semibold hover:underline">
-                      {book.title}
-                    </Link>
+                    {files.has(book.id) ? (
+                      <Link href={`/read/${book.id}`} className="text-lg leading-snug font-semibold hover:underline">
+                        {book.title}
+                      </Link>
+                    ) : (
+                      <span className="text-lg leading-snug font-semibold">{book.title}</span>
+                    )}
                     <span className="text-muted">{book.author}</span>
+                    {!files.has(book.id) && (
+                      <button
+                        className="min-h-11 self-start font-semibold text-leaf hover:underline"
+                        aria-label={`Add the file for ${book.title}`}
+                        onClick={() => pick(book)}
+                      >
+                        Add its file to read it here
+                      </button>
+                    )}
                     <div className="mt-auto flex items-center justify-between gap-2">
                       <span className="text-sm text-muted">{progressLabel(book)}</span>
-                      <RemoveButton book={book} />
+                      <RemoveButton book={book} hasFile={files.has(book.id)} />
                     </div>
                   </div>
                 </li>
@@ -158,7 +187,7 @@ export function Library() {
   );
 }
 
-function CurrentBook({ book }: { book: Book }) {
+function CurrentBook({ book, hasFile, onAddFile }: { book: Book; hasFile: boolean; onAddFile: () => void }) {
   const started = book.lastReadAt !== null;
   const share = progress(book.chapterLengths, book.marker);
   return (
@@ -171,18 +200,31 @@ function CurrentBook({ book }: { book: Book }) {
           <div className="h-2 rounded-full bg-leaf" style={{ width: `${share * 100}%` }} />
         </div>
         <p className="mt-2 text-muted">{progressLabel(book)}</p>
+        {!hasFile && (
+          <p className="mt-4 max-w-md">
+            You added this on another device. Book files stay where you add them, so add the same file here to carry on
+            from your place.
+          </p>
+        )}
         <div className="mt-6 flex flex-wrap items-center gap-3">
-          <Link href={`/read/${book.id}`} className="btn-main">
-            {started ? "Continue reading" : "Start reading"}
-          </Link>
-          <RemoveButton book={book} />
+          {hasFile ? (
+            <Link href={`/read/${book.id}`} className="btn-main">
+              {started ? "Continue reading" : "Start reading"}
+            </Link>
+          ) : (
+            <button className="btn-main" onClick={onAddFile}>
+              Add its file
+            </button>
+          )}
+          <RemoveButton book={book} hasFile={hasFile} />
         </div>
       </div>
     </section>
   );
 }
 
-function RemoveButton({ book }: { book: Book }) {
+function RemoveButton({ book, hasFile }: { book: Book; hasFile: boolean }) {
+  const synced = useAccount().status === "in";
   const [asking, setAsking] = useState(false);
   const notes = useLiveQuery(() => db.notes.where("bookId").equals(book.id).count(), [book.id]);
   if (!asking) {
@@ -197,13 +239,26 @@ function RemoveButton({ book }: { book: Book }) {
     );
   }
   return (
-    <span className="flex items-center gap-1">
+    <span className="flex flex-wrap items-center gap-x-1">
+      {synced && hasFile && (
+        <button
+          autoFocus
+          className="min-h-11 rounded-lg px-3 font-semibold hover:underline"
+          onClick={() => {
+            setAsking(false);
+            void removeFile(book.id);
+          }}
+        >
+          Remove from this device
+        </button>
+      )}
       <button
-        autoFocus
+        autoFocus={!(synced && hasFile)}
         className="min-h-11 rounded-lg px-3 font-semibold text-danger hover:underline"
         onClick={() => void removeBook(book.id)}
       >
-        {notes ? `Remove book and ${notes === 1 ? "1 note" : `${notes} notes`}` : "Remove book"}
+        {synced ? "Delete everywhere" : "Remove book"}
+        {notes ? (synced ? ", with " : " and ") + (notes === 1 ? "1 note" : `${notes} notes`) : ""}
       </button>
       <button className="min-h-11 rounded-lg px-3 hover:underline" onClick={() => setAsking(false)}>
         Keep

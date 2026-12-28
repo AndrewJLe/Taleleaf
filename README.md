@@ -22,6 +22,17 @@ Then open http://localhost:3000.
 | `npm run typecheck` | Checks types                        |
 | `npm run build`     | Makes a production build            |
 
+## Accounts
+
+TaleLeaf works without accounts: everything stays in one browser. With a [Supabase](https://supabase.com) project,
+readers can sign in with Google to have their places, notes and guides on every device. Book files and AI keys never
+leave the browser.
+
+1. In Supabase, open the SQL editor, paste all of `supabase/schema.sql` and run it.
+2. Under Authentication > Providers, turn on Google and paste in a client ID and secret from Google Cloud.
+3. Under Authentication > URL Configuration, add `http://localhost:3000/**` to the redirect URLs.
+4. Copy `.env.example` to `.env.local` and fill in the project's URL and publishable key. Restart the app.
+
 ## AI features
 
 The story guide, questions and note suggestions need an AI. Each reader connects their own Gemini, Claude or OpenAI

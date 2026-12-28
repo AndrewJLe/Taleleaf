@@ -28,6 +28,7 @@ export interface Place {
 }
 
 export interface Book {
+  /** Made from the book itself, so it's the same on every device. See bookKey in db.ts. */
   id: string;
   title: string;
   author: string;
@@ -145,6 +146,8 @@ export interface GuidePart {
   bookId: string;
   /** The rules it was made with. See GUIDE_VERSION in guide.ts. */
   version?: number;
+  /** The id of the part before this one, or null for the first. See chain.ts. */
+  prev?: string | null;
   /** Position among all the book's stretches, from 0. */
   index: number;
   chapter: number;

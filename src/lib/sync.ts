@@ -1,0 +1,196 @@
+import type { TaleLeafDB } from "./db";
+import { rivals } from "./chain";
+import { canonical, fingerprint } from "./hash";
+import type { Book, GuidePart, Note } from "./types";
+
+/**
+ * Keeps books' details and places, notes and guides the same on every device.
+ *
+ * Nothing else in the app has to know about it. A scan compares what's on this
+ * device with a fingerprint of what was last synced, which shows what has been
+ * added, changed or deleted. Changes are noted with the time they were found, even
+ * offline, and if two devices changed the same thing, the later change wins.
+ */
+
+export const KINDS = ["book", "note", "guide"] as const;
+export type Kind = (typeof KINDS)[number];
+type Item = Book | Note | GuidePart;
+
+export interface Row {
+  kind: Kind;
+  id: string;
+  /** Null once deleted. */
+  data: Item | null;
+  changed_at: number;
+  seq: number;
+}
+
+/** The account's copy. */
+export interface Remote {
+  /** Changes after a number, in order. An empty list means there are no more. */
+  pull(after: number): Promise<Row[]>;
+  push(rows: Omit<Row, "seq">[]): Promise<void>;
+}
+
+/** What this device knows about one synced thing. */
+export interface SyncState {
+  key: string;
+  kind: Kind;
+  id: string;
+  /** Empty once deleted. */
+  hash: string;
+  changedAt: number;
+  /** 1 while this device has a change to send. */
+  dirty: 0 | 1;
+}
+
+const keyOf = (kind: Kind, id: string) => `${kind}:${id}`;
+/** A part of a guide never changes once it's made, so there's no need to look inside. */
+const hashOf = (kind: Kind, item: Item) => (kind === "guide" ? "made" : fingerprint(canonical(item)));
+
+function tableOf(db: TaleLeafDB, kind: Kind) {
+  return { book: db.books, note: db.notes, guide: db.guide }[kind] as unknown as {
+    toArray(): Promise<Item[]>;
+    get(id: string): Promise<Item | undefined>;
+    put(item: Item): Promise<unknown>;
+    delete(id: string): Promise<void>;
+  };
+}
+
+/** When something first seen by a scan was last changed, as far as can be told. */
+function ageOf(kind: Kind, item: Item): number {
+  if (kind === "note") return (item as Note).createdAt;
+  // A book that was only just added says nothing about where you'd got to elsewhere.
+  if (kind === "book") return (item as Book).lastReadAt ?? 0;
+  return 0;
+}
+
+/** Notes what has changed on this device since last time. */
+export async function scan(db: TaleLeafDB, kinds: readonly Kind[] = KINDS, now = Date.now()): Promise<void> {
+  for (const kind of kinds) {
+    await db.transaction("rw", [db.books, db.notes, db.guide, db.synced], async () => {
+      const items =
+        kind === "guide"
+          ? (await db.guide.toCollection().primaryKeys()).map((id) => ({ id }) as GuidePart)
+          : await tableOf(db, kind).toArray();
+      const known = new Map((await db.synced.where("kind").equals(kind).toArray()).map((s) => [s.id, s]));
+      const changes: SyncState[] = [];
+      for (const item of items) {
+        const hash = hashOf(kind, item);
+        const state = known.get(item.id);
+        known.delete(item.id);
+        if (state?.hash === hash) continue;
+        const changedAt = state ? Math.max(now, state.changedAt + 1) : ageOf(kind, item);
+        changes.push({ key: keyOf(kind, item.id), kind, id: item.id, hash, changedAt, dirty: 1 });
+      }
+      for (const state of known.values()) {
+        if (state.hash) changes.push({ ...state, hash: "", changedAt: Math.max(now, state.changedAt + 1), dirty: 1 });
+      }
+      await db.synced.bulkPut(changes);
+    });
+  }
+}
+
+/** Brings this device and the account up to date with each other. */
+export async function sync(db: TaleLeafDB, remote: Remote): Promise<void> {
+  await scan(db);
+  await receive(db, remote);
+  await send(db, remote);
+}
+
+async function receive(db: TaleLeafDB, remote: Remote) {
+  const joined = (await db.meta.get("joined")) !== undefined;
+  let guides = false;
+  for (;;) {
+    const after = (await db.meta.get("cursor"))?.value ?? 0;
+    const rows = await remote.pull(Number(after));
+    if (rows.length === 0) break;
+    guides ||= rows.some((r) => r.kind === "guide");
+    await db.transaction(
+      "rw",
+      [db.books, db.texts, db.covers, db.notes, db.guide, db.asked, db.tidy, db.synced, db.meta],
+      async () => {
+        // Something may have changed here while that was on its way.
+        await scan(db);
+        for (const row of rows) await take(db, row, joined);
+        await db.meta.put({ key: "cursor", value: rows.at(-1)!.seq });
+      },
+    );
+  }
+  await db.meta.put({ key: "joined", value: 1 });
+  if (!guides) return;
+  // Only now that everything has arrived is it clear which guide is the longest.
+  await db.transaction("rw", db.guide, async () => {
+    const guides = new Map<string, GuidePart[]>();
+    for (const part of await db.guide.toArray()) {
+      const name = `${part.bookId}:${part.version ?? 1}`;
+      guides.set(name, [...(guides.get(name) ?? []), part]);
+    }
+    for (const parts of guides.values()) await db.guide.bulkDelete(rivals(parts).map((p) => p.id));
+  });
+  await scan(db, ["guide"]);
+}
+
+async function take(db: TaleLeafDB, { kind, id, data, changed_at }: Row, joined: boolean) {
+  const key = keyOf(kind, id);
+  const state = await db.synced.get(key);
+  const hash = data ? hashOf(kind, data) : "";
+  if (state?.hash === hash) {
+    // The same already, often because it came from here. The account's time is the one to go by.
+    await db.synced.update(key, { changedAt: changed_at, dirty: 0 });
+    return;
+  }
+  if (!data && !joined && state?.hash) {
+    // Deleted long ago elsewhere, but someone signing in for the first time shouldn't lose what they have here.
+    await db.synced.update(key, { changedAt: Math.max(Date.now(), changed_at + 1), dirty: 1 });
+    return;
+  }
+  if (state && state.changedAt > changed_at) {
+    // This device has something later, so make sure it gets sent.
+    if (!state.dirty) await db.synced.update(key, { dirty: 1 });
+    return;
+  }
+  if (data) await tableOf(db, kind).put(data);
+  else if (kind === "book") await db.forget(id);
+  else await tableOf(db, kind).delete(id);
+  await db.synced.put({ key, kind, id, hash, changedAt: changed_at, dirty: 0 });
+}
+
+const BATCH = 50;
+/** In characters. The database allows 200,000 bytes, and a character can take three. */
+const BIGGEST = 65_000;
+
+/** Drops the few characters that a database can't hold, such as half an emoji. */
+function clean(item: Item | undefined): Item | null {
+  if (!item) return null;
+  return JSON.parse(
+    JSON.stringify(item, (_, v: unknown) => (typeof v === "string" ? v.toWellFormed().replaceAll("\0", "") : v)),
+  ) as Item;
+}
+
+async function send(db: TaleLeafDB, remote: Remote) {
+  for (;;) {
+    const { states, rows } = await db.transaction("r", [db.books, db.notes, db.guide, db.synced], async () => {
+      const states = await db.synced.where("dirty").equals(1).limit(BATCH).toArray();
+      const rows = await Promise.all(
+        states.map(async ({ kind, id, hash, changedAt }) => ({
+          kind,
+          id,
+          data: hash ? clean(await tableOf(db, kind).get(id)) : null,
+          changed_at: changedAt,
+        })),
+      );
+      return { states, rows };
+    });
+    if (rows.length === 0) return;
+    // The database turns down anything this big, and that would hold up everything else.
+    await remote.push(rows.filter((r) => JSON.stringify(r.data).length < BIGGEST));
+    await db.transaction("rw", db.synced, async () => {
+      for (const sent of states) {
+        // If it has changed again meanwhile, that still has to be sent.
+        const state = await db.synced.get(sent.key);
+        if (state?.changedAt === sent.changedAt) await db.synced.update(sent.key, { dirty: 0 });
+      }
+    });
+  }
+}

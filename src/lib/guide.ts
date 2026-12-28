@@ -297,7 +297,8 @@ export function draft(
   return {
     joins,
     part: {
-      id: `${stretch.bookId}:${GUIDE_VERSION}:${stretch.index}`,
+      id: crypto.randomUUID(),
+      prev: inOrder(parts).at(-1)?.id ?? null,
       bookId: stretch.bookId,
       version: GUIDE_VERSION,
       index: stretch.index,

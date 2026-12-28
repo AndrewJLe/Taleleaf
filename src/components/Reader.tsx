@@ -45,11 +45,13 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
   const [marker, setMarker] = useState<Place>(book.marker);
   /** Where you were before jumping elsewhere. Your saved place stays there until you return. */
   const [returnTo, setReturnTo] = useState<Place | null>(null);
+  /** Whether that's because you read on somewhere else. */
+  const [elsewhere, setElsewhere] = useState(false);
   const [tab, setTab] = useState<Tab | null>(null);
   const [passage, setPassage] = useState<(Passage & { chapter: number }) | null>(null);
-  /** A passage the reader has asked to see, waiting for a yes. */
   /** Selected text to ask about. */
   const [askAbout, setAskAbout] = useState<Passage | null>(null);
+  /** A passage the reader has asked to see, waiting for a yes. */
   const [going, setGoing] = useState<(Place & { noteId?: string }) | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const frame = useRef<HTMLDivElement>(null);
@@ -102,12 +104,26 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
     document.title = `${book.title} · TaleLeaf`;
   }, [book.title]);
 
+  /** When this screen last saved your place, to tell its changes from another device's. */
+  const savedAt = useRef(new Set([book.lastReadAt]));
   const save = useCallback(
     (change: { place?: Place; marker?: Place }) => {
-      saveReading(book.id, change).catch((e) => console.error("Could not save your place", e));
+      const now = Date.now();
+      savedAt.current.add(now);
+      saveReading(book.id, change, now).catch((e) => console.error("Could not save your place", e));
     },
     [book.id],
   );
+
+  // Reading on somewhere else changes your place there, but never turns the page here by itself.
+  const latest = useLiveQuery(() => db.books.get(book.id), [book.id]);
+  useEffect(() => {
+    if (!latest || savedAt.current.has(latest.lastReadAt)) return;
+    savedAt.current.add(latest.lastReadAt);
+    setMarker(latest.marker);
+    setReturnTo(latest.place);
+    setElsewhere(true);
+  }, [latest]);
 
   /** Moves to a page as part of reading, rather than as a jump. */
   const go = useCallback(
@@ -120,6 +136,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
 
   /** Moves elsewhere in the book, remembering where you were. */
   function jump(next: Place) {
+    if (!returnTo) setElsewhere(false);
     setReturnTo(returnTo ?? place);
     setPlace(next);
   }
@@ -324,7 +341,11 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
           {returnTo && (
             <div className="flex flex-wrap items-center justify-center gap-x-5 border-b border-line bg-notice px-4 py-1 text-center">
               <span>
-                {ahead ? "You’ve skipped ahead, so this doesn’t count as read." : "You’ve moved away from your place."}
+                {elsewhere
+                  ? "You’ve been reading this on another device."
+                  : ahead
+                    ? "You’ve skipped ahead, so this doesn’t count as read."
+                    : "You’ve moved away from your place."}
               </span>
               <span className="flex gap-1">
                 <button
@@ -334,7 +355,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
                     setReturnTo(null);
                   }}
                 >
-                  Return to your place
+                  {elsewhere ? "Go to that page" : "Return to your place"}
                 </button>
                 <button
                   className="min-h-11 rounded-lg px-3 hover:underline"

@@ -1,8 +1,10 @@
 "use client";
 
+import { useAccount } from "@/lib/account";
 import { useConnection } from "@/lib/ai/connection";
 import { MODES, type Mode, TEXT_SIZES } from "@/lib/settings";
 import { updateSettings, useSettings } from "@/lib/use-settings";
+import { openAccount, SyncStatus } from "./AccountSettings";
 import { openAiSettings } from "./AiSettings";
 
 const NAMES: Record<Mode, string> = { light: "Light", yellow: "Yellow", sunset: "Sunset", dark: "Dark" };
@@ -11,6 +13,7 @@ const NAMES: Record<Mode, string> = { light: "Light", yellow: "Yellow", sunset: 
 export function SettingsMenu({ textSize = false }: { textSize?: boolean }) {
   const settings = useSettings();
   const ai = useConnection();
+  const account = useAccount();
 
   return (
     <>
@@ -107,6 +110,26 @@ export function SettingsMenu({ textSize = false }: { textSize?: boolean }) {
             {ai ? "Change" : "Connect"}
           </button>
         </div>
+
+        {account.status !== "off" && (
+          <div className="mt-4 flex items-center justify-between gap-3 border-t border-line pt-4">
+            <span className="min-w-0">
+              <span className="block font-semibold">Account</span>
+              <span className="block truncate text-sm text-muted">
+                {account.status === "in" ? <SyncStatus account={account} /> : "Not signed in"}
+              </span>
+            </span>
+            <button
+              type="button"
+              popoverTarget="settings"
+              popoverTargetAction="hide"
+              className="btn-plain shrink-0 px-4"
+              onClick={openAccount}
+            >
+              {account.status === "in" ? "Manage" : "Sign in"}
+            </button>
+          </div>
+        )}
       </div>
     </>
   );

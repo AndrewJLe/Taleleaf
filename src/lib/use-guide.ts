@@ -6,6 +6,7 @@ import type { z } from "zod";
 import { askAi, type Task } from "./ai/ask-ai";
 import { useConnection } from "./ai/connection";
 import { AiError, type AiErrorCode } from "./ai/providers";
+import { bestChain } from "./chain";
 import { db } from "./db";
 import { costOf, draft, GUIDE_VERSION, guideAt, type Join, knownFor, settle, type Stretch, stretchesOf } from "./guide";
 import { GUIDE } from "./prompts/guide";
@@ -27,7 +28,7 @@ export function useGuide(book: Book, chapters: Chapter[], marker: Place) {
   const { fresh, old } = useMemo(() => {
     const all = saved ?? NONE;
     return {
-      fresh: all.filter((p) => p.version === GUIDE_VERSION),
+      fresh: bestChain(all.filter((p) => p.version === GUIDE_VERSION)),
       old: all.filter((p) => p.version !== GUIDE_VERSION),
     };
   }, [saved]);
@@ -108,9 +109,8 @@ async function readAhead(
 ) {
   await navigator.locks.request(`guide:${bookId}`, { signal }, async () => {
     while (!signal.aborted) {
-      const parts = (await db.guide.where("bookId").equals(bookId).toArray()).filter(
-        (p) => p.version === GUIDE_VERSION,
-      );
+      const all = await db.guide.where("bookId").equals(bookId).toArray();
+      const parts = bestChain(all.filter((p) => p.version === GUIDE_VERSION));
       const index = parts.length;
       const stretch = stretches[index];
       if (!stretch || index >= wanted.current) {

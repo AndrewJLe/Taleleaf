@@ -1,48 +1,69 @@
 "use client";
 
 import Link from "next/link";
+import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect, useState } from "react";
+import { catchUp } from "@/lib/account";
 import { db } from "@/lib/db";
 import type { Book, Chapter } from "@/lib/types";
 import { Reader } from "./Reader";
 
-type State = { status: "loading" | "missing" | "broken" } | { status: "ready"; book: Book; chapters: Chapter[] };
+type State =
+  { status: "loading" | "missing" | "no-file" | "broken" } | { status: "ready"; book: Book; chapters: Chapter[] };
 
 export function ReaderScreen({ bookId }: { bookId: string }) {
   const [state, setState] = useState<State>({ status: "loading" });
 
   useEffect(() => {
     let live = true;
-    Promise.all([db.books.get(bookId), db.texts.get(bookId)]).then(
-      ([book, text]) => {
-        if (live) setState(book && text ? { status: "ready", book, chapters: text.chapters } : { status: "missing" });
-      },
-      (error) => {
-        console.error(error);
-        if (live) setState({ status: "broken" });
-      },
-    );
+    // Someone may have read on elsewhere, so check before showing a page.
+    catchUp()
+      .then(() => Promise.all([db.books.get(bookId), db.texts.get(bookId)]))
+      .then(
+        ([book, text]) => {
+          if (!live) return;
+          if (book && text) setState({ status: "ready", book, chapters: text.chapters });
+          else setState({ status: book ? "no-file" : "missing" });
+        },
+        (error) => {
+          console.error(error);
+          if (live) setState({ status: "broken" });
+        },
+      );
     return () => {
       live = false;
     };
   }, [bookId]);
 
+  // It can be deleted from another tab or device while it's open.
+  const gone = useLiveQuery(async () => !(await db.books.get(bookId)), [bookId]);
+  if (state.status === "ready" && gone) return <Message status="missing" />;
   if (state.status === "ready") return <Reader key={state.book.id} book={state.book} chapters={state.chapters} />;
 
+  return <Message status={state.status} />;
+}
+
+const MESSAGES = {
+  missing: ["We can’t find that book", "It may have been removed, or added in a different browser."],
+  "no-file": [
+    "This book’s file isn’t on this device",
+    "Your place and notes are here, but book files stay on the device where you added them. Add the same file from your library to carry on.",
+  ],
+  broken: [
+    "We couldn’t open your book",
+    "Your browser couldn’t read its storage, often because the disk is nearly full. Free up some space, close every browser window, then try again.",
+  ],
+} as const;
+
+function Message({ status }: { status: "loading" | keyof typeof MESSAGES }) {
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center gap-5 bg-page px-6 text-center">
-      {state.status === "loading" ? (
+      {status === "loading" ? (
         <p className="text-muted">Opening your book…</p>
       ) : (
         <>
-          <h1 className="font-serif text-2xl font-semibold">
-            {state.status === "missing" ? "We can’t find that book" : "We couldn’t open your book"}
-          </h1>
-          <p className="max-w-sm text-muted">
-            {state.status === "missing"
-              ? "Books are kept in the browser where you added them."
-              : "Your browser couldn’t read its storage, often because the disk is nearly full. Free up some space, close every browser window, then try again."}
-          </p>
+          <h1 className="font-serif text-2xl font-semibold">{MESSAGES[status][0]}</h1>
+          <p className="max-w-sm text-muted">{MESSAGES[status][1]}</p>
           <Link href="/" className="btn-main">
             Go to your library
           </Link>

@@ -33,5 +33,5 @@ it("starts the marker at the saved place for books added before it existed", asy
     .add({ id: "a", title: "T", chapterLengths: [9], place: { chapter: 0, offset: 4 }, addedAt: 1 });
   old.close();
   const { db } = await import("@/lib/db");
-  expect((await db.books.get("a"))?.marker).toEqual({ chapter: 0, offset: 4 });
+  expect((await db.books.toArray())[0]?.marker).toEqual({ chapter: 0, offset: 4 });
 });

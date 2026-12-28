@@ -31,13 +31,13 @@ export const LAYOUTS = { phone: 640, tablet: 900 };
 /**
  * Where the sun rests for a page this wide, and how much smaller it is there. `down` is how far down the
  * sky from the top of the page to the horizon. At sunset it's `units` down the drawing instead, as it
- * sits half behind a hill. On a phone it keeps to the gaps above and below the words, `px` from the top.
+ * sits half behind a hill. On a phone it's `px` from the top, in the gap between the words and the hills.
  */
 export function resting(mode: Mode, width: number): { x: number; scale: number } & Place {
   const { x, y } = SUNS[mode];
   if (width < LAYOUTS.phone) {
-    if (mode === "sunset") return { x, scale: 0.8, units: y };
-    return mode === "yellow" ? { x, scale: 0.7, px: 476 } : { x: 0.86, scale: 0.7, px: 98 };
+    if (mode === "sunset") return { x: 0.2, scale: 0.8, units: y };
+    return { x: 0.22, scale: 0.7, px: mode === "yellow" ? 488 : 476 };
   }
   const place = mode === "sunset" ? { units: y } : { down: y / HORIZON };
   return width < LAYOUTS.tablet ? { x: 0.075, scale: 0.75, ...place } : { x, scale: 1, ...place };

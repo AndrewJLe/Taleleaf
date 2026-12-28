@@ -42,6 +42,10 @@
 .lk {
   background: var(--lk-page);
 }
+/* Otherwise words would take the new mode's colour at once, from the page around them. */
+.lk-live {
+  color: var(--lk-ink);
+}
 
 .lk-stage {
   position: absolute;

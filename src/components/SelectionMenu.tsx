@@ -1,6 +1,6 @@
 "use client";
 
-import { type RefObject, useEffect, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import type { Passage } from "@/lib/selection";
 
 interface Props {
@@ -15,15 +15,21 @@ interface Props {
 const WIDTH = 270;
 const HEIGHT = 44;
 
-/** The small menu that appears by selected text. */
+/**
+ * What to do with selected text. With a mouse it's a small menu by the selection. Phones and tablets show
+ * their own menu there, which can't be turned off or moved, so on those ours takes the bottom of the screen.
+ */
 export function SelectionMenu({ frame, read, onHighlight, onNote, onAsk }: Props) {
-  const [menu, setMenu] = useState<{ passage: Passage; left: number; top: number } | null>(null);
+  const [menu, setMenu] = useState<{ passage: Passage; at: { left: number; top: number } | null } | null>(null);
+  /** While one of the buttons is being pressed, which on iPhones clears the selection first. */
+  const choosing = useRef(false);
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     let pressing = false;
 
     const update = () => {
+      if (choosing.current) return;
       const passage = read();
       const box = frame.current?.getBoundingClientRect();
       const selection = window.getSelection();
@@ -41,15 +47,18 @@ export function SelectionMenu({ frame, read, onHighlight, onNote, onAsk }: Props
         setMenu(null);
         return;
       }
-      // Phones show their own menu above the selection, so go below it there.
-      const touch = window.matchMedia("(pointer: coarse)").matches;
+      if (window.matchMedia("(pointer: coarse)").matches) {
+        setMenu({ passage, at: null });
+        return;
+      }
       const above = first.top - HEIGHT - 8;
-      const top = touch || above < box.top - 40 ? Math.min(last.bottom + (touch ? 24 : 8), box.bottom - HEIGHT) : above;
       const middle = (Math.max(first.left, box.left) + Math.min(first.right, box.right)) / 2;
       setMenu({
         passage,
-        top,
-        left: Math.max(8, Math.min(middle - WIDTH / 2, window.innerWidth - WIDTH - 8)),
+        at: {
+          top: above < box.top - 40 ? Math.min(last.bottom + 8, box.bottom - HEIGHT) : above,
+          left: Math.max(8, Math.min(middle - WIDTH / 2, window.innerWidth - WIDTH - 8)),
+        },
       });
     };
 
@@ -66,6 +75,8 @@ export function SelectionMenu({ frame, read, onHighlight, onNote, onAsk }: Props
     };
     const onUp = () => {
       pressing = false;
+      // The click that follows still needs the passage.
+      if (choosing.current) setTimeout(() => (choosing.current = false), 300);
       later(0);
     };
 
@@ -85,6 +96,7 @@ export function SelectionMenu({ frame, read, onHighlight, onNote, onAsk }: Props
   if (!menu) return null;
 
   const choose = (action: (passage: Passage) => void) => () => {
+    choosing.current = false;
     window.getSelection()?.removeAllRanges();
     setMenu(null);
     action(menu.passage);
@@ -95,10 +107,17 @@ export function SelectionMenu({ frame, read, onHighlight, onNote, onAsk }: Props
       role="toolbar"
       aria-label="Selected text"
       // Pressing a button would otherwise clear the selection first.
-      onPointerDown={(e) => e.preventDefault()}
+      onPointerDown={(e) => {
+        e.preventDefault();
+        choosing.current = true;
+      }}
       onMouseDown={(e) => e.preventDefault()}
-      className="fixed z-20 flex overflow-hidden rounded-lg bg-ink text-page shadow-xl"
-      style={{ left: menu.left, top: menu.top, width: WIDTH, height: HEIGHT }}
+      className={`z-20 flex overflow-hidden bg-ink text-page select-none ${
+        menu.at
+          ? "fixed rounded-lg shadow-xl"
+          : "absolute inset-0 sm:fixed sm:top-auto sm:right-auto sm:h-14 sm:bottom-6 sm:left-1/2 sm:w-96 sm:-translate-x-1/2 sm:rounded-xl sm:shadow-xl"
+      }`}
+      style={menu.at ? { ...menu.at, width: WIDTH, height: HEIGHT } : undefined}
     >
       <button className="flex-1 font-semibold hover:bg-page/15" onClick={choose(onHighlight)}>
         Highlight

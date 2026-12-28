@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 export type Tab = "guide" | "ask" | "notes";
-const TABS: { id: Tab; label: string }[] = [
+export const TABS: { id: Tab; label: string }[] = [
   { id: "guide", label: "Guide" },
   { id: "ask", label: "Ask" },
   { id: "notes", label: "Notes" },
@@ -22,10 +22,14 @@ export function SidePanel({ tab, onTab, onClose, ...content }: Props) {
     <aside
       aria-label="Guide, questions and notes"
       hidden={!tab}
-      className="fixed inset-0 z-10 flex flex-col bg-panel [[hidden]]:hidden lg:static lg:w-[380px] lg:shrink-0 lg:border-l lg:border-line"
+      className="absolute inset-0 z-10 flex flex-col bg-panel max-sm:bottom-14 [[hidden]]:hidden lg:static lg:w-[380px] lg:shrink-0 lg:border-l lg:border-line"
     >
       <div className="flex items-stretch justify-between border-b border-line pr-2 pl-5">
-        <div className="flex gap-5">
+        {/* On a phone the tabs are along the bottom of the screen. */}
+        <h2 className="flex min-h-14 items-center text-lg font-semibold sm:hidden">
+          {TABS.find((t) => t.id === tab)?.label}
+        </h2>
+        <div className="flex gap-5 max-sm:hidden">
           {TABS.map(({ id, label }) => (
             <button
               key={id}

@@ -1,6 +1,6 @@
 /*
- * Beech branches at the edges of a page. They only grow into the space beside the page's own
- * column, given as --leaf-column, so they never sit behind words.
+ * Beech branches at the edges of a page. Where there's room they only grow into the space beside the
+ * page's own column, given as --leaf-column, so they don't sit behind words.
  */
 .leaves {
   position: absolute;
@@ -57,16 +57,28 @@ html[data-leaves="off"] .leaves {
   display: block;
   overflow: visible;
 }
-/* With hardly any room, a sprig would only be clutter. */
+/* On narrow screens there's no space beside the words, so they lie behind them, smaller and faint enough to read over. */
 @container (max-width: 860px) {
-  .leaf-spray,
+  .leaf-spray {
+    width: min(300px, 56cqw);
+    opacity: 0.42;
+  }
   .leaf-fall {
+    --free: 100cqw;
+  }
+  .leaf-fall > * {
+    opacity: 0.5;
+  }
+  .leaf-fall svg {
+    width: 40px;
+    height: 40px;
+  }
+  /* The logo is on the left here, and nothing but buttons on the right. */
+  .leaves[data-corner] .leaf-left {
     display: none;
   }
   .leaves[data-corner] .leaf-right {
-    display: block;
     top: 8px;
-    width: 210px;
     opacity: 0.85;
   }
 }

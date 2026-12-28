@@ -2,7 +2,7 @@ import type { Mode } from "@/lib/settings";
 import { type Bird, drawBird, flyFlock, type Flock, makeFlock } from "./birds";
 import { type Colour, COLOURS, cssName, declare, PALETTES } from "./colours";
 import { blend, clamp, cubic, gentle, lerp, smooth } from "./maths";
-import { glow, HORIZON, reach, resting, SUNS } from "./sun";
+import { glow, HORIZON, LAYOUTS, reach, resting, SUNS } from "./sun";
 
 /** Seconds for the sun to set and rise, and for the light to go and come back. */
 const SETTING = 2.1;
@@ -156,6 +156,9 @@ export function startLakeScene(root: HTMLElement, mode: Mode, still: boolean): L
     return { x: rest.x * width, y };
   };
 
+  // A phone's sky is taller than it is wide. There it keeps low and crosses from side to side, clear of the words.
+  const isPhone = () => width < LAYOUTS.phone;
+
   let shown = mode;
   let next = mode;
   let phase: "rest" | "setting" | "night" | "rising" = "rest";
@@ -179,22 +182,26 @@ export function startLakeScene(root: HTMLElement, mode: Mode, still: boolean): L
       const p = clamp(t / SETTING);
       const q = p < 0.5 ? 2 * p * p : 1 - 2 * (1 - p) ** 2;
       const e = lerp(p, q, 0.86);
-      sun = {
-        x: cubic([from.x, Math.max(from.x, width * 0.22), width * 0.86, width * 0.905], e),
-        y: cubic([from.y, down(-10), down(-70), horizon], e),
-      };
+      sun = isPhone()
+        ? {
+            x: cubic([from.x, Math.max(from.x, width * 0.42), width * 0.8, width], e),
+            y: cubic([from.y, from.y - 18, lift + 462, lift + 622], e),
+          }
+        : {
+            x: cubic([from.x, Math.max(from.x, width * 0.22), width * 0.86, width * 0.905], e),
+            y: cubic([from.y, down(-10), down(-70), horizon], e),
+          };
       // The light starts to go as it nears the hills, and goes on going for a while after.
       if (p > 0.5) turn(1, NIGHTFALL);
       if (p >= 1) enter("night");
     } else if (phase === "night") {
-      sun = { x: width * 0.905, y: horizon + 60 * u };
+      sun = { x: width, y: horizon + 90 * u };
       turn(1, NIGHTFALL);
       // Only in full darkness can the daytime colours be swapped unseen.
       if (next === "dark" ? night > 0.7 : night === 1) {
         shown = next;
         if (next !== "dark") day = next;
         warmth = 0;
-        sun = { x: width * 0.045, y: horizon };
         enter("rising");
       }
     } else if (phase === "rising") {
@@ -202,10 +209,12 @@ export function startLakeScene(root: HTMLElement, mode: Mode, still: boolean): L
       const p = clamp(t / RISING);
       const e = 1 - (1 - p) ** 2.6;
       const rest = restingAt(shown);
-      sun = {
-        x: cubic([width * 0.045, width * 0.055, lerp(width * 0.07, rest.x, 0.6), rest.x], e),
-        y: lerp(horizon, rest.y, e),
-      };
+      sun = isPhone()
+        ? { x: lerp(width * -0.12, rest.x, e), y: lerp(lift + 552, rest.y, 1 - (1 - p) ** 3.4) }
+        : {
+            x: cubic([width * 0.045, width * 0.055, lerp(width * 0.07, rest.x, 0.6), rest.x], e),
+            y: lerp(horizon, rest.y, e),
+          };
       if (p >= 1) enter("rest");
     } else {
       sun = restingAt(shown);

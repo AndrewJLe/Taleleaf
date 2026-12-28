@@ -13,7 +13,8 @@ npm install
 npm run dev
 ```
 
-Then open http://localhost:3000.
+Then open http://localhost:3000. To try it on a phone on the same Wi-Fi, open the "Network" address that
+`npm run dev` prints. Signing in only works on localhost and the live site.
 
 | Command             | What it does                        |
 | ------------------- | ----------------------------------- |
@@ -73,7 +74,7 @@ is sent. The AI may still recognise a famous book, so sentences that use a name 
 - [x] 6. Ask questions about the story so far
 - [x] 7. Tidy up: suggestions for combining and linking notes
 - [x] 8a. Connect your own AI: Gemini, Claude or OpenAI
-- [ ] 8b. Accounts, with notes, places and guides synced between devices
+- [x] 8b. Accounts, with notes, places and guides synced between devices
 - [ ] 8c. Publish
 
 ## How it works

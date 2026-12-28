@@ -4,6 +4,7 @@ import { createClient, type Session } from "@supabase/supabase-js";
 import { liveQuery } from "dexie";
 import { useSyncExternalStore } from "react";
 import { setConnection } from "./ai/connection";
+import { alone } from "./browser";
 import { db } from "./db";
 import { KINDS, type Remote, type Row, scan, sync } from "./sync";
 
@@ -134,14 +135,14 @@ export function syncNow(): Promise<void> {
 }
 
 /** One tab at a time, so that two don't send the same things. */
-const alone = <T>(work: () => Promise<T>): Promise<T> => navigator.locks.request("sync", work) as Promise<T>;
+const syncAlone = <T>(work: () => Promise<T>) => alone("sync", work);
 
 async function run() {
   const id = userId;
   if (!id) return;
   update({ syncing: true });
   try {
-    await alone(async () => {
+    await syncAlone(async () => {
       // Another tab may have signed out or changed account.
       if ((await owner()) === id) await sync(db, remote(id));
     });
@@ -240,21 +241,21 @@ export async function signOutAndClear(): Promise<void> {
 
 /** Empties everything at once. Done bit by bit, it would look as if the reader were deleting their books. */
 const clearBrowser = () =>
-  alone(() => db.transaction("rw", db.tables, () => Promise.all(db.tables.map((table) => table.clear()))));
+  syncAlone(() => db.transaction("rw", db.tables, () => Promise.all(db.tables.map((table) => table.clear()))));
 
 /** When the books here came from another account: adds them to this one, or removes them from this browser. */
 export async function resolveOther(choice: "add" | "clear"): Promise<void> {
   const id = userId;
   if (!id) return;
   if (choice === "clear") await clearBrowser();
-  await alone(() => join(id));
+  await syncAlone(() => join(id));
   update({ status: "in" });
   await syncNow();
 }
 
 /** Deletes the account and everything in it. What's in this browser stays. */
 export async function deleteAccount(): Promise<void> {
-  await alone(async () => {
+  await syncAlone(async () => {
     await supabase!.rpc("delete_account").throwOnError();
     await db.transaction("rw", db.synced, db.meta, async () => {
       await db.synced.clear();

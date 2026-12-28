@@ -29,6 +29,7 @@ import { GoToPassage } from "./GoToPassage";
 import { GuidePanel } from "./GuidePanel";
 import { Leaves } from "./Leaves";
 import { MarkerPanel } from "./MarkerPanel";
+import { PhoneTabs } from "./PhoneTabs";
 import { NotesPanel } from "./NotesPanel";
 import { SelectionMenu } from "./SelectionMenu";
 import { SettingsMenu } from "./SettingsMenu";
@@ -301,7 +302,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
   }
 
   return (
-    <div className="flex h-dvh flex-col bg-page">
+    <div className="relative flex h-dvh flex-col bg-page">
       <header className="flex items-center justify-between gap-3 border-b border-line bg-panel px-4 py-2 sm:gap-4 sm:px-6">
         <div className="flex shrink-0 items-center gap-4 sm:min-w-0 sm:shrink">
           <Link href="/library" className="flex min-h-11 shrink-0 items-center font-semibold text-leaf hover:underline">
@@ -323,15 +324,14 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
             }}
           />
           <button
-            className="btn-quiet shrink-0"
+            className="btn-quiet shrink-0 max-sm:hidden"
             aria-expanded={tab === "guide"}
             onClick={() => setTab(tab === "guide" ? null : "guide")}
           >
             Guide
           </button>
-          {/* Smaller screens have less room for buttons. Ask and Notes are tabs beside the guide. */}
           <button
-            className="btn-quiet shrink-0 max-lg:hidden"
+            className="btn-quiet shrink-0 max-sm:hidden"
             aria-expanded={tab === "ask"}
             onClick={() => setTab(tab === "ask" ? null : "ask")}
           >
@@ -413,11 +413,9 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
 
           <nav
             aria-label="Pages"
-            className="mx-auto flex w-full max-w-[688px] items-center justify-between gap-3 px-6 py-3"
+            className="mx-auto flex w-full max-w-[688px] items-center justify-between gap-3 px-3 py-1 sm:px-6 sm:py-3"
           >
-            <button className="btn-plain" disabled={atStart} onClick={() => turn(-1)}>
-              Previous
-            </button>
+            <TurnButton label="Previous" disabled={atStart} onClick={() => turn(-1)} />
             <MarkerPanel
               chapterTitle={chapterTitle(marker.chapter)}
               percent={percent(progress(book.chapterLengths, marker))}
@@ -439,9 +437,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
                 </>
               )}
             </MarkerPanel>
-            <button className="btn-plain" disabled={atEnd} onClick={() => turn(1)}>
-              Next
-            </button>
+            <TurnButton label="Next" disabled={atEnd} onClick={() => turn(1)} />
           </nav>
         </div>
         <SidePanel
@@ -501,23 +497,57 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
         />
       </div>
 
-      <SelectionMenu
-        frame={frame}
-        read={readPassage}
-        onHighlight={(picked) => void highlight(picked).catch(console.error)}
-        onNote={(picked) => {
-          setPassage({ ...picked, chapter: place.chapter });
-          setTab("notes");
-        }}
-        onAsk={(picked) => {
-          setAskAbout(picked);
-          setTab("ask");
-        }}
-      />
+      {/* Selecting text on a phone swaps the tabs for what can be done with it, in the same place. */}
+      <div className="relative shrink-0">
+        <PhoneTabs tab={tab} onTab={setTab} />
+        <SelectionMenu
+          frame={frame}
+          read={readPassage}
+          onHighlight={(picked) => void highlight(picked).catch(console.error)}
+          onNote={(picked) => {
+            setPassage({ ...picked, chapter: place.chapter });
+            setTab("notes");
+          }}
+          onAsk={(picked) => {
+            setAskAbout(picked);
+            setTab("ask");
+          }}
+        />
+      </div>
       {going && (
         <GoToPassage where={chapterTitle(going.chapter)} onGo={() => goToPlace(going)} onStay={() => setGoing(null)} />
       )}
     </div>
+  );
+}
+
+/** Turns the page. Just an arrow on phones, where swiping does the same. */
+function TurnButton({
+  label,
+  disabled,
+  onClick,
+}: {
+  label: "Previous" | "Next";
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-ink disabled:opacity-35 sm:btn-plain"
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <span className="max-sm:sr-only">{label}</span>
+      <svg width="10" height="16" viewBox="0 0 10 16" fill="none" aria-hidden className="sm:hidden">
+        <path
+          d={label === "Next" ? "M1.5 1.5L8 8l-6.5 6.5" : "M8.5 1.5L2 8l6.5 6.5"}
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </button>
   );
 }
 

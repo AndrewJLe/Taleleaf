@@ -1,3 +1,4 @@
+import { newId } from "./browser";
 import type { GuideAnswer, GuideRequest, SameRequest } from "./guide-schema";
 import { blockStarts, chapterLength, chapterText, wordsOf } from "./text";
 import type { Chapter, GuidePart, Named, Note, Place, Stamped, Tokens } from "./types";
@@ -297,7 +298,7 @@ export function draft(
   return {
     joins,
     part: {
-      id: crypto.randomUUID(),
+      id: newId(),
       prev: inOrder(parts).at(-1)?.id ?? null,
       bookId: stretch.bookId,
       version: GUIDE_VERSION,

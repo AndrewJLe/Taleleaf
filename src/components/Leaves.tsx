@@ -6,11 +6,11 @@ import { useSettings } from "@/lib/use-settings";
 import "./leaves.css";
 
 interface Props {
-  /** How wide the page's own column is. Leaves stay out of it. */
+  /** How wide the page's own column is. Leaves stay out of it, except on narrow screens. */
   column: number;
   /** Fainter, beside a book, so the words stay the brightest thing there. */
   quiet?: boolean;
-  /** Keeps a small sprig in the top corner on narrow screens, for pages with room there. */
+  /** Shows the branch in the top corner in full on narrow screens, for pages with room there. */
   corner?: boolean;
 }
 

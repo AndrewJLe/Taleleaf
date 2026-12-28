@@ -6,6 +6,7 @@ import { check, prepare } from "@/lib/ask";
 import { askAi } from "@/lib/ai/ask-ai";
 import { useConnection } from "@/lib/ai/connection";
 import type { AiErrorCode } from "@/lib/ai/providers";
+import { newId } from "@/lib/browser";
 import { ASK } from "@/lib/prompts/ask";
 import { db } from "@/lib/db";
 import { problemWith } from "@/lib/storage";
@@ -64,7 +65,7 @@ export function AskPanel(props: Props) {
       const record: Asked = {
         ...asking,
         ...checked,
-        id: crypto.randomUUID(),
+        id: newId(),
         bookId: book.id,
         marker,
         createdAt: Date.now(),

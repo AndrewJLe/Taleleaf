@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable } from "dexie";
+import { newId } from "./browser";
 import { fingerprint } from "./hash";
 import type { SyncState } from "./sync";
 import { chapterLength } from "./text";
@@ -81,7 +82,7 @@ export class TaleLeafDB extends Dexie {
 export const db = new TaleLeafDB();
 
 export async function addNote(note: Omit<Note, "id" | "createdAt">): Promise<Note> {
-  const saved = { ...note, id: crypto.randomUUID(), createdAt: Date.now() };
+  const saved = { ...note, id: newId(), createdAt: Date.now() };
   await db.notes.add(saved);
   return saved;
 }

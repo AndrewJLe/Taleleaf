@@ -6,6 +6,7 @@ import type { z } from "zod";
 import { askAi, type Task } from "./ai/ask-ai";
 import { useConnection } from "./ai/connection";
 import { AiError, type AiErrorCode } from "./ai/providers";
+import { alone } from "./browser";
 import { bestChain } from "./chain";
 import { db } from "./db";
 import { costOf, draft, GUIDE_VERSION, guideAt, type Join, knownFor, settle, type Stretch, stretchesOf } from "./guide";
@@ -107,7 +108,7 @@ async function readAhead(
   wanted: { current: number },
   signal: AbortSignal,
 ) {
-  await navigator.locks.request(`guide:${bookId}`, { signal }, async () => {
+  const read = async () => {
     while (!signal.aborted) {
       const all = await db.guide.where("bookId").equals(bookId).toArray();
       const parts = bestChain(all.filter((p) => p.version === GUIDE_VERSION));
@@ -135,7 +136,8 @@ async function readAhead(
       }
       await store({ ...settle(part, proven), ...(!answer && { skipped: true }) });
     }
-  });
+  };
+  await alone(`guide:${bookId}`, read, signal);
 }
 
 /** Saves a part, unless the book was removed in the meantime. */

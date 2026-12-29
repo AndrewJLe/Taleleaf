@@ -2,10 +2,14 @@
 
 import { useLiveQuery } from "dexie-react-hooks";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { signIn, useAccount } from "@/lib/account";
 import { db } from "@/lib/db";
 import { useOpenBook } from "@/lib/use-open-book";
 import { openAccount } from "./AccountSettings";
+import { AskDemo } from "./demos/AskDemo";
+import { NotesDemo } from "./demos/NotesDemo";
+import { TidyDemo } from "./demos/TidyDemo";
 import { GuideDemo } from "./GuideDemo";
 import { Lakeside } from "./Lakeside";
 import { Logo } from "./Logo";
@@ -20,6 +24,31 @@ async function lastBook() {
 
 const big = "min-h-12 rounded-xl px-6 text-[17px]";
 
+/** Something TaleLeaf does, beside a scene of it being done. */
+function Feature({
+  title,
+  demo,
+  flip = false,
+  children,
+}: {
+  title: string;
+  demo: ReactNode;
+  flip?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <section
+      className={`grid items-center gap-x-14 gap-y-7 ${flip ? "lg:grid-cols-[1.65fr_1fr]" : "lg:grid-cols-[1fr_1.65fr]"}`}
+    >
+      <div className={flip ? "lg:order-last" : ""}>
+        <h2 className="font-display text-3xl font-medium tracking-tight text-balance sm:text-4xl">{title}</h2>
+        <p className="mt-3 max-w-md text-lg text-muted text-pretty">{children}</p>
+      </div>
+      {demo}
+    </section>
+  );
+}
+
 /** The front page. */
 export function Welcome() {
   const account = useAccount();
@@ -30,26 +59,16 @@ export function Welcome() {
     <Lakeside
       below={
         <div className="mx-auto max-w-[70rem] px-5 sm:px-8">
-          <div className="grid gap-x-16 gap-y-14 pt-14 pb-16 sm:pt-16 sm:pb-20 md:grid-cols-2">
-            <section>
-              <h2 className="font-display text-3xl font-medium tracking-tight">Ask about anything so far</h2>
-              <p className="mt-3 max-w-md text-lg text-muted">
-                Answers come from the pages behind you, with the passage to prove it.
-              </p>
-              <p className="mt-6 font-semibold">Why did Dr. Mortimer leave the hospital?</p>
-              <p className="mt-1.5">He got married and needed a home of his own.</p>
-            </section>
-            <section>
-              <h2 className="font-display text-3xl font-medium tracking-tight">Keep notes on the page</h2>
-              <p className="mt-3 max-w-md text-lg text-muted">
-                Highlight a line, write down a hunch, and go straight back to it later.
-              </p>
-              <p className="mt-6 font-serif text-lg leading-relaxed">
-                “…when you hear <mark className="bg-note text-ink">a step upon the stair</mark> which is walking into
-                your life”
-              </p>
-              <p className="mt-1.5">Who’s at the door?</p>
-            </section>
+          <div className="space-y-20 pt-14 pb-20 sm:space-y-28 sm:pt-20 sm:pb-28">
+            <Feature title="Ask about anything so far" demo={<AskDemo />}>
+              Answers come from the pages behind you, with the passage to prove it.
+            </Feature>
+            <Feature title="Keep notes on the page" demo={<NotesDemo />} flip>
+              Highlight a line, write down a hunch, and go straight back to it later.
+            </Feature>
+            <Feature title="Tidy up when they pile up" demo={<TidyDemo />}>
+              TaleLeaf finds notes that belong together and offers to combine them. Nothing changes unless you say so.
+            </Feature>
           </div>
 
           {(account.status === "out" || account.status === "loading") && (

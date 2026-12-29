@@ -77,6 +77,7 @@ is sent. The AI may still recognise a famous book, so sentences that use a name 
 - [x] 8b. Accounts, with notes, places and guides synced between devices
 - [x] 8c. Publish
 - [x] 9. Reading settings: fonts, spacing, alignment, page width, page turns, continuous scrolling, focus mode and matching the device
+- [x] 10. Front page: animated scenes that show the guide, Ask, notes and tidying up
 
 ## How it works
 
@@ -103,6 +104,7 @@ is sent. The AI may still recognise a famous book, so sentences that use a name 
 | `src/components/NotesPanel.tsx` | Notes beside the page                               |
 | `src/scene/lake-scene.ts`       | Moves the front page's sun, light, lake and birds   |
 | `src/components/ScrollText.tsx` | Shows the book as one long scroll                   |
+| `src/components/demos/`         | The animated scenes on the front page               |
 
 ## Sample book
 

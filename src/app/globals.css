@@ -150,22 +150,6 @@
   }
 }
 
-/* A fact that has just appeared on the welcome page. */
-.learned {
-  animation: learned 1.6s ease-out;
-}
-@keyframes learned {
-  from {
-    background: var(--color-note);
-    box-shadow: 0 0 0 6px var(--color-note);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .learned {
-    animation: none;
-  }
-}
-
 /* A bar that fills up to its handle. Browsers each need their own names for the parts. */
 @utility slider {
   height: 44px;

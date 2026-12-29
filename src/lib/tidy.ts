@@ -1,7 +1,8 @@
 import { closest, findQuotes, type Piece, readSoFar } from "./ask";
+import type { Color } from "./colors";
 import { db } from "./db";
 import { type Guide, mentions } from "./guide";
-import { highlightsOf, inBookOrder, wordsOf } from "./text";
+import { highlightsOf, inBookOrder, sameWords, withHighlights, wordsOf } from "./text";
 import type { TidyAnswer, TidyRequest } from "./tidy-schema";
 import type { Chapter, Note, Place, Source, Suggestion } from "./types";
 
@@ -222,9 +223,8 @@ export type Keep = "all" | number;
 /** Every different highlight in some notes, in book order. */
 export function allHighlights(notes: Note[]): Source[] {
   const all = notes.flatMap(highlightsOf);
-  const same = (a: Source, b: Source) => a.chapter === b.chapter && a.start === b.start && a.end === b.end;
   return all
-    .filter((h, i) => all.findIndex((other) => same(h, other)) === i)
+    .filter((h, i) => all.findIndex((other) => sameWords(h, other)) === i)
     .sort((a, b) => a.chapter - b.chapter || a.start - b.start);
 }
 
@@ -255,6 +255,24 @@ export async function remove(notes: Note[]): Promise<Change> {
   return { label, before: notes, after: [] };
 }
 
+/** Changes the colour of one of a note's highlights. */
+export async function recolor(note: Note, at: Source, color: Color): Promise<void> {
+  const highlights = highlightsOf(note).map((h) => (sameWords(h, at) ? { ...h, color } : h));
+  await db.notes.put(withHighlights(note, highlights));
+}
+
+/** Takes a highlight off the page. Its note goes too, unless that has other highlights. */
+export async function removeHighlight(note: Note, at: Source): Promise<Change> {
+  const others = highlightsOf(note).filter((h) => !sameWords(h, at));
+  if (others.length === 0) {
+    const change = await remove([note]);
+    return note.text ? { ...change, label: `Deleted the highlight and its note ${brief(note.text)}` } : change;
+  }
+  const after = withHighlights(note, others);
+  await db.notes.put(after);
+  return { label: `Removed the highlight on ${brief(at.quote)}`, before: [note], after: [after] };
+}
+
 /** Turns some notes into one. Fails if any has changed since the reader saw them. */
 export async function combine(notes: { id: string; text: string }[], text: string, keep: Keep): Promise<Change> {
   return db.transaction("rw", db.notes, async () => {
@@ -265,21 +283,23 @@ export async function combine(notes: { id: string; text: string }[], text: strin
     }
     const highlights = allHighlights(before);
     const kept = keep === "all" ? highlights : highlights.slice(keep, keep + 1);
-    const [first, ...more] = kept;
     // The combined note takes the place of the first one.
-    const { more: _, ...base } = inBookOrder(before).find((n) => n.quote) ?? inBookOrder(before)[0]!;
+    const base = inBookOrder(before).find((n) => n.quote) ?? inBookOrder(before)[0]!;
 
     // Links to and from the notes that go away move to the one that stays.
     const linked = await db.notes
       .filter((n) => n.bookId === base.bookId && !!n.related?.some((id) => ids.includes(id)))
       .toArray();
     const links = new Set([...before.flatMap((n) => n.related ?? []), ...linked.map((n) => n.id)]);
-    const after: Note = { ...base, ...first, text, related: [...links].filter((id) => !ids.includes(id)) };
-    if (more.length > 0) after.more = more;
+    const after: Note = {
+      ...withHighlights(base, kept),
+      text,
+      related: [...links].filter((id) => !ids.includes(id)),
+    };
 
     await db.notes.bulkDelete(ids);
     await db.notes.put(after);
-    const into = text || first?.quote || "";
+    const into = text || kept[0]?.quote || "";
     return { label: `Combined ${before.length} notes into ${brief(into)}`, before, after: [after] };
   });
 }

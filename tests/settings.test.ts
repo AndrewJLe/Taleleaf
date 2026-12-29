@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, it } from "vitest";
+import { COLORS } from "@/lib/colors";
 import { DEFAULTS, modeFor, MODES, parseSettings, pickMode, type Settings } from "@/lib/settings";
 
 it("keeps valid settings and replaces anything else with the default", () => {
@@ -85,6 +86,16 @@ it("keeps text readable in every mode", async () => {
     check("danger", "panel", 4.5);
     check("ink", "notice", 7);
     check("ink", "note", 7);
+    // Highlights: the words on each colour, and the line and dot that tell the colours apart.
+    const block = css.slice(start, css.indexOf("}", start)) + css.slice(css.indexOf(":root,"));
+    for (const color of COLORS) {
+      const find = (name: string) => block.match(new RegExp(`--${name}: (#[0-9a-f]{6})`))![1]!;
+      const [back, line] = [find(color), find(`${color}-line`)];
+      if (contrast(c.ink!, back) < 7) faint.push(`${mode}: ink on ${color}`);
+      for (const on of ["page", "panel"]) {
+        if (contrast(line, c[on]!) < 3) faint.push(`${mode}: the line under ${color} on ${on}`);
+      }
+    }
     check("on-leaf", "leaf", 4.5);
     check("on-leaf", "leaf-strong", 4.5);
   }

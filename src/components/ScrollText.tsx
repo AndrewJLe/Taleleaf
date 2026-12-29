@@ -34,7 +34,7 @@ interface Props {
   /** Where to be. It scrolls there when this isn't a place it reported itself. */
   place: Place;
   highlights: Map<number, Highlight[]>;
-  activeId: string | null;
+  flash: { chapter: number; start: number; end: number } | null;
   /** Words to point out. */
   traced: { chapter: number; start: number; end: number } | null;
   style: CSSProperties;
@@ -58,7 +58,7 @@ export function ScrollText({
   chapters,
   place,
   highlights,
-  activeId,
+  flash,
   traced,
   style,
   onPointerDown,
@@ -265,7 +265,7 @@ export function ScrollText({
               <ChapterText
                 chapter={chapter}
                 notes={highlights.get(index) ?? NONE}
-                activeId={activeId}
+                flash={flash?.chapter === index ? flash : null}
                 traced={traced?.chapter === index ? traced : null}
               />
             </section>

@@ -14,6 +14,7 @@ import {
   useRef,
   useState,
 } from "react";
+import type { Color } from "@/lib/colors";
 import { addNote, db, saveReading } from "@/lib/db";
 import { chapterNames } from "@/lib/chapter-names";
 import { proofOf } from "@/lib/guide";
@@ -22,8 +23,9 @@ import { boxAt, Pages, startPageAt } from "@/lib/pages";
 import { offsetAt, type Passage, type PlacedPassage, selectedPassage } from "@/lib/selection";
 import { SAMPLE } from "@/lib/sample";
 import { FONTS } from "@/lib/settings";
-import { chapterLength, chapterText, highlightsOf, inBookOrder, noteAt, progress } from "@/lib/text";
-import type { Book, Chapter, Note, Place, Stamped } from "@/lib/types";
+import { chapterLength, chapterText, highlightsOf, inBookOrder, noteAt, progress, sameWords } from "@/lib/text";
+import { type Change, recolor, removeHighlight } from "@/lib/tidy";
+import type { Book, Chapter, Note, Place, Source, Stamped } from "@/lib/types";
 import { useGuide } from "@/lib/use-guide";
 import { updateSettings, useSettings } from "@/lib/use-settings";
 import { AskPanel } from "./AskPanel";
@@ -31,7 +33,9 @@ import { ChapterMenu } from "./ChapterMenu";
 import { ChapterText, type Highlight } from "./ChapterText";
 import { GoToPassage } from "./GoToPassage";
 import { GuidePanel } from "./GuidePanel";
+import { HighlightMenu } from "./HighlightMenu";
 import { Leaves } from "./Leaves";
+import { type MenuSpot, spotBeside } from "./MarkMenu";
 import { MarkerPanel } from "./MarkerPanel";
 import { PhoneTabs } from "./PhoneTabs";
 import { NotesPanel } from "./NotesPanel";
@@ -42,12 +46,15 @@ import { SettingsMenu } from "./SettingsMenu";
 import { SidePanel, type Tab } from "./SidePanel";
 import type { StoryTab } from "./story/parts";
 import { StoryScreen } from "./story/StoryScreen";
+import { UndoBar } from "./UndoBar";
 
 const GAP = 64;
 /** How much of the screen, at each side, turns the page when touched. */
 const EDGE = 0.28;
 /** How long a page takes to turn, in milliseconds. */
 const TURN = 320;
+/** How long words stay lit after going to them. The same as in globals.css. */
+const FLASH = 2600;
 const EASE = "cubic-bezier(0.25, 0.7, 0.25, 1)";
 /** How the bars come and go in focus mode. */
 const BAR = "transition-[translate,opacity,visibility] duration-200 motion-reduce:transition-none";
@@ -93,8 +100,17 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
   /** Selected text to ask about. */
   const [askAbout, setAskAbout] = useState<Passage | null>(null);
   /** A passage the reader has asked to see, waiting for a yes. */
-  const [going, setGoing] = useState<(Place & { noteId?: string }) | null>(null);
+  const [going, setGoing] = useState<Target | null>(null);
+  /** A note to point out in the panel for a moment. */
   const [activeId, setActiveId] = useState<string | null>(null);
+  /** Words that light up for a moment, after going to them. */
+  const [flash, setFlash] = useState<{ chapter: number; start: number; end: number } | null>(null);
+  /** The highlight whose menu is open. */
+  const [marked, setMarked] = useState<{ id: string; source: Source; at: MenuSpot } | null>(null);
+  /** A note to open for editing in the panel. */
+  const [edit, setEdit] = useState<{ id: string } | null>(null);
+  /** The last highlight deleted from the page, numbered so that each one starts afresh. */
+  const [deleted, setDeleted] = useState<{ change: Change; id: number } | null>(null);
   const frame = useRef<HTMLDivElement>(null);
   const flow = useRef<HTMLDivElement>(null);
   const touch = useRef<{ x: number; y: number } | null>(null);
@@ -114,8 +130,8 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
   const highlights = useMemo(() => {
     const all = new Map<number, Highlight[]>();
     for (const note of notes) {
-      for (const { chapter, start, end } of highlightsOf(note)) {
-        all.set(chapter, [...(all.get(chapter) ?? []), { id: note.id, start, end }]);
+      for (const { chapter, start, end, color } of highlightsOf(note)) {
+        all.set(chapter, [...(all.get(chapter) ?? []), { id: note.id, start, end, color }]);
       }
     }
     return all;
@@ -417,13 +433,16 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
     return () => clearTimeout(timer);
   }, [place.chapter, turning]);
 
-  /** Marks a note on the page and in the panel for a moment. */
-  const pointOut = useCallback((id: string) => setActiveId(id), []);
   useEffect(() => {
     if (!activeId) return;
     const timer = setTimeout(() => setActiveId(null), 2500);
     return () => clearTimeout(timer);
   }, [activeId]);
+  useEffect(() => {
+    if (!flash) return;
+    const timer = setTimeout(() => setFlash(null), FLASH);
+    return () => clearTimeout(timer);
+  }, [flash]);
 
   /** The words behind something in the guide that's being pointed at. */
   const [traced, setTraced] = useState<{ chapter: number; start: number; end: number } | null>(null);
@@ -437,16 +456,32 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
   // Reading on is enough to be done with it, even if nothing says the pointer has left.
   useEffect(() => setTraced(null), [place]);
 
+  const dropDeleted = useCallback(() => setDeleted(null), []);
+
   /** On small screens the panel covers the page, so close it to show the page again. */
   const showPage = () => {
     if (!window.matchMedia("(min-width: 1024px)").matches) setTab(null);
   };
 
-  async function highlight(picked: PlacedPassage) {
-    const same = highlights.get(picked.chapter)?.find((n) => n.start === picked.start && n.end === picked.end);
-    if (same) return pointOut(same.id);
-    await addNote({ bookId: book.id, ...picked, text: "" });
+  async function highlight(picked: PlacedPassage, color: Color) {
+    const same = notes.find((note) => highlightsOf(note).some((h) => sameWords(h, picked)));
+    if (same) await recolor(same, picked, color);
+    else await addNote({ bookId: book.id, ...picked, color, text: "" });
   }
+
+  /** Runs a change to a highlight. Says no if the browser couldn't store it. */
+  const keep = (change: () => Promise<unknown>) =>
+    change().then(
+      () => true,
+      (e) => {
+        console.error("Could not change a highlight", e);
+        return false;
+      },
+    );
+
+  /** The highlight whose menu is open, as it is now. */
+  const markedNote = marked && notes.find((n) => n.id === marked.id);
+  const markedSource = markedNote && highlightsOf(markedNote).find((h) => sameWords(h, marked.source));
 
   async function addFromPanel(text: string) {
     const here = { chapter: place.chapter, start: place.offset, end: place.offset, quote: "" };
@@ -456,28 +491,34 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
   }
 
   /** Shows a note's page, or the page of one of its other highlights. */
-  function openNote(note: Note, at: { chapter: number; start: number } = note) {
-    openPlace({ chapter: at.chapter, offset: at.start, noteId: note.id });
+  function openNote(note: Note, at: Pick<Source, "chapter" | "start" | "end"> = note) {
+    openPlace({ chapter: at.chapter, offset: at.start, end: at.end, noteId: note.id });
+  }
+
+  /** Lights up the words that were asked for, and their note in the panel. */
+  function pointOut({ chapter, offset, end = offset, noteId }: Target) {
+    if (end > offset) setFlash({ chapter, start: offset, end });
+    if (noteId) setActiveId(noteId);
   }
 
   /** Shows a passage, asking first if it's on another page. */
-  function openPlace(target: Place & { noteId?: string }) {
+  function openPlace(target: Target) {
     if (!view || !inView(view, target)) return setGoing(target);
-    if (target.noteId) pointOut(target.noteId);
+    pointOut(target);
     setStory(null);
     showPage();
   }
 
-  function goToPlace({ noteId, ...target }: Place & { noteId?: string }) {
-    jump(target);
+  function goToPlace(target: Target) {
+    jump({ chapter: target.chapter, offset: target.offset });
     setGoing(null);
     setStory(null);
-    if (noteId) pointOut(noteId);
+    pointOut(target);
     showPage();
   }
 
   function onPointerDown(event: PointerEvent) {
-    const closing = !window.getSelection()?.isCollapsed || document.querySelector(":popover-open");
+    const closing = marked || !window.getSelection()?.isCollapsed || document.querySelector(":popover-open");
     press.current = closing ? null : event.pointerType;
   }
 
@@ -502,11 +543,14 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
     if (!event.target.closest("mark")) return onTap(event);
     const el = chapterAround(event.target);
     if (!el) return;
+    const chapter = Number(el.dataset.chapter);
     const piece = event.target.closest("mark")!;
-    const note = noteAt(highlights.get(Number(el.dataset.chapter)) ?? [], offsetAt(el, piece, 0));
-    if (!note) return;
-    setTab("notes");
-    pointOut(note.id);
+    const mark = noteAt(highlights.get(chapter) ?? [], offsetAt(el, piece, 0));
+    const box = frame.current?.getBoundingClientRect();
+    if (!mark || !box) return;
+    const source = { chapter, start: mark.start, end: mark.end, quote: "" };
+    const at = spotBeside(linesOf(el, mark), box);
+    if (at !== undefined) setMarked({ id: mark.id, source, at });
   }
 
   useEffect(() => {
@@ -663,7 +707,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
                 chapters={chapters}
                 place={place}
                 highlights={highlights}
-                activeId={activeId}
+                flash={flash}
                 traced={traced}
                 style={textStyle}
                 onPointerDown={onPointerDown}
@@ -707,7 +751,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
                     <ChapterText
                       chapter={chapter}
                       notes={highlights.get(place.chapter) ?? NO_HIGHLIGHTS}
-                      activeId={activeId}
+                      flash={flash?.chapter === place.chapter ? flash : null}
                       traced={traced?.chapter === place.chapter ? traced : null}
                     />
                   </div>
@@ -715,6 +759,14 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
               </main>
             )}
 
+            {deleted && (
+              <div
+                role="status"
+                className="absolute bottom-16 left-1/2 z-20 w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 sm:bottom-20"
+              >
+                <UndoBar key={deleted.id} change={deleted.change} visible save={keep} onGone={dropDeleted} />
+              </div>
+            )}
             {cutOff && (
               <p
                 role="status"
@@ -838,6 +890,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
                 onAdd={addFromPanel}
                 onOpenNote={openNote}
                 activeId={activeId}
+                edit={edit}
               />
             }
           />
@@ -859,7 +912,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
           <SelectionMenu
             frame={frame}
             read={readPassage}
-            onHighlight={(picked) => void highlight(picked).catch(console.error)}
+            onHighlight={(picked, color) => void keep(() => highlight(picked, color))}
             onNote={(picked) => {
               setPassage(picked);
               setTab("notes");
@@ -869,6 +922,30 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
               setTab("ask");
             }}
           />
+          {marked && markedNote && markedSource && (
+            <HighlightMenu
+              source={markedSource}
+              at={marked.at}
+              written={markedNote.text !== ""}
+              onColor={(color) => void keep(() => recolor(markedNote, markedSource, color))}
+              onNote={() => {
+                setEdit({ id: markedNote.id });
+                setActiveId(markedNote.id);
+                setTab("notes");
+              }}
+              onAsk={() => {
+                setAskAbout(markedSource);
+                setTab("ask");
+              }}
+              onDelete={() =>
+                void keep(async () => {
+                  const change = await removeHighlight(markedNote, markedSource);
+                  setDeleted((old) => ({ change, id: (old?.id ?? 0) + 1 }));
+                })
+              }
+              onClose={() => setMarked(null)}
+            />
+          )}
         </div>
         {hidden && hint === "showing" && (
           <p
@@ -906,6 +983,19 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
       )}
     </>
   );
+}
+
+/** Somewhere in the book to show, and the words there to light up. */
+type Target = Place & { end?: number; noteId?: string };
+
+/** The lines a passage takes up on the page. */
+function linesOf(el: HTMLElement, { start, end }: { start: number; end: number }): DOMRect[] {
+  return [...el.querySelectorAll("mark")]
+    .filter((mark) => {
+      const at = offsetAt(el, mark, 0);
+      return at >= start && at < end;
+    })
+    .flatMap((mark) => [...mark.getClientRects()]);
 }
 
 const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;

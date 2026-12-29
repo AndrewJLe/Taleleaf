@@ -4,7 +4,7 @@ import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, use
 import { db } from "@/lib/db";
 import { isFull } from "@/lib/storage";
 import type { Passage } from "@/lib/selection";
-import { highlightsOf } from "@/lib/text";
+import { highlightsOf, withHighlights } from "@/lib/text";
 import { allHighlights, type Change, combine, type Keep, related, remove, together } from "@/lib/tidy";
 import type { Note, Source } from "@/lib/types";
 import { CombineDialog } from "./CombineDialog";
@@ -24,6 +24,8 @@ interface Props extends Pick<TidyUpProps, "book" | "chapters" | "marker" | "guid
   /** Shows a note on its page, or another of its highlights. */
   onOpenNote: (note: Note, at?: Source) => void;
   activeId: string | null;
+  /** A note to open for editing. */
+  edit: { id: string } | null;
 }
 
 export function NotesPanel({
@@ -35,6 +37,7 @@ export function NotesPanel({
   onAdd,
   onOpenNote,
   activeId,
+  edit,
   ...tidying
 }: Props) {
   const [text, setText] = useState("");
@@ -48,6 +51,11 @@ export function NotesPanel({
   const [ticked, setTicked] = useState<string[] | null>(null);
   const [asking, setAsking] = useState(false);
   const picked = notes.filter((n) => ticked?.includes(n.id));
+  useEffect(() => {
+    if (!edit) return;
+    setTicked(null);
+    setEditing(edit.id);
+  }, [edit]);
   const box = useRef<HTMLTextAreaElement>(null);
   const list = useRef<HTMLUListElement>(null);
   /** The chapter a note was written in, or what it's about if it was written on a page about that. */
@@ -155,7 +163,7 @@ export function NotesPanel({
                     <span className="min-w-0 flex-1">
                       {highlightsOf(note).map((h) => (
                         <span key={`${h.chapter}:${h.start}:${h.end}`} className="mb-1.5 block">
-                          <Quote text={h.quote} />
+                          <Quote text={h.quote} color={h.color} />
                         </span>
                       ))}
                       {note.text && <span className="block whitespace-pre-wrap wrap-break-word">{note.text}</span>}
@@ -182,7 +190,7 @@ export function NotesPanel({
                           className="mb-1.5 block w-full text-left hover:underline"
                           onClick={() => onOpenNote(note, h)}
                         >
-                          <Quote text={h.quote} />
+                          <Quote text={h.quote} color={h.color} />
                           {/* The first one's chapter is at the foot of the note. */}
                           {i > 0 && h.chapter !== note.chapter && (
                             <span className="block truncate text-sm text-muted">{chapterTitle(h.chapter)}</span>
@@ -271,8 +279,8 @@ export function NotesPanel({
 }
 
 /** A note with new words, and only some of its highlights. */
-function rewrite({ more: _, ...note }: Note, text: string, [first, ...more]: Source[]): Note {
-  return { ...note, ...first, text, ...(more.length > 0 && { more }) };
+function rewrite(note: Note, text: string, highlights: Source[]): Note {
+  return { ...(highlights.length > 0 ? withHighlights(note, highlights) : note), text };
 }
 
 function EditNote({
@@ -305,7 +313,7 @@ function EditNote({
     >
       {highlights.map((h) => (
         <div key={`${h.chapter}:${h.start}:${h.end}`} className="mb-2">
-          <Quote text={h.quote} />
+          <Quote text={h.quote} color={h.color} />
           {highlights.length > 1 && (
             <button
               type="button"

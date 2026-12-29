@@ -32,7 +32,7 @@ interface Props {
   /** A question to put in the box, to send or change. */
   start: { text: string } | null;
   chapterTitle: (chapter: number) => string;
-  onOpenPlace: (place: Place) => void;
+  onOpenPlace: (place: Place & { end?: number }) => void;
   onSaveNote: (text: string) => Promise<unknown>;
 }
 
@@ -303,7 +303,7 @@ function Answer({
             <li key={`${source.chapter}:${source.start}`}>
               <button
                 className="block w-full py-1.5 text-left hover:underline"
-                onClick={() => onOpenPlace({ chapter: source.chapter, offset: source.start })}
+                onClick={() => onOpenPlace({ chapter: source.chapter, offset: source.start, end: source.end })}
               >
                 <span className="line-clamp-2 font-serif">“{source.quote.replace(/^[“"]|[”"]$/g, "")}”</span>
                 <span className="block text-sm text-muted">{chapterTitle(source.chapter)}</span>

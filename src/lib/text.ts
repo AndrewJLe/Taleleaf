@@ -54,8 +54,21 @@ export function inBookOrder(notes: Note[]): Note[] {
 
 /** The highlights of a note, in no particular order. */
 export function highlightsOf(note: Note): Source[] {
-  const { chapter, start, end, quote } = note;
-  return quote ? [{ chapter, start, end, quote }, ...(note.more ?? [])] : [];
+  const { chapter, start, end, quote, color } = note;
+  return quote ? [{ chapter, start, end, quote, ...(color && { color }) }, ...(note.more ?? [])] : [];
+}
+
+/** A note with these highlights in place of its own. There has to be at least one. */
+export function withHighlights({ more: _, color: __, ...note }: Note, [first, ...more]: Source[]): Note {
+  return { ...note, ...first, ...(more.length > 0 && { more }) };
+}
+
+/** Whether these are the same words in the book. */
+export function sameWords(
+  a: Pick<Source, "chapter" | "start" | "end">,
+  b: Pick<Source, "chapter" | "start" | "end">,
+): boolean {
+  return a.chapter === b.chapter && a.start === b.start && a.end === b.end;
 }
 
 /** Everything a note says: its highlights and the reader's own words. */
@@ -63,7 +76,7 @@ export function wordsOf(note: Note): string {
   return [...highlightsOf(note).map((h) => h.quote), note.text].join("\n");
 }
 
-/** The highlight a click at this offset means: the shortest one covering it. */
+/** The highlight a click at this offset means: the shortest one covering it, which is also the one that shows. */
 export function noteAt<T extends { start: number; end: number }>(highlights: T[], offset: number): T | undefined {
   return highlights
     .filter((note) => note.start <= offset && offset < note.end)

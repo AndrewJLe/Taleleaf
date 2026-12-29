@@ -1,3 +1,5 @@
+import type { Color } from "./colors";
+
 /**
  * A book is stored as plain text, never as HTML. Every place in a book is a
  * chapter index plus a character offset into that chapter's text, so notes,
@@ -72,6 +74,8 @@ export interface Note {
   start: number;
   end: number;
   quote: string;
+  /** The colour of its highlight, unless that's the usual one. */
+  color?: Color;
   text: string;
   createdAt: number;
   more?: Source[];
@@ -92,6 +96,8 @@ export interface Source {
   start: number;
   end: number;
   quote: string;
+  /** When it's a highlight, and not in the usual colour. */
+  color?: Color;
 }
 
 /** A change to the reader's notes, waiting for their yes or no. */

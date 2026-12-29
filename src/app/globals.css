@@ -34,6 +34,21 @@
   color-scheme: light;
 }
 
+/* Highlight colours, and the line under each. The lines also tell them apart for anyone who can't by colour. */
+:root,
+[data-mode] {
+  --yellow: #fbe796;
+  --yellow-line: #9a7200;
+  --green: #bfe3d2;
+  --green-line: #1f7a58;
+  --blue: #c5dff7;
+  --blue-line: #2c6cab;
+  --pink: #f8cde4;
+  --pink-line: #b03a7c;
+  --red: #fbc3b8;
+  --red-line: #bb3a2a;
+}
+
 [data-mode="light"] {
   --color-page: #fbfcfb;
   --color-ink: #17231e;
@@ -42,32 +57,32 @@
 }
 
 [data-mode="yellow"] {
-  --color-shell: #f3e5b0;
-  --color-page: #fbf0c9;
-  --color-panel: #fff8de;
-  --color-ink: #2e2715;
-  --color-muted: #655a38;
-  --color-line: #e3d49e;
-  --color-edge: #8f7f4b;
-  --color-leaf: #5b4a12;
-  --color-leaf-strong: #43360b;
-  --color-notice: #f6e08f;
-  --color-note: #cfe0a6;
+  --color-shell: #f8f0d2;
+  --color-page: #fff8e0;
+  --color-panel: #fffdf3;
+  --color-ink: #1f1a0b;
+  --color-muted: #544a2a;
+  --color-line: #eadfb6;
+  --color-edge: #8a7a48;
+  --color-leaf: #55440c;
+  --color-leaf-strong: #3d3006;
+  --color-notice: #fbe9a3;
+  --color-note: #dde9b8;
   --color-danger: #962615;
 }
 
 [data-mode="sunset"] {
-  --color-shell: #f2c4a0;
-  --color-page: #f9d3b4;
-  --color-panel: #fde3cd;
-  --color-ink: #3a1d14;
-  --color-muted: #6b4033;
-  --color-line: #e6b593;
-  --color-edge: #a0674f;
-  --color-leaf: #8a3520;
-  --color-leaf-strong: #6b2615;
-  --color-notice: #ffc98f;
-  --color-note: #f0afa9;
+  --color-shell: #fae3d3;
+  --color-page: #ffefe3;
+  --color-panel: #fff9f4;
+  --color-ink: #27110a;
+  --color-muted: #5f392d;
+  --color-line: #f0d3c1;
+  --color-edge: #9c6650;
+  --color-leaf: #8a3018;
+  --color-leaf-strong: #65220f;
+  --color-notice: #ffdcae;
+  --color-note: #f9cdc4;
   --color-danger: #8c1d14;
 }
 
@@ -86,6 +101,96 @@
   --color-notice: #3a3216;
   --color-note: #24503f;
   --color-danger: #f0a294;
+  --yellow: #4f400e;
+  --yellow-line: #e5c14a;
+  --green: #24503f;
+  --green-line: #7fcaa9;
+  --blue: #1f4566;
+  --blue-line: #7db7ea;
+  --pink: #5c2a48;
+  --pink-line: #ef9ac6;
+  --red: #6b2d25;
+  --red-line: #f49b8d;
+}
+
+@layer components {
+  [data-color="yellow"] {
+    --mark: var(--yellow);
+    --mark-line: var(--yellow-line);
+  }
+  [data-color="green"] {
+    --mark: var(--green);
+    --mark-line: var(--green-line);
+  }
+  [data-color="blue"] {
+    --mark: var(--blue);
+    --mark-line: var(--blue-line);
+  }
+  [data-color="pink"] {
+    --mark: var(--pink);
+    --mark-line: var(--pink-line);
+  }
+  [data-color="red"] {
+    --mark: var(--red);
+    --mark-line: var(--red-line);
+  }
+  .marked {
+    background: var(--mark);
+    color: var(--color-ink);
+    box-shadow: inset 0 -2px var(--mark-line);
+  }
+  .mark-dot {
+    border-color: var(--mark-line);
+    background: var(--mark);
+  }
+}
+
+/* Words light up for a moment after going to them. */
+.flash {
+  border-radius: 2px;
+  background: #ffd23f;
+  color: #1c1604;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  animation: flash 2.6s ease-out both;
+}
+@keyframes flash {
+  0%,
+  30% {
+    box-shadow:
+      0 0 0 3px #ffd23f,
+      0 0 0 3px rgb(255 210 63 / 0.4);
+  }
+  15%,
+  45%,
+  70% {
+    background: #ffd23f;
+    color: #1c1604;
+    box-shadow:
+      0 0 0 3px #ffd23f,
+      0 0 0 9px rgb(255 210 63 / 0.4);
+  }
+  100% {
+    background: transparent;
+    color: inherit;
+    box-shadow:
+      0 0 0 3px transparent,
+      0 0 0 9px transparent;
+  }
+}
+.mark-menu {
+  animation: mark-menu 0.14s ease-out;
+}
+@keyframes mark-menu {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flash,
+  .mark-menu {
+    animation: none;
+  }
 }
 
 @layer base {

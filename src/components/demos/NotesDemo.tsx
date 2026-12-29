@@ -1,6 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useState } from "react";
+import { COLORS } from "@/lib/colors";
 import { Pointer, Sheets, Stage, Typed, typingTime } from "./parts";
 import { useScenes } from "./use-scenes";
 
@@ -22,7 +23,7 @@ export function NotesDemo() {
     if (step !== REACH) return;
     const line = [...stage.current!.querySelector("mark")!.getClientRects()].at(-1)!;
     const base = stage.current!.getBoundingClientRect();
-    setMenu({ left: Math.max(16, line.left + line.width / 2 - base.left - 116), top: line.bottom - base.top + 10 });
+    setMenu({ left: Math.max(16, line.left + line.width / 2 - base.left - 122), top: line.bottom - base.top + 10 });
   }, [stage, step]);
   const noted = step >= WRITE!;
   const pointing =
@@ -91,16 +92,19 @@ export function NotesDemo() {
           />
           {/* The same menu as in the reader. */}
           <div
-            className="demo-rise absolute z-10 flex w-58 overflow-hidden rounded-lg bg-ink text-center text-[15px] font-semibold text-page shadow-lg"
+            className="demo-rise absolute z-10 flex w-61 items-center rounded-[14px] border border-edge bg-panel px-2.5 py-1.5 text-[15px] font-semibold shadow-lg"
             data-on={step === MENU || step === CHOOSE || undefined}
             style={menu}
           >
-            <span className="flex-1 py-2.5">Highlight</span>
+            {COLORS.map((color) => (
+              <span key={color} data-color={color} className="mark-dot mr-2 size-[22px] rounded-full border-2" />
+            ))}
+            <span className="mr-1 h-5 w-px bg-line" />
             <span
               data-point="add"
-              className={`flex-1 border-l border-page/25 py-2.5 ${step === CHOOSE ? "bg-page/25" : ""}`}
+              className={`flex-1 rounded-lg py-1.5 text-center ${step === CHOOSE ? "bg-shell" : ""}`}
             >
-              Add note
+              Note
             </span>
           </div>
         </div>
@@ -112,7 +116,9 @@ export function NotesDemo() {
             className={`demo-rise mt-3 rounded-lg border bg-panel p-3.5 ${step === CLICK || step === BACK ? "border-leaf" : "border-line"}`}
           >
             <p className="font-serif">
-              <span className="bg-note box-decoration-clone px-1 py-0.5">{LINE}</span>
+              <span data-color="green" className="marked box-decoration-clone py-0.5">
+                {LINE}
+              </span>
             </p>
             <p className="mt-1.5">
               <Typed text={HUNCH} on={step === WRITE} done={step > WRITE!} />

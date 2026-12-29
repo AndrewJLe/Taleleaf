@@ -36,7 +36,7 @@ export interface TidyUpProps {
   guide: Guide;
   notes: Note[];
   chapterTitle: (chapter: number) => string;
-  onOpenPlace: (place: Place) => void;
+  onOpenPlace: (place: Place & { end?: number }) => void;
   /** Runs a change, and says so if it couldn't be stored. */
   save: (change: () => Promise<unknown>) => Promise<boolean>;
   /** Offers to undo a change that was just made. */
@@ -236,7 +236,7 @@ function Card({
             <button
               key={`${line.chapter}:${line.start}`}
               className="block w-full py-1 text-left font-serif hover:underline"
-              onClick={() => onOpenPlace({ chapter: line.chapter, offset: line.start })}
+              onClick={() => onOpenPlace({ chapter: line.chapter, offset: line.start, end: line.end })}
             >
               “{line.quote.replace(/^[“"]|[”"]$/g, "")}”
             </button>

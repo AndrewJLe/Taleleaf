@@ -2,7 +2,8 @@ import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { addBook, addNote, db, removeBook } from "@/lib/db";
 import { selectedPassage } from "@/lib/selection";
-import { blockStarts, inBookOrder, noteAt, trimSpan, wholeWords } from "@/lib/text";
+import { blockStarts, highlightsOf, inBookOrder, noteAt, trimSpan, wholeWords } from "@/lib/text";
+import { combine, recolor, removeHighlight } from "@/lib/tidy";
 import type { Chapter, Note } from "@/lib/types";
 
 const chapter: Chapter = {
@@ -112,5 +113,46 @@ describe("storage", () => {
     await addNote({ ...base, bookId: "other" });
     await removeBook(id);
     expect((await db.notes.toArray()).map((n) => n.bookId)).toEqual(["other"]);
+  });
+});
+
+describe("highlight colours", () => {
+  beforeEach(() => db.notes.clear());
+  const spot = { bookId: "b", chapter: 0, start: 4, end: 9, quote: "quick" };
+  const other = { chapter: 1, start: 2, end: 6, quote: "over" };
+
+  it("changes one highlight's colour and leaves the rest of the note alone", async () => {
+    const saved = await addNote({ ...spot, text: "fast", more: [{ ...other, color: "red" }] });
+    await recolor(saved, spot, "blue");
+    expect(await db.notes.get(saved.id)).toEqual({ ...saved, color: "blue" });
+    await recolor((await db.notes.get(saved.id))!, other, "pink");
+    expect(await db.notes.get(saved.id)).toEqual({ ...saved, color: "blue", more: [{ ...other, color: "pink" }] });
+  });
+
+  it("deletes a highlight with its note, unless the note has other highlights", async () => {
+    const alone = await addNote({ ...spot, color: "blue", text: "fast" });
+    const change = await removeHighlight(alone, spot);
+    expect(await db.notes.count()).toBe(0);
+    expect(change).toEqual({ label: "Deleted the highlight and its note “fast”", before: [alone], after: [] });
+
+    const both = await addNote({ ...spot, color: "blue", text: "fast", more: [other] });
+    await removeHighlight(both, spot);
+    const left = await db.notes.get(both.id);
+    // The colour went with the highlight it belonged to.
+    expect(left).toEqual({ id: both.id, bookId: "b", createdAt: both.createdAt, text: "fast", ...other });
+  });
+
+  it("keeps each highlight's colour when notes are combined", async () => {
+    const plain = await addNote({ ...spot, text: "one" });
+    const red = await addNote({ bookId: "b", ...other, color: "red", text: "two" });
+    const kept = await combine([plain, red], "both", "all");
+    expect(highlightsOf(kept.after[0]!).map((h) => h.color)).toEqual([undefined, "red"]);
+    await db.notes.clear();
+    await db.notes.bulkAdd([
+      { ...plain, color: "blue" },
+      { ...red, color: undefined },
+    ]);
+    const second = await combine([plain, red], "both", 1);
+    expect(second.after[0]).not.toHaveProperty("color", "blue");
   });
 });

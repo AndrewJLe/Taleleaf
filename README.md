@@ -1,125 +1,103 @@
+<div align="center">
+
 # TaleLeaf
 
-Read your books with a companion that never spoils the story.
+**A reading companion that only knows what you've read.**
 
-It's a reader for EPUB books with a story guide, questions and notes that only ever use what you've read so far.
+[**Open TaleLeaf**](https://taleleaf-20.vercel.app)
 
-## Run it
+<img src="docs/images/front.webp" alt="TaleLeaf's front page: a lakeside village under the words 'It only knows what you've read'" width="820">
 
-You need [Node.js](https://nodejs.org) 20.9 or newer.
+</div>
 
-```
-npm install
-npm run dev
-```
+## What is TaleLeaf?
 
-Then open http://localhost:3000. To try it on a phone on the same Wi-Fi, open the "Network" address that
-`npm run dev` prints. Signing in only works on localhost and the live site.
+You pick up a book after two weeks away and can't remember who half the characters are. Looking them up online might spoil
+the ending.
 
-| Command             | What it does                        |
-| ------------------- | ----------------------------------- |
-| `npm run dev`       | Runs the app and reloads on changes |
-| `npm test`          | Runs the tests                      |
-| `npm run typecheck` | Checks types                        |
-| `npm run build`     | Makes a production build            |
+TaleLeaf is a place to read your own books, with a guide that keeps track of the story for you. It reminds you who's who,
+where they were last seen and what has happened, using only the pages you've already read.
 
-## Accounts
+**Want to see it first?** Open [TaleLeaf](https://taleleaf-20.vercel.app) and press **Try a sample book**. You get _The Hound
+of the Baskervilles_ with a guide to its first four chapters. You don't need an account or any setup.
 
-TaleLeaf works without accounts: everything stays in one browser. With a [Supabase](https://supabase.com) project,
-readers can sign in with Google to have their places, notes and guides on every device. Book files and AI keys never
-leave the browser.
+## What you can do
 
-1. In Supabase, open the SQL editor, paste all of `supabase/schema.sql` and run it.
-2. Under Authentication > Providers, turn on Google and paste in a client ID and secret from Google Cloud.
-3. Under Authentication > URL Configuration, add `http://localhost:3000/**` to the redirect URLs.
-4. Copy `.env.example` to `.env.local` and fill in the project's URL and publishable key. Restart the app.
+### Keep track of the story as you read
 
-## Put it online
+The guide fills in characters, places and a summary of each chapter as you turn the pages. Point at anything it says to see
+the words in the book that it came from.
 
-Any host that runs Next.js works. On [Vercel](https://vercel.com):
+<img src="docs/images/guide.webp" alt="A page of The Hound of the Baskervilles with the guide open beside it" width="820">
 
-1. Import this repository, and add the two variables from `.env.example` before the first deploy.
-2. In Supabase, under Authentication > URL Configuration, set the site URL to the new address and add
-   `https://your-address/**` to the redirect URLs. Keep the localhost one for development.
-3. In Google Cloud, add the new address to the client's authorized JavaScript origins.
+### Look up anyone, anywhere
 
-If you change what's stored or where it goes, update `src/app/privacy/page.tsx` too.
+Every person and place has a page: who they are, where they were last seen, which chapters they're in and who they're
+connected to. You can also follow one person through the whole story so far.
 
-## AI features
+<img src="docs/images/people.webp" alt="The People page, showing what you know about Dr. Mortimer" width="820">
 
-The story guide, questions and note suggestions need an AI. Each reader connects their own Gemini, Claude or OpenAI
-account under **Settings** (the cog), which has steps for getting a key. Everything else works without one.
+### Ask a question
 
-The key is kept in the reader's browser. Requests go straight from there to the service, so TaleLeaf has no server that
-sees keys or book text, and `next.config.ts` stops pages from contacting anyone else.
+"Who is this again?" "Why did he leave?" Answers come from the pages behind you, with the passage to back them up. If you
+haven't read far enough to know, TaleLeaf tells you so.
 
-The guide reads the book once, in order. It asks before each chapter, with a rough price, then stays a few pages ahead
-of you and only while you're reading. The AI must quote the book for every fact. The app finds that quote, hides the fact
-until you've read it, and drops facts whose quote isn't in the book or that use a name you haven't met.
-It can't tell when a real quote doesn't support what the AI says about it.
+<img src="docs/images/ask.webp" alt="A question about the man in the cab, answered with a quote from the book" width="820">
 
-Who people are, how they're connected and where they were last seen are worked out separately, from those facts alone.
-Each says which facts show it, and stays hidden until you've read them.
+### Keep your own notes
 
-Two entries are only joined as the same person with proof: the AI quotes the lines that show it, and a second, separate
-request has to agree that nothing else is a reasonable reading. If in doubt they stay apart. When the way guides are made
-improves, `GUIDE_VERSION` goes up and the app offers to make older guides again, with a price. They stay as they are until then.
+Highlight a line, or write about a person, a place or a chapter. When notes pile up, TaleLeaf can suggest which ones belong
+together. Nothing changes unless you say so.
 
-A question sends a few passages picked to suit it, plus what the guide knows. Nothing after your reading marker
-is sent. The AI may still recognise a famous book, so sentences that use a name you haven't met are left out.
+### Read the way you like
 
-## Features
+- Light, Yellow, Sunset and Dark modes
+- Six fonts, including one designed for readers with dyslexia
+- Your choice of text size, spacing and page width
+- Pages or continuous scrolling, and a focus mode that hides everything but the book
+- Works on phones and computers
 
-- [x] 1. Add an EPUB and read it. TaleLeaf remembers your place.
-- [x] 2. Reading modes: Light, Yellow, Sunset and Dark, plus text size
-- [x] 3. Highlights and notes, with links back to the passage
-- [x] 4. Reading marker: tracks how far you've really read, even if you skip ahead
-- [x] 5. Story guide: characters, places and summaries, filled in by AI as you read
-- [x] 6. Ask questions about the story so far
-- [x] 7. Tidy up: suggestions for combining and linking notes
-- [x] 8a. Connect your own AI: Gemini, Claude or OpenAI
-- [x] 8b. Accounts, with notes, places and guides synced between devices
-- [x] 8c. Publish
-- [x] 9. Reading settings: fonts, spacing, alignment, page width, page turns, continuous scrolling, focus mode and matching the device
-- [x] 10. Front page: animated scenes that show the guide, Ask, notes and tidying up
-- [x] 11. The sample book works without an AI: a guide to its first four chapters and nine answered questions
-- [x] 12. The guide writes itself out as you read, folds away, and shows where each fact came from
-- [x] 13. People, places and story pages, with notes about anyone, anywhere or any chapter
+## How it avoids spoilers
 
-## How it works
+- TaleLeaf remembers how far you've really read. Skipping ahead to peek doesn't count.
+- Everything in the guide is tied to a line in the book, and stays hidden until you've passed that line.
+- The names of later chapters are hidden too, since they can give things away.
 
-- Books are kept in the browser (IndexedDB). A book's text is only sent to the AI you connected if you start its story guide or ask about it, and your notes, with the scenes they're about, only if you tidy them.
-- An EPUB is turned into plain text plus italics and bold when you add it. Its own HTML is never shown.
-- Every place in a book is a chapter number and a character offset (`src/lib/types.ts`). It stays exact when the
-  screen or text size changes, and notes and the spoiler limit will use the same offsets.
+The guide is written by AI, so it can still get something wrong. When something looks off, check the line it came from.
 
-| Path                            | What's there                                        |
-| ------------------------------- | --------------------------------------------------- |
-| `src/lib/epub.ts`               | Reads EPUB files                                    |
-| `src/lib/db.ts`                 | Saves books, notes and your place                   |
-| `src/lib/marker.ts`             | Decides what counts as read                         |
-| `src/lib/guide.ts`              | Decides what the story guide may show, and when     |
-| `src/lib/use-guide.ts`          | Runs the guide, once the reader has agreed to it    |
-| `src/lib/pace.ts`               | Tells reading from scrolling, for the guide         |
-| `src/lib/read-stretch.ts`       | Has the AI read a few pages for the guide           |
-| `src/lib/details.ts`            | Works out roles and connections from known facts    |
-| `src/lib/story.ts`              | Sorts and links people and places for their pages   |
-| `src/lib/ask.ts`                | Picks what a question sends, and checks the answer  |
-| `src/lib/tidy.ts`               | Suggests changes to notes, and makes or undoes them |
-| `src/lib/ai/providers.ts`       | Talks to Gemini, Claude and OpenAI                  |
-| `src/lib/prompts/`              | What the AI is told to do for each feature          |
-| `src/lib/settings.ts`           | Remembers the reading mode and text size            |
-| `src/lib/pages.ts`              | Turns character offsets into page numbers and back  |
-| `src/components/Library.tsx`    | The library screen                                  |
-| `src/components/Reader.tsx`     | The reading screen                                  |
-| `src/components/NotesPanel.tsx` | Notes beside the page                               |
-| `src/scene/lake-scene.ts`       | Moves the front page's sun, light, lake and birds   |
-| `src/lib/sample.ts`             | The sample book's guide and answered questions      |
-| `src/components/ScrollText.tsx` | Shows the book as one long scroll                   |
-| `src/components/demos/`         | The animated scenes on the front page               |
-| `src/components/story/`         | The people, places and story pages                  |
+## Getting started
 
-## Sample book
+1. **Add a book.** TaleLeaf opens EPUB files that aren't copy-protected.
+2. **Start reading.** The reader, highlights and notes work straight away, for free.
+3. **Connect an AI if you'd like the guide.** The guide, questions and note suggestions use your own Gemini, Claude or OpenAI
+   account. Gemini has a free plan, and TaleLeaf walks you through it.
+4. **Sign in if you read on more than one device.** This is optional, and keeps your place, notes and guides in step.
 
-_The Hound of the Baskervilles_ is from [Standard Ebooks](https://standardebooks.org), which dedicates its work to the
-public domain (CC0). The text is believed to be public domain in the United States. Check local law elsewhere.
+Before the guide reads each chapter, TaleLeaf asks first and shows roughly what it would cost on a paid plan.
+
+## Your books stay yours
+
+- **Your books are kept in your browser.** They're never uploaded to TaleLeaf.
+- **Your AI key stays in your browser too.** When you use an AI feature, parts of the book go straight to the AI service you
+  chose, and to no one else.
+- **If you sign in,** your place, notes and guides are saved to your account so they can sync. You can delete your account and
+  everything in it whenever you like.
+
+Because books live in your browser, clearing its data removes them. Keep your original files. The
+[privacy page](https://taleleaf-20.vercel.app/privacy) has the details.
+
+## What we're working on
+
+- **A web of connections:** see how everyone in the story is linked, as a picture
+- **Search:** find any word or passage in your book
+- **"Previously…":** a short recap when you come back after a break
+- **Better-looking books:** pictures and more of each book's own layout
+- **Reading offline**
+- **Exporting your notes**
+
+Found a problem or have an idea? [Open an issue](https://github.com/AndrewJLe/Taleleaf/issues).
+
+## Credits
+
+The sample book comes from [Standard Ebooks](https://standardebooks.org), which dedicates its work to the public domain.
+_The Hound of the Baskervilles_ is believed to be in the public domain in the United States. Check local law elsewhere.

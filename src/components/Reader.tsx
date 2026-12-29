@@ -16,12 +16,14 @@ import {
 } from "react";
 import { addNote, db, saveReading } from "@/lib/db";
 import { chapterNames } from "@/lib/chapter-names";
+import { proofOf } from "@/lib/guide";
 import { inView, later, reached, samePlace, type View } from "@/lib/marker";
 import { boxAt, Pages, startPageAt } from "@/lib/pages";
 import { offsetAt, type Passage, type PlacedPassage, selectedPassage } from "@/lib/selection";
+import { SAMPLE } from "@/lib/sample";
 import { FONTS } from "@/lib/settings";
-import { chapterLength, highlightsOf, inBookOrder, noteAt, progress } from "@/lib/text";
-import type { Book, Chapter, Note, Place } from "@/lib/types";
+import { chapterLength, chapterText, highlightsOf, inBookOrder, noteAt, progress } from "@/lib/text";
+import type { Book, Chapter, Note, Place, Stamped } from "@/lib/types";
 import { useGuide } from "@/lib/use-guide";
 import { updateSettings, useSettings } from "@/lib/use-settings";
 import { AskPanel } from "./AskPanel";
@@ -75,7 +77,12 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
   const [returnTo, setReturnTo] = useState<Place | null>(null);
   /** Whether that's because you read on somewhere else. */
   const [elsewhere, setElsewhere] = useState(false);
-  const [tab, setTab] = useState<Tab | null>(null);
+  // Where there's room, the sample opens with its guide, to show what makes this more than a reader.
+  const [tab, setTab] = useState<Tab | null>(() =>
+    book.id === SAMPLE.id && book.lastReadAt === null && window.matchMedia("(min-width: 1024px)").matches
+      ? "guide"
+      : null,
+  );
   const [passage, setPassage] = useState<PlacedPassage | null>(null);
   /** Selected text to ask about. */
   const [askAbout, setAskAbout] = useState<Passage | null>(null);
@@ -412,6 +419,18 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
     return () => clearTimeout(timer);
   }, [activeId]);
 
+  /** The words behind something in the guide that's being pointed at. */
+  const [traced, setTraced] = useState<{ chapter: number; start: number; end: number } | null>(null);
+  const trace = useCallback(
+    (fact: (Stamped & { chapter: number }) | null) =>
+      setTraced(fact && { chapter: fact.chapter, ...proofOf(fact, chapterText(chapters[fact.chapter]!)) }),
+    [chapters],
+  );
+  /** Set for a moment after one is chosen, so that it stays while the panel closes on a phone. */
+  const pinned = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // Reading on is enough to be done with it, even if nothing says the pointer has left.
+  useEffect(() => setTraced(null), [place]);
+
   /** On small screens the panel covers the page, so close it to show the page again. */
   const showPage = () => {
     if (!window.matchMedia("(min-width: 1024px)").matches) setTab(null);
@@ -632,6 +651,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
               place={place}
               highlights={highlights}
               activeId={activeId}
+              traced={traced}
               style={textStyle}
               onPointerDown={onPointerDown}
               onClick={onTextClick}
@@ -675,6 +695,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
                     chapter={chapter}
                     notes={highlights.get(place.chapter) ?? NO_HIGHLIGHTS}
                     activeId={activeId}
+                    traced={traced?.chapter === place.chapter ? traced : null}
                   />
                 </div>
               </div>
@@ -749,6 +770,18 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
               chapterTitle={chapterTitle}
               onOpenPlace={openPlace}
               onOpenNote={openNote}
+              onTrace={(fact) => {
+                if (!pinned.current) trace(fact);
+              }}
+              onShowTrace={(fact) => {
+                trace(fact);
+                clearTimeout(pinned.current);
+                pinned.current = setTimeout(() => {
+                  pinned.current = undefined;
+                  setTraced(null);
+                }, 3000);
+                showPage();
+              }}
             />
           }
           ask={

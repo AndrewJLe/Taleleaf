@@ -35,6 +35,8 @@ interface Props {
   place: Place;
   highlights: Map<number, Highlight[]>;
   activeId: string | null;
+  /** Words to point out. */
+  traced: { chapter: number; start: number; end: number } | null;
   style: CSSProperties;
   onPointerDown: (event: PointerEvent) => void;
   onClick: (event: MouseEvent) => void;
@@ -57,6 +59,7 @@ export function ScrollText({
   place,
   highlights,
   activeId,
+  traced,
   style,
   onPointerDown,
   onClick,
@@ -259,7 +262,12 @@ export function ScrollText({
           const index = range.first + i;
           return (
             <section key={index} data-chapter={index} className="mb-[4em] last:mb-0">
-              <ChapterText chapter={chapter} notes={highlights.get(index) ?? NONE} activeId={activeId} />
+              <ChapterText
+                chapter={chapter}
+                notes={highlights.get(index) ?? NONE}
+                activeId={activeId}
+                traced={traced?.chapter === index ? traced : null}
+              />
             </section>
           );
         })}

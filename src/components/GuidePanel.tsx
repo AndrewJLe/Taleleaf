@@ -1,13 +1,14 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { useConnection } from "@/lib/ai/connection";
 import { type GuideEntry, mentions } from "@/lib/guide";
-import type { Note, Place } from "@/lib/types";
+import type { Note, Place, Stamped } from "@/lib/types";
 import type { GuideState } from "@/lib/use-guide";
 import { openAiSettings } from "./AiSettings";
 import { ConnectAi } from "./ConnectAi";
 import { Problem } from "./Problem";
+import { Learned, writingTime } from "./Typed";
 
 interface Props {
   state: GuideState;
@@ -17,20 +18,71 @@ interface Props {
   chapterTitle: (chapter: number) => string;
   onOpenPlace: (place: Place) => void;
   onOpenNote: (note: Note) => void;
+  /** Points out the words behind a fact, while it's being looked at. */
+  onTrace: (fact: Fact | null) => void;
+  /** The same, when it's chosen, which on a phone means showing the page again. */
+  onShowTrace: (fact: Fact) => void;
 }
 
-export function GuidePanel({ state, page, notes, chapterTitle, onOpenPlace, onOpenNote }: Props) {
-  const { on, guide, parts, error, progress } = state;
+type Fact = Stamped & { chapter: number };
+/** What's new, and how long each waits to be written, so that they follow one another. */
+type News = Map<string, number>;
+
+const keyOf = (fact: Fact) => `${fact.chapter}:${fact.at}:${fact.text}`;
+const NO_NEWS: News = new Map();
+
+/**
+ * What the reader has just learned. Something is only new until its page is left,
+ * and not at all if it was known when the book was opened.
+ */
+function useNews(facts: Fact[], opened: Place | null, onPage: (fact: Fact) => boolean): News {
+  const known = useRef<Set<string> | null>(null);
+  const [news, setNews] = useState(NO_NEWS);
+  // Before anything is drawn, so that nothing shows up and is then written again.
+  useLayoutEffect(() => {
+    if (!opened) return;
+    known.current ??= new Set(
+      facts
+        .filter((f) => f.chapter < opened.chapter || (f.chapter === opened.chapter && f.at <= opened.offset))
+        .map(keyOf),
+    );
+    const here = new Set(facts.filter(onPage).map(keyOf));
+    const fresh = facts.filter((f) => !known.current!.has(keyOf(f))).sort((a, b) => a.at - b.at);
+    fresh.forEach((f) => known.current!.add(keyOf(f)));
+    const kept = [...news].filter(([key]) => here.has(key));
+    const added = fresh.filter((f) => here.has(keyOf(f)));
+    if (added.length === 0 && kept.length === news.size) return;
+    let after = 200;
+    const next: News = new Map(kept);
+    for (const fact of added) {
+      next.set(keyOf(fact), after);
+      after += writingTime(fact.text) + 180;
+    }
+    setNews(next);
+  });
+  return news;
+}
+
+export function GuidePanel(props: Props) {
+  const { state, page, notes, chapterTitle, onOpenPlace, onOpenNote, onTrace, onShowTrace } = props;
+  const { on, guide, parts, error, progress, readyMade, ended } = state;
   const { characters, places, reveals, story } = guide;
   const ai = useConnection();
+  const panel = useRef<HTMLDivElement>(null);
+  const onPage = ({ chapter, at }: { chapter: number; at: number }) =>
+    page !== null && chapter === page.chapter && at > page.start && at <= page.end;
+  const facts = [
+    ...[...characters, ...places].flatMap((entry) => entry.facts.map((fact) => ({ ...fact, name: entry.name }))),
+    ...story.flatMap(({ chapter, pieces }) => pieces.map((piece) => ({ ...piece, chapter, name: null }))),
+  ];
+  const news = useNews(facts, state.opened, onPage);
   if (on === undefined) return null;
   if (parts.length === 0 && !(on && state.connected)) return <Invitation onStart={() => void state.setOn(true)} />;
 
-  const onPage = ({ chapter, at }: { chapter: number; at: number }) =>
-    page !== null && chapter === page.chapter && at > page.start && at <= page.end;
-  const fresh = [...characters, ...places].flatMap((entry) =>
-    entry.facts.filter(onPage).map((fact) => ({ ...fact, name: entry.name })),
-  );
+  const fresh = facts.filter((fact) => fact.name !== null && onPage(fact)).sort((a, b) => a.at - b.at);
+  const foldAll = (open: boolean) => {
+    for (const fold of panel.current!.querySelectorAll("details")) fold.open = open;
+  };
   const revealed = reveals.filter(onPage);
   const behind = progress.done < progress.needed;
   const empty = characters.length + places.length + story.length === 0;
@@ -44,11 +96,23 @@ export function GuidePanel({ state, page, notes, chapterTitle, onOpenPlace, onOp
       chapterTitle={chapterTitle}
       onOpenPlace={onOpenPlace}
       onOpenNote={onOpenNote}
+      news={news}
+      onTrace={(fact) => onTrace(fact && onPage(fact) ? fact : null)}
     />
   );
 
   return (
-    <div>
+    <div ref={panel}>
+      {!empty && (
+        <div className="-mt-1.5 mb-1 flex justify-end gap-4 text-sm text-muted">
+          <button className="min-h-9 hover:text-ink hover:underline" onClick={() => foldAll(true)}>
+            Expand all
+          </button>
+          <button className="min-h-9 hover:text-ink hover:underline" onClick={() => foldAll(false)}>
+            Collapse all
+          </button>
+        </div>
+      )}
       <div role="status">
         {error ? (
           <Problem code={error} onRetry={state.retry} />
@@ -75,7 +139,22 @@ export function GuidePanel({ state, page, notes, chapterTitle, onOpenPlace, onOp
         ) : null}
       </div>
 
-      {!on && (
+      {readyMade && ended && (
+        <div className="mb-5 rounded-lg bg-notice px-4 py-3">
+          <p>
+            This ready-made guide ends with {chapterTitle(parts.at(-1)!.chapter)}.{" "}
+            {ai ? `${ai.name} can carry on from here.` : "To carry on, connect an AI of your own."}
+          </p>
+          <button
+            className="mt-1 min-h-11 font-semibold text-leaf hover:underline"
+            onClick={() => (ai ? void state.setOn(true) : openAiSettings())}
+          >
+            {ai ? "Carry on" : "Connect an AI"}
+          </button>
+        </div>
+      )}
+
+      {!on && !readyMade && (
         <div className="mb-5 rounded-lg bg-notice px-4 py-3">
           <p>The guide is off, so it won’t add anything new.</p>
           <button
@@ -87,7 +166,7 @@ export function GuidePanel({ state, page, notes, chapterTitle, onOpenPlace, onOp
         </div>
       )}
 
-      {on && empty && !behind && !error && (
+      {(on || readyMade) && empty && !behind && !error && (
         <p className="text-muted">Characters, places and events will show here once you’ve read about them.</p>
       )}
 
@@ -102,13 +181,30 @@ export function GuidePanel({ state, page, notes, chapterTitle, onOpenPlace, onOp
 
       {fresh.length > 0 && (
         <Section title="New on this page">
-          <ul className="mt-2 space-y-2">
-            {fresh.map((fact) => (
-              <li key={`${fact.name}${fact.at}${fact.text}`}>
-                <span className="font-semibold">{fact.name}</span>
-                <span className="block">{fact.text}</span>
-              </li>
-            ))}
+          <ul className="mt-1.5 space-y-1.5">
+            {fresh.map((fact) => {
+              const after = news.get(keyOf(fact));
+              return (
+                <li key={`${fact.name}${fact.at}${fact.text}`}>
+                  <button
+                    className="-mx-3 block w-[calc(100%+1.5rem)] rounded-lg px-3 py-2 text-left hover:bg-shell focus-visible:bg-shell"
+                    onPointerEnter={(e) => e.pointerType === "mouse" && onTrace(fact)}
+                    onPointerLeave={(e) => e.pointerType === "mouse" && onTrace(null)}
+                    onFocus={(e) => e.currentTarget.matches(":focus-visible") && onTrace(fact)}
+                    onBlur={() => onTrace(null)}
+                    onClick={() => onShowTrace(fact)}
+                  >
+                    <span
+                      className={`block font-semibold ${after === undefined ? "" : "guide-name"}`}
+                      style={{ animationDelay: `${after ?? 0}ms` }}
+                    >
+                      {fact.name}
+                    </span>
+                    <Learned text={fact.text} lit={after !== undefined} after={after} />
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         </Section>
       )}
@@ -122,7 +218,17 @@ export function GuidePanel({ state, page, notes, chapterTitle, onOpenPlace, onOp
         <Section title="Story so far">
           {[...story].reverse().map((part, i) => (
             <Fold key={part.chapter} open={i === 0} label={chapterTitle(part.chapter)}>
-              <p className="pb-3.5">{part.text}</p>
+              <p className="pb-3.5">
+                {part.pieces.map((piece, i) => {
+                  const after = news.get(keyOf({ ...piece, chapter: part.chapter }));
+                  return (
+                    <Fragment key={piece.at}>
+                      {i > 0 && " "}
+                      <Learned text={piece.text} lit={after !== undefined} after={after} />
+                    </Fragment>
+                  );
+                })}
+              </p>
             </Fold>
           ))}
         </Section>
@@ -138,8 +244,14 @@ export function GuidePanel({ state, page, notes, chapterTitle, onOpenPlace, onOp
 
       <div className="border-t border-line pt-3 text-sm text-muted">
         <p>
-          Written by AI, which can make mistakes. It has cost {dollars(state.cost)} for this book so far
-          {ai?.id === "gemini" && state.cost > 0 ? ", or nothing if you’re on Gemini’s free plan" : ""}.
+          {readyMade ? (
+            "This guide came with the sample book. For your own books, an AI you connect writes one as you read."
+          ) : (
+            <>
+              Written by AI, which can make mistakes. It has cost {dollars(state.cost)} for this book so far
+              {ai?.id === "gemini" && state.cost > 0 ? ", or nothing if you’re on Gemini’s free plan" : ""}.
+            </>
+          )}
         </p>
         {on && (
           <button className="min-h-11 hover:text-ink hover:underline" onClick={() => void state.setOn(false)}>
@@ -179,10 +291,13 @@ function Invitation({ onStart }: { onStart: () => void }) {
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="mb-7">
-      <h2 className="font-semibold text-leaf">{title}</h2>
+    <details open className="group/section mb-1 open:mb-6">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-leaf hover:underline [&::-webkit-details-marker]:hidden">
+        <h2 className="font-semibold">{title}</h2>
+        <Arrow className="group-open/section:rotate-180" />
+      </summary>
       {children}
-    </section>
+    </details>
   );
 }
 
@@ -192,14 +307,27 @@ function Entry({
   chapterTitle,
   onOpenPlace,
   onOpenNote,
-}: Pick<Props, "chapterTitle" | "onOpenPlace" | "onOpenNote" | "notes"> & { entry: GuideEntry }) {
+  news,
+  onTrace,
+}: Pick<Props, "chapterTitle" | "onOpenPlace" | "onOpenNote" | "notes" | "onTrace"> & {
+  entry: GuideEntry;
+  news: News;
+}) {
+  const last = entry.facts.at(-1);
   return (
     <li>
       <Fold
         label={
           <>
             <span className="font-semibold">{entry.name}</span>
-            <span className="line-clamp-1 text-muted group-open:hidden">{entry.facts.at(-1)?.text}</span>
+            <span
+              className={`text-muted group-open:hidden ${
+                // Three dots would give away that something is on its way.
+                last && news.has(keyOf(last)) ? "block overflow-hidden whitespace-nowrap" : "line-clamp-1"
+              }`}
+            >
+              {last && <Learned text={last.text} lit={news.has(keyOf(last))} after={news.get(keyOf(last))} />}
+            </span>
           </>
         }
       >
@@ -215,9 +343,11 @@ function Entry({
               <li key={`${fact.chapter}:${fact.at}:${fact.text}`}>
                 <button
                   className="block w-full py-1.5 text-left hover:underline"
+                  onPointerEnter={(e) => e.pointerType === "mouse" && onTrace(fact)}
+                  onPointerLeave={(e) => e.pointerType === "mouse" && onTrace(null)}
                   onClick={() => onOpenPlace({ chapter: fact.chapter, offset: Math.max(0, fact.at - 1) })}
                 >
-                  {fact.text}
+                  <Learned text={fact.text} lit={news.has(keyOf(fact))} after={news.get(keyOf(fact))} />
                   <span className="block text-sm text-muted">{chapterTitle(fact.chapter)}</span>
                 </button>
               </li>
@@ -251,21 +381,27 @@ function Fold({ label, open, children }: { label: ReactNode; open?: boolean; chi
     <details open={open} className="group border-b border-line">
       <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 py-2.5 hover:underline [&::-webkit-details-marker]:hidden">
         <span className="min-w-0">{label}</span>
-        <svg
-          width="12"
-          height="8"
-          viewBox="0 0 12 8"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          className="shrink-0 text-muted group-open:rotate-180"
-          aria-hidden
-        >
-          <path d="M1 1.5l5 5 5-5" />
-        </svg>
+        <Arrow className="group-open:rotate-180" />
       </summary>
       {children}
     </details>
+  );
+}
+
+function Arrow({ className }: { className: string }) {
+  return (
+    <svg
+      width="12"
+      height="8"
+      viewBox="0 0 12 8"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      className={`shrink-0 text-muted transition-transform motion-reduce:transition-none ${className}`}
+      aria-hidden
+    >
+      <path d="M1 1.5l5 5 5-5" />
+    </svg>
   );
 }
 

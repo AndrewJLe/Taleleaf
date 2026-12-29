@@ -3,21 +3,6 @@
   animation-play-state: paused !important;
 }
 
-/* Typing, one letter at a time, with the cursor after the newest. */
-.demo-letter {
-  opacity: 0;
-  animation: demo-letter steps(1) forwards;
-}
-@keyframes demo-letter {
-  0% {
-    opacity: 1;
-    box-shadow: 2px 0 0 var(--color-leaf);
-  }
-  100% {
-    opacity: 1;
-  }
-}
-
 /* A highlighter drawn over words. */
 .demo-mark {
   border-radius: 2px;
@@ -144,9 +129,6 @@
     transition-duration: 0ms !important;
     transition-delay: 0ms !important;
     animation: none !important;
-  }
-  .demo-letter {
-    opacity: 1;
   }
 }
 

@@ -5,6 +5,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect, useState } from "react";
 import { catchUp } from "@/lib/account";
 import { db } from "@/lib/db";
+import { prepareSample } from "@/lib/sample";
 import type { Book, Chapter } from "@/lib/types";
 import { Leaves } from "./Leaves";
 import { Reader } from "./Reader";
@@ -19,6 +20,8 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
     let live = true;
     // Someone may have read on elsewhere, so check before showing a page.
     catchUp()
+      // The book still opens if its guide can't be fetched.
+      .then(() => prepareSample(bookId).catch((e) => console.error("Could not add the sample guide", e)))
       .then(() => Promise.all([db.books.get(bookId), db.texts.get(bookId)]))
       .then(
         ([book, text]) => {

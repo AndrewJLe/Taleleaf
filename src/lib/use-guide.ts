@@ -12,6 +12,7 @@ import { db } from "./db";
 import { costOf, draft, GUIDE_VERSION, guideAt, type Join, knownFor, settle, type Stretch, stretchesOf } from "./guide";
 import { GUIDE } from "./prompts/guide";
 import { SAME } from "./prompts/same";
+import { isReadyMade } from "./sample";
 import { problemWith } from "./storage";
 import { chapterText } from "./text";
 import type { Book, Chapter, GuidePart, Place, Tokens } from "./types";
@@ -78,9 +79,15 @@ export function useGuide(book: Book, chapters: Chapter[], marker: Place) {
   const guide = useMemo(() => guideAt(parts, marker), [parts, marker]);
   return {
     on,
+    /** Whether this is the guide that came with the sample book, which nobody has asked to carry on. */
+    readyMade: live?.guideOn === undefined && isReadyMade(parts),
+    /** Whether the marker is past the end of what the guide has read. */
+    ended: fresh.length < needed,
     connected: key !== null,
     guide,
     parts,
+    /** Where the marker was when the book was opened, or null until the guide has loaded. */
+    opened: saved === undefined || live === undefined ? null : book.marker,
     error: on ? error : null,
     /** How many stretches the guide has read of those needed to reach the marker. */
     progress: { done: Math.min(fresh.length, needed), needed },

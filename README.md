@@ -78,6 +78,8 @@ is sent. The AI may still recognise a famous book, so sentences that use a name 
 - [x] 8c. Publish
 - [x] 9. Reading settings: fonts, spacing, alignment, page width, page turns, continuous scrolling, focus mode and matching the device
 - [x] 10. Front page: animated scenes that show the guide, Ask, notes and tidying up
+- [x] 11. The sample book works without an AI: a guide to its first four chapters and nine answered questions
+- [x] 12. The guide writes itself out as you read, folds away, and shows where each fact came from
 
 ## How it works
 
@@ -103,6 +105,7 @@ is sent. The AI may still recognise a famous book, so sentences that use a name 
 | `src/components/Reader.tsx`     | The reading screen                                  |
 | `src/components/NotesPanel.tsx` | Notes beside the page                               |
 | `src/scene/lake-scene.ts`       | Moves the front page's sun, light, lake and birds   |
+| `src/lib/sample.ts`             | The sample book's guide and answered questions      |
 | `src/components/ScrollText.tsx` | Shows the book as one long scroll                   |
 | `src/components/demos/`         | The animated scenes on the front page               |
 

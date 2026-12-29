@@ -87,7 +87,10 @@ export function Welcome() {
           )}
 
           <footer className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-t border-line py-5 text-muted">
-            <p>Your books stay on your device. The guide and Ask need an AI key, which can be free.</p>
+            <p>
+              Your books stay on your device. The sample book is ready to try. For your own, the guide and Ask need an
+              AI key, which can be free.
+            </p>
             <Link href="/privacy" className="inline-flex min-h-11 items-center hover:text-ink hover:underline">
               Privacy
             </Link>

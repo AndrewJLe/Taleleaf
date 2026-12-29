@@ -15,15 +15,18 @@ interface Props {
   notes: Highlight[];
   /** A highlight to point out, after jumping to it. */
   activeId: string | null;
+  /** Words to point out while something they back up is being looked at. */
+  traced?: { start: number; end: number } | null;
 }
 
 /** One chapter as blocks marked with their offsets, so any character can be found again. */
-export const ChapterText = memo(function ChapterText({ chapter, notes, activeId }: Props) {
+export const ChapterText = memo(function ChapterText({ chapter, notes, activeId, traced = null }: Props) {
   const starts = blockStarts(chapter.blocks);
   return chapter.blocks.map((block, i) => {
     const start = starts[i]!;
     const inside = notes.filter((n) => n.start < start + block.text.length && n.end > start);
-    const text = <Styled block={block} start={start} notes={inside} activeId={activeId} />;
+    const trace = traced && traced.start < start + block.text.length && traced.end > start ? traced : null;
+    const text = <Styled block={block} start={start} notes={inside} activeId={activeId} traced={trace} />;
     return block.kind === "heading" ? (
       <h2
         key={i}
@@ -50,20 +53,28 @@ function Styled({
   start,
   notes,
   activeId,
+  traced,
 }: {
   block: Block;
   start: number;
   notes: Highlight[];
   activeId: string | null;
+  traced: { start: number; end: number } | null;
 }) {
-  if (block.marks.length === 0 && notes.length === 0) return block.text;
+  if (block.marks.length === 0 && notes.length === 0 && !traced) return block.text;
+  const trace = traced && [Math.max(0, traced.start - start), Math.min(block.text.length, traced.end - start)];
   const spans = notes.map((n) => ({
     id: n.id,
     start: Math.max(0, n.start - start),
     end: Math.min(block.text.length, n.end - start),
   }));
   const edges = [
-    ...new Set([0, block.text.length, ...[...block.marks, ...spans].flatMap((s) => [s.start, s.end])]),
+    ...new Set([
+      0,
+      block.text.length,
+      ...[...block.marks, ...spans].flatMap((s) => [s.start, s.end]),
+      ...(trace ?? []),
+    ]),
   ].sort((a, b) => a - b);
 
   return edges.slice(0, -1).map((from, i) => {
@@ -73,6 +84,7 @@ function Styled({
     const text = block.text.slice(from, to);
     let piece = has("em") ? <em>{text}</em> : <>{text}</>;
     if (has("strong")) piece = <strong>{piece}</strong>;
+    if (trace && trace[0]! <= from && trace[1]! >= to) piece = <span className="traced">{piece}</span>;
     if (over.length === 0) return <span key={from}>{piece}</span>;
     const active = over.some((s) => s.id === activeId);
     return (

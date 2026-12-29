@@ -2,6 +2,7 @@
 
 import { useLiveQuery } from "dexie-react-hooks";
 import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type Ready, readyQuestions } from "@/lib/sample";
 import { check, prepare } from "@/lib/ask";
 import { askAi } from "@/lib/ai/ask-ai";
 import { useConnection } from "@/lib/ai/connection";
@@ -14,6 +15,7 @@ import type { Guide } from "@/lib/guide";
 import { reached } from "@/lib/marker";
 import type { Passage } from "@/lib/selection";
 import type { Asked, Book, Chapter, Place } from "@/lib/types";
+import { openAiSettings } from "./AiSettings";
 import { ConnectAi } from "./ConnectAi";
 import { Problem } from "./Problem";
 import { Quote } from "./Quote";
@@ -47,6 +49,47 @@ export function AskPanel(props: Props) {
   const saved = useLiveQuery(() => db.asked.where("bookId").equals(book.id).sortBy("createdAt"), [book.id]);
   // If the marker is moved back, answers from further on would be spoilers.
   const visible = (saved ?? []).filter((a) => reached(marker, a.marker, book.chapterLengths));
+
+  // The sample book has some answered questions, for trying this without an AI.
+  const [ready, setReady] = useState<Ready[]>([]);
+  useEffect(() => {
+    let live = true;
+    readyQuestions(book.id).then(
+      (questions) => live && setReady(questions),
+      (e) => console.error("Could not get the sample questions", e),
+    );
+    return () => {
+      live = false;
+    };
+  }, [book.id]);
+  /** The latest ones that fit what's been read and haven't been asked. */
+  const toTry = ready
+    .filter((r) => reached(marker, r.marker, book.chapterLengths))
+    .filter((r) => !visible.some((v) => v.question === r.question))
+    .slice(-3)
+    .reverse();
+
+  async function tryReady({ question, answer, sources, marker }: Ready) {
+    if (waiting) return;
+    setWaiting({ question, about: "" });
+    setFailed(null);
+    // Long enough to see that it's looking back through the book.
+    await new Promise((done) => setTimeout(done, 1100));
+    const record: Asked = {
+      ...{ question, answer, sources, marker },
+      id: newId(),
+      bookId: book.id,
+      about: "",
+      trimmed: false,
+      createdAt: Date.now(),
+      tokens: { input: 0, output: 0, cost: 0 },
+    };
+    await db.asked.add(record).catch((e: unknown) => {
+      console.error("Could not keep the answer", e);
+      setFailed({ code: problemWith(e), asking: { question, about: "" } });
+    });
+    setWaiting(null);
+  }
 
   useEffect(() => {
     if (open) box.current?.focus();
@@ -96,7 +139,38 @@ export function AskPanel(props: Props) {
 
   return (
     <div>
-      {!ai && (
+      {!ai && ready.length > 0 && (
+        <>
+          <h2 className="text-lg font-semibold">Ask about the story so far</h2>
+          <p className="mt-2">
+            {toTry.length > 0
+              ? "Try one of these. Each answer uses only the pages you’ve read."
+              : visible.length > 0
+                ? "Read on for more questions to try."
+                : "Read a page or two, and some questions to try will show here."}
+          </p>
+          <div className="mt-3.5 flex flex-col items-start gap-2">
+            {toTry.map((r) => (
+              <button
+                key={r.question}
+                className="min-h-11 rounded-lg border border-line px-3.5 py-2 text-left enabled:hover:bg-shell disabled:opacity-60"
+                disabled={waiting !== null}
+                onClick={() => void tryReady(r)}
+              >
+                {r.question}
+              </button>
+            ))}
+          </div>
+          <p className="mt-4 text-sm text-muted">
+            These came with the sample book.{" "}
+            <button className="min-h-8 font-semibold text-leaf hover:underline" onClick={openAiSettings}>
+              Connect an AI
+            </button>{" "}
+            to ask your own.
+          </p>
+        </>
+      )}
+      {!ai && ready.length === 0 && (
         <ConnectAi>
           <h2 className="text-lg font-semibold">Ask about the story so far</h2>
           <p className="mt-2">

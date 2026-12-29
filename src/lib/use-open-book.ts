@@ -3,11 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { addBook } from "./db";
+import { SAMPLE } from "./sample";
 import { BookError, parseEpub } from "./epub";
 import { isFull } from "./storage";
 import type { Book } from "./types";
-
-const SAMPLE = "/samples/hound-of-the-baskervilles.epub";
 
 /** Adds a book and goes to it, or says why that didn't work. */
 export function useOpenBook() {
@@ -53,7 +52,7 @@ export function useOpenBook() {
     },
     openSample: () =>
       void open(async () => {
-        const response = await fetch(SAMPLE);
+        const response = await fetch(SAMPLE.file);
         if (!response.ok) throw new Error(`Sample book: ${response.status}`);
         return response.blob();
       }),

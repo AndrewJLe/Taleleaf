@@ -1,0 +1,42 @@
+/* Typing, one letter at a time, with the cursor after the newest. */
+.typed-letter {
+  opacity: 0;
+  animation: typed-letter steps(1) forwards;
+}
+@keyframes typed-letter {
+  0% {
+    opacity: 1;
+    box-shadow: 2px 0 0 var(--color-leaf);
+  }
+  100% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .typed-letter {
+    opacity: 1;
+    animation: none;
+  }
+}
+
+/* Where something in the guide came from, pointed out on the page. */
+.traced {
+  background: var(--color-note);
+  box-shadow: 0 2px 0 var(--color-leaf);
+  animation: traced 180ms ease-out;
+}
+@keyframes traced {
+  from {
+    background: transparent;
+    box-shadow: 0 2px 0 transparent;
+  }
+}
+/* A name waits for its fact to start being written. */
+.guide-name {
+  animation: guide-name 250ms both;
+}
+@keyframes guide-name {
+  from {
+    opacity: 0;
+  }
+}

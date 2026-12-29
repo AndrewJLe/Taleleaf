@@ -132,6 +132,8 @@ export interface Asked {
 export interface Stamped {
   text: string;
   at: number;
+  /** The words in the book that show it. Guides made before this was kept only have `at`, where those end. */
+  proof?: { start: number; end: number };
 }
 
 /** What someone or somewhere is called. */

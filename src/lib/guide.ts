@@ -64,7 +64,7 @@ export interface Guide {
   /** Entries found to be the same, with where the reader learned it. */
   reveals: { chapter: number; at: number; from: string; into: string; entryId: string }[];
   /** What has happened in each chapter so far. */
-  story: { chapter: number; text: string }[];
+  story: { chapter: number; text: string; pieces: { text: string; at: number }[] }[];
 }
 
 /** Everything the guide may show a reader whose marker is here. */
@@ -115,8 +115,13 @@ export function guideAt(parts: GuidePart[], marker: Place): Guide {
 
     if (part.summary && reached(part.end)) {
       const last = story.at(-1);
-      if (last?.chapter === part.chapter) last.text += ` ${part.summary}`;
-      else story.push({ chapter: part.chapter, text: part.summary });
+      const piece = { text: part.summary, at: part.end };
+      if (last?.chapter === part.chapter) {
+        last.text += ` ${part.summary}`;
+        last.pieces.push(piece);
+      } else {
+        story.push({ chapter: part.chapter, text: part.summary, pieces: [piece] });
+      }
     }
   }
 
@@ -128,6 +133,16 @@ export function guideAt(parts: GuidePart[], marker: Place): Guide {
   const of = (kind: Entry["kind"]) =>
     all.filter((e) => e.kind === kind).sort((a, b) => b.facts.length - a.facts.length);
   return { characters: of("character"), places: of("place"), reveals, story };
+}
+
+/** The words in a chapter that back up a fact. For older guides, the sentence those words ended in. */
+export function proofOf({ at, proof }: Stamped, text: string): { start: number; end: number } {
+  if (proof) return proof;
+  const before = text.slice(Math.max(0, at - 300), at);
+  // The last place a sentence or a line begins, with a few words left to show.
+  const breaks = [...before.matchAll(/[.!?][”’"]?\s+|\n/g)].map((m) => m.index + m[0].length);
+  const start = breaks.filter((b) => b < before.length - 12).at(-1) ?? 0;
+  return { start: at - before.length + start, end: at };
 }
 
 const EVERYTHING: Place = { chapter: Infinity, offset: Infinity };
@@ -216,9 +231,12 @@ export function draft(
     const name = given.name.replace(/\s+/g, " ").trim();
     const facts: Stamped[] = [];
     for (const { fact, quote } of given.facts) {
-      const at = find(quote)?.end;
+      const found = find(quote);
+      const at = found?.end;
       const text = fact.replace(/\s+/g, " ").trim();
-      if (at !== undefined && text && mentioned(text, at)) facts.push({ text, at: start + at });
+      if (at !== undefined && text && mentioned(text, at)) {
+        facts.push({ text, at: start + at, proof: { start: start + found!.start, end: start + at } });
+      }
     }
     if (!name || facts.length === 0) continue;
     facts.sort((a, b) => a.at - b.at);

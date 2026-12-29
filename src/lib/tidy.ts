@@ -1,10 +1,10 @@
 import { closest, findQuotes, type Piece, readSoFar } from "./ask";
 import type { Color } from "./colors";
-import { db } from "./db";
+import { addNote, db } from "./db";
 import { type Guide, mentions } from "./guide";
 import { highlightsOf, inBookOrder, sameWords, withHighlights, wordsOf } from "./text";
 import type { TidyAnswer, TidyRequest } from "./tidy-schema";
-import type { Chapter, Note, Place, Source, Suggestion } from "./types";
+import type { Chapter, Note, Place, Source, Subject, Suggestion } from "./types";
 
 /**
  * Tidying up notes.
@@ -259,6 +259,20 @@ export async function remove(notes: Note[]): Promise<Change> {
 export async function recolor(note: Note, at: Source, color: Color): Promise<void> {
   const highlights = highlightsOf(note).map((h) => (sameWords(h, at) ? { ...h, color } : h));
   await db.notes.put(withHighlights(note, highlights));
+}
+
+/** Puts a passage with the notes about someone or somewhere, highlighting it if it wasn't already. */
+export async function assign(
+  bookId: string,
+  passage: Source,
+  about: Extract<Subject, { name: string }>,
+  note?: Note,
+): Promise<Change> {
+  const label = `Added to ${about.name.replace(/^(The|An?) /, (word) => word.toLowerCase())}`;
+  if (!note) return { label, before: [], after: [await addNote({ bookId, ...passage, text: "", about })] };
+  const after = { ...note, about };
+  await db.notes.put(after);
+  return { label, before: [note], after: [after] };
 }
 
 /** Takes a highlight off the page. Its note goes too, unless that has other highlights. */

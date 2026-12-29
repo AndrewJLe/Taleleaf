@@ -17,14 +17,25 @@ import {
 import type { Color } from "@/lib/colors";
 import { addNote, db, saveReading } from "@/lib/db";
 import { chapterNames } from "@/lib/chapter-names";
-import { proofOf } from "@/lib/guide";
+import { type GuideEntry, proofOf } from "@/lib/guide";
 import { inView, later, reached, samePlace, type View } from "@/lib/marker";
+import { namedBy, namesOn } from "@/lib/named";
 import { boxAt, Pages, startPageAt } from "@/lib/pages";
 import { offsetAt, type Passage, type PlacedPassage, selectedPassage } from "@/lib/selection";
 import { SAMPLE } from "@/lib/sample";
 import { FONTS } from "@/lib/settings";
-import { chapterLength, chapterText, highlightsOf, inBookOrder, noteAt, progress, sameWords } from "@/lib/text";
-import { type Change, recolor, removeHighlight } from "@/lib/tidy";
+import {
+  chapterLength,
+  chapterText,
+  highlightsOf,
+  inBookOrder,
+  noteAt,
+  progress,
+  sameWords,
+  sentenceAround,
+} from "@/lib/text";
+import { shortName } from "@/lib/story";
+import { assign, type Change, recolor, removeHighlight } from "@/lib/tidy";
 import type { Book, Chapter, Note, Place, Source, Stamped } from "@/lib/types";
 import { useGuide } from "@/lib/use-guide";
 import { updateSettings, useSettings } from "@/lib/use-settings";
@@ -33,12 +44,13 @@ import { ChapterMenu } from "./ChapterMenu";
 import { ChapterText, type Highlight } from "./ChapterText";
 import { GoToPassage } from "./GoToPassage";
 import { GuidePanel } from "./GuidePanel";
-import { HighlightMenu } from "./HighlightMenu";
+import { HeldMenu } from "./HeldMenu";
 import { Leaves } from "./Leaves";
 import { type MenuSpot, spotBeside } from "./MarkMenu";
 import { MarkerPanel } from "./MarkerPanel";
 import { PhoneTabs } from "./PhoneTabs";
 import { NotesPanel } from "./NotesPanel";
+import type { Drawer } from "./PassageDrawers";
 import { ScrollText } from "./ScrollText";
 import { SelectionMenu } from "./SelectionMenu";
 import { ReadingSettings } from "./settings/ReadingSettings";
@@ -105,12 +117,13 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
   const [activeId, setActiveId] = useState<string | null>(null);
   /** Words that light up for a moment, after going to them. */
   const [flash, setFlash] = useState<{ chapter: number; start: number; end: number } | null>(null);
-  /** The highlight whose menu is open. */
-  const [marked, setMarked] = useState<{ id: string; source: Source; at: MenuSpot } | null>(null);
+  /** The highlight whose menu is open, or the words that something was opened for. */
+  const [held, setHeld] = useState<{ noteId?: string; passage: Source; at: MenuSpot; drawer?: Drawer } | null>(null);
   /** A note to open for editing in the panel. */
   const [edit, setEdit] = useState<{ id: string } | null>(null);
-  /** The last highlight deleted from the page, numbered so that each one starts afresh. */
-  const [deleted, setDeleted] = useState<{ change: Change; id: number } | null>(null);
+  /** The last change made to a passage that can be undone, numbered so that each one starts afresh. */
+  const [done, setDone] = useState<{ change: Change; id: number; about?: GuideEntry } | null>(null);
+  const say = (change: Change, about?: GuideEntry) => setDone((old) => ({ change, id: (old?.id ?? 0) + 1, about }));
   const frame = useRef<HTMLDivElement>(null);
   const flow = useRef<HTMLDivElement>(null);
   const touch = useRef<{ x: number; y: number } | null>(null);
@@ -164,6 +177,8 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
     [chapters, book.title, marker.chapter, settings.numbers],
   );
   const chapterTitle = (index: number) => names[index] ?? "";
+  /** Only its number, if it has one. */
+  const chapterLabel = (index: number) => shortName(chapterTitle(index));
   const guide = useGuide(book, chapters, marker);
   const { font, size: textSize, align, lineSpacing, paragraphSpacing, wordSpacing, letterSpacing, width } = settings;
   const textStyle = useMemo<CSSProperties>(
@@ -451,12 +466,17 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
       setTraced(fact && { chapter: fact.chapter, ...proofOf(fact, chapterText(chapters[fact.chapter]!)) }),
     [chapters],
   );
+  /** Words that something was opened for stand out too, as they're no longer selected. */
+  const pointed = held && !held.noteId ? held.passage : traced;
   /** Set for a moment after one is chosen, so that it stays while the panel closes on a phone. */
   const pinned = useRef<ReturnType<typeof setTimeout>>(undefined);
   // Reading on is enough to be done with it, even if nothing says the pointer has left.
-  useEffect(() => setTraced(null), [place]);
+  useEffect(() => {
+    setTraced(null);
+    setHeld(null);
+  }, [place]);
 
-  const dropDeleted = useCallback(() => setDeleted(null), []);
+  const dropDone = useCallback(() => setDone(null), []);
 
   /** On small screens the panel covers the page, so close it to show the page again. */
   const showPage = () => {
@@ -480,8 +500,36 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
     );
 
   /** The highlight whose menu is open, as it is now. */
-  const markedNote = marked && notes.find((n) => n.id === marked.id);
-  const markedSource = markedNote && highlightsOf(markedNote).find((h) => sameWords(h, marked.source));
+  const heldNote = held?.noteId ? notes.find((n) => n.id === held.noteId) : undefined;
+  const heldSource = held?.noteId
+    ? heldNote && highlightsOf(heldNote).find((h) => sameWords(h, held.passage))
+    : held?.passage;
+
+  /** Who and what the page names. */
+  const namesHere = (chapter: number) => {
+    const text = chapterText(chapters[chapter]!);
+    const from = view?.from.chapter === chapter ? view.from.offset : 0;
+    const to = view?.to.chapter === chapter ? view.to.offset : text.length;
+    return namesOn(guide.guide, text.slice(from, to));
+  };
+
+  async function assignTo(entry: GuideEntry, picked: Source) {
+    const note = heldNote ?? notes.find((n) => highlightsOf(n).some((h) => sameWords(h, picked)));
+    say(await assign(book.id, picked, { kind: entry.kind, name: entry.name }, note), entry);
+  }
+
+  /** Asks what a word means where it is, along with the sentence it's in. */
+  function explain(word: string, { chapter, start, end }: Source) {
+    const text = chapterText(chapters[chapter]!);
+    const limit = view?.to.chapter === chapter ? view.to.offset : text.length;
+    const span = sentenceAround(text, start, end, limit);
+    setAskAbout({ ...span, quote: text.slice(span.start, span.end) });
+    setQuestion({ text: `What does “${word}” mean here?` });
+    setTab("ask");
+  }
+
+  const openProfile = (entry: GuideEntry) =>
+    setStory({ tab: entry.kind === "character" ? "people" : "places", id: entry.id });
 
   async function addFromPanel(text: string) {
     const here = { chapter: place.chapter, start: place.offset, end: place.offset, quote: "" };
@@ -518,7 +566,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
   }
 
   function onPointerDown(event: PointerEvent) {
-    const closing = marked || !window.getSelection()?.isCollapsed || document.querySelector(":popover-open");
+    const closing = held || !window.getSelection()?.isCollapsed || document.querySelector(":popover-open");
     press.current = closing ? null : event.pointerType;
   }
 
@@ -548,9 +596,10 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
     const mark = noteAt(highlights.get(chapter) ?? [], offsetAt(el, piece, 0));
     const box = frame.current?.getBoundingClientRect();
     if (!mark || !box) return;
-    const source = { chapter, start: mark.start, end: mark.end, quote: "" };
+    const { start, end } = mark;
+    const passage = { chapter, start, end, quote: chapterText(chapters[chapter]!).slice(start, end) };
     const at = spotBeside(linesOf(el, mark), box);
-    if (at !== undefined) setMarked({ id: mark.id, source, at });
+    if (at !== undefined) setHeld({ noteId: mark.id, passage, at });
   }
 
   useEffect(() => {
@@ -708,7 +757,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
                 place={place}
                 highlights={highlights}
                 flash={flash}
-                traced={traced}
+                traced={pointed}
                 style={textStyle}
                 onPointerDown={onPointerDown}
                 onClick={onTextClick}
@@ -752,19 +801,26 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
                       chapter={chapter}
                       notes={highlights.get(place.chapter) ?? NO_HIGHLIGHTS}
                       flash={flash?.chapter === place.chapter ? flash : null}
-                      traced={traced?.chapter === place.chapter ? traced : null}
+                      traced={pointed?.chapter === place.chapter ? pointed : null}
                     />
                   </div>
                 </div>
               </main>
             )}
 
-            {deleted && (
+            {done && (
               <div
                 role="status"
                 className="absolute bottom-16 left-1/2 z-20 w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 sm:bottom-20"
               >
-                <UndoBar key={deleted.id} change={deleted.change} visible save={keep} onGone={dropDeleted} />
+                <UndoBar
+                  key={done.id}
+                  change={done.change}
+                  visible
+                  save={keep}
+                  onGone={dropDone}
+                  onView={done.about && (() => openProfile(done.about!))}
+                />
               </div>
             )}
             {cutOff && (
@@ -921,29 +977,42 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
               setAskAbout(picked);
               setTab("ask");
             }}
+            whoIs={(quote) => namedBy(guide.guide, quote)}
+            chapterLabel={chapterLabel}
+            onOpenProfile={openProfile}
+            onOpen={(passage, at, drawer) => setHeld({ passage, at, drawer })}
           />
-          {marked && markedNote && markedSource && (
-            <HighlightMenu
-              source={markedSource}
-              at={marked.at}
-              written={markedNote.text !== ""}
-              onColor={(color) => void keep(() => recolor(markedNote, markedSource, color))}
+          {held && heldSource && (
+            <HeldMenu
+              key={`${heldSource.chapter}:${heldSource.start}:${heldSource.end}`}
+              passage={heldSource}
+              at={held.at}
+              note={heldNote}
+              start={held.drawer}
+              guide={guide.guide}
+              here={namesHere(heldSource.chapter)}
+              onColor={(color) =>
+                void keep(() => (heldNote ? recolor(heldNote, heldSource, color) : highlight(heldSource, color)))
+              }
               onNote={() => {
-                setEdit({ id: markedNote.id });
-                setActiveId(markedNote.id);
+                if (heldNote) {
+                  setEdit({ id: heldNote.id });
+                  setActiveId(heldNote.id);
+                } else {
+                  setPassage(heldSource);
+                }
                 setTab("notes");
               }}
               onAsk={() => {
-                setAskAbout(markedSource);
+                setAskAbout(heldSource);
                 setTab("ask");
               }}
-              onDelete={() =>
-                void keep(async () => {
-                  const change = await removeHighlight(markedNote, markedSource);
-                  setDeleted((old) => ({ change, id: (old?.id ?? 0) + 1 }));
-                })
-              }
-              onClose={() => setMarked(null)}
+              onExplain={(word) => explain(word, heldSource)}
+              onAssign={(entry) => void keep(() => assignTo(entry, heldSource))}
+              onDelete={() => {
+                if (heldNote) void keep(async () => say(await removeHighlight(heldNote, heldSource)));
+              }}
+              onClose={() => setHeld(null)}
             />
           )}
         </div>

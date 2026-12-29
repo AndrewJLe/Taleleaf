@@ -4,6 +4,7 @@ import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, use
 import { db } from "@/lib/db";
 import { isFull } from "@/lib/storage";
 import type { Passage } from "@/lib/selection";
+import { shortName } from "@/lib/story";
 import { highlightsOf, withHighlights } from "@/lib/text";
 import { allHighlights, type Change, combine, type Keep, related, remove, together } from "@/lib/tidy";
 import type { Note, Source } from "@/lib/types";
@@ -58,11 +59,13 @@ export function NotesPanel({
   }, [edit]);
   const box = useRef<HTMLTextAreaElement>(null);
   const list = useRef<HTMLUListElement>(null);
-  /** The chapter a note was written in, or what it's about if it was written on a page about that. */
-  const whereabouts = ({ about, chapter }: Note) =>
-    !about
-      ? chapterTitle(chapter)
-      : `About ${about.kind === "chapter" ? chapterTitle(about.chapter) : about.name.replace(/^(The|An?) /, (word) => word.toLowerCase())}`;
+  /** The chapter a note was written in, or what it's about. A passage from the book says both. */
+  const whereabouts = ({ about, chapter, quote }: Note) => {
+    if (!about) return chapterTitle(chapter);
+    if (about.kind === "chapter") return `About ${chapterTitle(about.chapter)}`;
+    const name = about.name.replace(/^(The|An?) /, (word) => word.toLowerCase());
+    return `About ${name}${quote ? `, ${shortName(chapterTitle(chapter))}` : ""}`;
+  };
 
   useEffect(() => {
     if (open && passage) box.current?.focus();

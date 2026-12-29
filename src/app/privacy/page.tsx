@@ -59,6 +59,14 @@ export default function PrivacyPage() {
           </p>
         </Part>
 
+        <Part title="If you look up a word">
+          <p>
+            Define sends that word, and nothing else from your book, straight from your browser to{" "}
+            {link("https://foundation.wikimedia.org/wiki/Policy:Privacy_policy", "Wiktionary")}, the free dictionary run
+            by the Wikimedia Foundation.
+          </p>
+        </Part>
+
         <Part title="If you connect an AI">
           <p>
             The story guide, Ask and note suggestions send parts of the book, and sometimes your notes and questions,

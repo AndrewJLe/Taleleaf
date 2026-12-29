@@ -47,6 +47,28 @@ export function wholeWords(text: string, start: number, end: number): { start: n
   return { start: from, end: to };
 }
 
+/** The sentence some words are in, going no further than `limit`. */
+export function sentenceAround(
+  text: string,
+  start: number,
+  end: number,
+  limit: number,
+): { start: number; end: number } {
+  const before = text.slice(0, start);
+  const from = Math.max(before.lastIndexOf("\n") + 1, lastEnd(before));
+  const after = text.slice(end, Math.max(end, limit));
+  const stop = /\n|(?<!\b(?:Mr|Mrs|Ms|Dr|St|Prof))[.!?…]["”’)]*(?=\s|$)/.exec(after);
+  const to = stop ? end + stop.index + (stop[0] === "\n" ? 0 : stop[0].length) : end + after.length;
+  return trimSpan(text, from, to) ?? { start, end };
+}
+
+/** Where the last whole sentence ends. */
+function lastEnd(text: string): number {
+  const ends = [...text.matchAll(/(?<!\b(?:Mr|Mrs|Ms|Dr|St|Prof))[.!?…]["”’)]*\s+/g)];
+  const last = ends.at(-1);
+  return last ? last.index + last[0].length : 0;
+}
+
 /** Notes in the order their passages appear in the book. */
 export function inBookOrder(notes: Note[]): Note[] {
   return [...notes].sort((a, b) => a.chapter - b.chapter || a.start - b.start || a.createdAt - b.createdAt);

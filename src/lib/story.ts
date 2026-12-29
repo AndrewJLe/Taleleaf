@@ -73,6 +73,9 @@ export function splitName(title: string): { number: string; name: string } {
   return { number: number ?? "", name: name ?? title };
 }
 
+/** "Chapter IV" for "Chapter IV: The Storm". A chapter without a number goes by its whole title. */
+export const shortName = (title: string) => (splitName(title).number ? title.replace(/: .+$/, "") : title);
+
 const wordsByChapter = new WeakMap<Chapter, Set<string>>();
 
 /** Works out which of the chapters read so far mention someone, by name or in the guide. */

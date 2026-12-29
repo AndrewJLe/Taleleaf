@@ -20,12 +20,12 @@ export function Mark({
   letter,
   shape,
   state,
-  large,
+  size = "small",
 }: {
   letter: string;
   shape: Shape;
   state?: "died" | "unknown" | null;
-  large?: boolean;
+  size?: "small" | "medium" | "large";
 }) {
   const colors =
     state === "died"
@@ -37,7 +37,13 @@ export function Mark({
     <span
       aria-hidden
       className={`grid shrink-0 place-items-center font-serif font-semibold ${SHAPES[shape]} ${colors} ${
-        large ? (letter.length > 3 ? "size-16 text-lg" : "size-16 text-[1.7rem]") : "size-9.5 text-base"
+        size === "large"
+          ? letter.length > 3
+            ? "size-16 text-lg"
+            : "size-16 text-[1.7rem]"
+          : size === "medium"
+            ? "size-13 text-[1.4rem]"
+            : "size-9.5 text-base"
       }`}
     >
       {letter}

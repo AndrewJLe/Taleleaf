@@ -56,7 +56,7 @@ function EntryPage({
   return (
     <>
       <Heading
-        mark={<Mark large letter={initial(entry)} shape={person ? "person" : "place"} state={stateOf(entry)} />}
+        mark={<Mark size="large" letter={initial(entry)} shape={person ? "person" : "place"} state={stateOf(entry)} />}
         name={entry.name}
         about={entry.role ?? (others.length > 0 ? `Also called ${others.join(", ")}` : "")}
         onAsk={() => onAsk(person ? `What do we know about ${name} so far?` : `What has happened at ${name} so far?`)}
@@ -169,7 +169,7 @@ function ChapterPage({ index, told, chapterLabel, onPick, onGoToChapter, onAsk, 
   return (
     <>
       <Heading
-        mark={<Mark large letter={chapter.number.length <= 6 ? chapter.number : ""} shape="chapter" />}
+        mark={<Mark size="large" letter={chapter.number.length <= 6 ? chapter.number : ""} shape="chapter" />}
         name={chapter.name}
         about={chapter.name === label ? "" : label}
         onAsk={() => onAsk(`What happened in ${label}?`)}

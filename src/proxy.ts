@@ -5,8 +5,8 @@ const database = process.env.NEXT_PUBLIC_SUPABASE_URL;
 
 /**
  * What pages may do. Scripts only run if they carry a number that's new for every visit,
- * so nothing slipped into a page can run. Pages may only talk to TaleLeaf, its database
- * and the AI services, so nothing else can be sent a reader's key or books.
+ * so nothing slipped into a page can run. Pages may only talk to TaleLeaf, its database,
+ * the AI services and the dictionary, so nothing else can be sent a reader's key or books.
  */
 const policy = (nonce: string) =>
   [
@@ -16,6 +16,7 @@ const policy = (nonce: string) =>
     "img-src 'self' blob: data:",
     [
       "connect-src 'self' https://api.anthropic.com https://api.openai.com https://generativelanguage.googleapis.com",
+      "https://en.wiktionary.org",
       database && new URL(database).origin,
       dev && "ws:",
     ]

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { mentions } from "@/lib/guide";
-import { arrange, splitName, tell } from "@/lib/story";
+import { arrange, shortName, tell } from "@/lib/story";
 import type { Chapter, Note, Place, Subject } from "@/lib/types";
 import { updateSettings, useSettings } from "@/lib/use-settings";
 import type { GuideState } from "@/lib/use-guide";
@@ -51,11 +51,7 @@ export function StoryScreen(props: Props) {
   /** Whether a phone is showing what's chosen, rather than the list. */
   const [reading, setReading] = useState(start.id !== undefined);
   const told = useMemo(() => tell(guide, chapters, marker, names), [guide, chapters, marker, names]);
-  const chapterLabel = (chapter: number) => {
-    const title = names[chapter] ?? "";
-    const { number } = splitName(title);
-    return number ? title.replace(/: .+$/, "") : title;
-  };
+  const chapterLabel = (chapter: number) => shortName(names[chapter] ?? "");
   const order = tab === "places" ? settings.placeOrder : settings.peopleOrder;
 
   // Something chosen can go if the marker moves back, and nothing is chosen to begin with.

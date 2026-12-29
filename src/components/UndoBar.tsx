@@ -13,10 +13,12 @@ interface Props {
   visible: boolean;
   save: (change: () => Promise<unknown>) => Promise<boolean>;
   onGone: () => void;
+  /** Shows where it went, if it's somewhere else. */
+  onView?: () => void;
 }
 
 /** Says what just changed, and lets the reader take it back or put it back again. */
-export function UndoBar({ change, visible, save, onGone }: Props) {
+export function UndoBar({ change, visible, save, onGone, onView }: Props) {
   const [undone, setUndone] = useState(false);
   const [held, setHeld] = useState(false);
 
@@ -50,6 +52,11 @@ export function UndoBar({ change, visible, save, onGone }: Props) {
         {undone && <span className="font-semibold">Undone: </span>}
         {change.label}
       </p>
+      {onView && !undone && (
+        <button className="min-h-11 shrink-0 rounded-lg px-3 font-semibold hover:underline" onClick={onView}>
+          View
+        </button>
+      )}
       <button className="min-h-11 shrink-0 rounded-lg px-3 font-semibold hover:underline" onClick={() => void flip()}>
         {undone ? "Redo" : "Undo"}
       </button>

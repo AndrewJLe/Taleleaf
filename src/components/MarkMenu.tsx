@@ -33,10 +33,12 @@ interface Props {
   /** Called before a press does anything else. */
   onPress?: () => void;
   children: ReactNode;
+  /** What's open under the buttons. */
+  drawer?: ReactNode;
 }
 
 /** The colours and actions for some words in the book, whether just selected or already highlighted. */
-export function MarkMenu({ ref, label, at, color, onColor, onPress, children }: Props) {
+export function MarkMenu({ ref, label, at, color, onColor, onPress, children, drawer }: Props) {
   const menu = useRef<HTMLDivElement>(null);
   useImperativeHandle(ref, () => menu.current!);
 
@@ -45,13 +47,22 @@ export function MarkMenu({ ref, label, at, color, onColor, onPress, children }: 
   useLayoutEffect(() => {
     const el = menu.current;
     if (!el || !at) return;
-    const { offsetWidth: width, offsetHeight: height } = el;
-    const below = at.bottom + 8;
-    const top = below + height > window.innerHeight - 8 ? Math.max(8, at.top - height - 8) : below;
-    const left = Math.max(8, Math.min(at.middle - width / 2, window.innerWidth - width - 8));
-    el.style.top = `${top}px`;
-    el.style.left = `${left}px`;
-  });
+    const place = () => {
+      const { offsetWidth: width, offsetHeight: height } = el;
+      const below = at.bottom + 8;
+      const lowest = window.innerHeight - height - 8;
+      // Where it fits neither above nor below, it covers a little of the words rather than leave the screen.
+      const top = below <= lowest ? below : at.top - height - 8 >= 8 ? at.top - height - 8 : Math.max(8, lowest);
+      const left = Math.max(8, Math.min(at.middle - width / 2, window.innerWidth - width - 8));
+      el.style.top = `${top}px`;
+      el.style.left = `${left}px`;
+    };
+    place();
+    // What's under the buttons can take a moment to arrive.
+    const watcher = new ResizeObserver(place);
+    watcher.observe(el);
+    return () => watcher.disconnect();
+  }, [at]);
 
   return (
     <div
@@ -60,47 +71,57 @@ export function MarkMenu({ ref, label, at, color, onColor, onPress, children }: 
       aria-label={label}
       // Pressing a button would otherwise clear the selection first.
       onPointerDown={(e) => {
-        e.preventDefault();
         onPress?.();
+        if (!isField(e.target)) e.preventDefault();
       }}
-      onMouseDown={(e) => e.preventDefault()}
-      className={`mark-menu z-30 flex items-center border-edge bg-panel text-ink select-none ${
+      onMouseDown={(e) => {
+        if (!isField(e.target)) e.preventDefault();
+      }}
+      className={`mark-menu z-30 overflow-hidden border-edge bg-panel text-ink select-none ${
         at
-          ? "fixed top-0 left-0 min-h-[54px] w-max rounded-[14px] border pr-2 pl-2.5 shadow-xl"
-          : "absolute inset-x-0 bottom-0 flex-wrap rounded-t-[18px] border-t px-2.5 pt-2.5 pb-3 shadow-[0_-10px_34px_rgb(0_0_0/0.2)] sm:fixed sm:inset-x-auto sm:bottom-6 sm:left-1/2 sm:w-[26rem] sm:-translate-x-1/2 sm:rounded-[18px] sm:border"
+          ? `fixed top-0 left-0 w-max rounded-[14px] border shadow-xl ${drawer ? "min-w-[min(410px,calc(100vw-16px))]" : ""}`
+          : "absolute inset-x-0 bottom-0 rounded-t-[18px] border-t shadow-[0_-10px_34px_rgb(0_0_0/0.2)] sm:fixed sm:inset-x-auto sm:bottom-6 sm:left-1/2 sm:w-[26rem] sm:-translate-x-1/2 sm:rounded-[18px] sm:border"
       }`}
     >
-      <div role="group" aria-label="Highlight color" className={`flex ${at ? "" : "w-full justify-around pb-1.5"}`}>
-        {COLORS.map((c) => (
-          <button
-            key={c}
-            title={name(c)}
-            aria-label={`Highlight ${c}`}
-            aria-pressed={c === color}
-            className={`group flex items-center justify-center ${at ? "h-11 w-9" : "h-12 w-13"}`}
-            onClick={() => onColor(c)}
-          >
-            <span
-              data-color={c}
-              className={`mark-dot flex items-center justify-center rounded-full border-2 transition-transform duration-150 group-hover:scale-112 motion-reduce:transition-none ${at ? "size-[25px]" : "size-8"}`}
+      <div className={`flex items-center ${at ? "min-h-13 pr-2 pl-2.5" : "flex-wrap px-2.5 pt-2.5 pb-3"}`}>
+        <div role="group" aria-label="Highlight color" className={`flex ${at ? "" : "w-full justify-around pb-1.5"}`}>
+          {COLORS.map((c) => (
+            <button
+              key={c}
+              title={name(c)}
+              aria-label={`Highlight ${c}`}
+              aria-pressed={c === color}
+              className={`group flex items-center justify-center ${at ? "h-11 w-9" : "h-12 w-13"}`}
+              onClick={() => onColor(c)}
             >
-              {c === color && (
-                <svg width="12" height="10" viewBox="0 0 12 10" fill="none" aria-hidden>
-                  <path
-                    d="M1.5 5.2l3 3 6-6.7"
-                    stroke="currentColor"
-                    strokeWidth="2.4"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              )}
-            </span>
-          </button>
-        ))}
+              <span
+                data-color={c}
+                className={`mark-dot flex items-center justify-center rounded-full border-2 transition-transform duration-150 group-hover:scale-112 motion-reduce:transition-none ${at ? "size-[25px]" : "size-8"}`}
+              >
+                {c === color && (
+                  <svg width="12" height="10" viewBox="0 0 12 10" fill="none" aria-hidden>
+                    <path
+                      d="M1.5 5.2l3 3 6-6.7"
+                      stroke="currentColor"
+                      strokeWidth="2.4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                )}
+              </span>
+            </button>
+          ))}
+        </div>
+        {at && <span className="mr-[7px] ml-1.5 h-[26px] w-px shrink-0 bg-line" />}
+        <div className={`flex flex-1 items-center ${at ? "" : "flex-wrap"}`}>{children}</div>
       </div>
-      {at && <span className="mr-[7px] ml-1.5 h-[26px] w-px shrink-0 bg-line" />}
-      <div className="flex flex-1 items-center">{children}</div>
+      {drawer && (
+        // Only as wide as the buttons make it.
+        <div className="max-h-[min(24rem,55dvh)] w-0 min-w-full overflow-y-auto overscroll-contain border-t border-line px-4.5 py-4 [scrollbar-width:thin]">
+          {drawer}
+        </div>
+      )}
     </div>
   );
 }
@@ -108,16 +129,20 @@ export function MarkMenu({ ref, label, at, color, onColor, onPress, children }: 
 /** One of the actions beside the colours. */
 export function MarkAction({
   danger,
+  open,
   onClick,
   children,
 }: {
   danger?: boolean;
+  /** Whether what it opens is showing, if it opens something. */
+  open?: boolean;
   onClick: () => void;
   children: ReactNode;
 }) {
   return (
     <button
-      className={`min-h-10 rounded-lg px-[11px] font-semibold whitespace-nowrap hover:bg-shell pointer-coarse:min-h-11.5 pointer-coarse:flex-1 ${danger ? "text-danger" : ""}`}
+      aria-expanded={open}
+      className={`min-h-10 rounded-lg px-[11px] font-semibold whitespace-nowrap hover:bg-shell aria-expanded:bg-shell pointer-coarse:min-h-11.5 pointer-coarse:flex-1 ${danger ? "text-danger" : ""}`}
       onClick={onClick}
     >
       {children}
@@ -126,3 +151,6 @@ export function MarkAction({
 }
 
 const name = (color: Color) => color[0]!.toUpperCase() + color.slice(1);
+
+/** Pressing a box to type in has to move the cursor there. */
+const isField = (target: EventTarget) => target instanceof HTMLInputElement;

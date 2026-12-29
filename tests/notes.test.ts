@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { addBook, addNote, db, removeBook } from "@/lib/db";
 import { selectedPassage } from "@/lib/selection";
 import { blockStarts, highlightsOf, inBookOrder, noteAt, trimSpan, wholeWords } from "@/lib/text";
-import { combine, recolor, removeHighlight } from "@/lib/tidy";
+import { assign, combine, recolor, removeHighlight } from "@/lib/tidy";
 import type { Chapter, Note } from "@/lib/types";
 
 const chapter: Chapter = {
@@ -154,5 +154,18 @@ describe("highlight colours", () => {
     ]);
     const second = await combine([plain, red], "both", 1);
     expect(second.after[0]).not.toHaveProperty("color", "blue");
+  });
+
+  it("puts a passage with someone's notes, using the highlight that's there", async () => {
+    const about = { kind: "character", name: "The fox" } as const;
+    const made = await assign("b", spot, about);
+    expect(made.label).toBe("Added to the fox");
+    expect(await db.notes.toArray()).toMatchObject([{ quote: "quick", text: "", about }]);
+
+    await db.notes.clear();
+    const saved = await addNote({ ...spot, color: "red", text: "fast" });
+    const change = await assign("b", spot, about, saved);
+    expect(await db.notes.toArray()).toEqual([{ ...saved, about }]);
+    expect(change.before).toEqual([saved]);
   });
 });

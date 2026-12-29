@@ -94,6 +94,15 @@ export function nameWords(name: string): string[] {
     .filter((word) => !FILLER.has(word) && !TITLES.has(word));
 }
 
+/** The titles in a name, such as "dr". */
+export const titlesIn = (name: string): string[] => [...wordsIn(name)].filter((word) => TITLES.has(word));
+
+/** Whether some text is nothing but a name, with no other words around it. */
+export function only(text: string): boolean {
+  const names = new Set(nameWords(text));
+  return [...wordsIn(text)].every((word) => names.has(word) || TITLES.has(word) || FILLER.has(word));
+}
+
 /**
  * Whether some words may refer to someone. Any part of a real name will do, but a
  * description such as "the old woman" has to be there in full.

@@ -89,6 +89,31 @@ function parse(title: string, expected: number): Parsed | null {
   return null;
 }
 
+/** What a story opens with when it isn't Chapter 1. */
+const OPENING = /^(the )?(prologue|prelude|overture|proem)\b/i;
+/** Pages before a story, by name. An introduction is about the book, and often gives it away. */
+const BEFORE =
+  /^((the )?(cover|half ?title|title ?page|imprint|copyright|colophon|dedication|epigraph|foreword|preface|introduction|introductory|contents|table of contents|acknowledge?ments?|dramatis personae|(cast|list) of characters|(principal )?characters|maps?|illustrations|list of (maps|illustrations)|praise|also by|other books by|about the authors?)\b|(an? )?(author|editor|translator|publisher)[’']?s?[’']? (note|preface|foreword|introduction)\b|(a )?notes? (on|about|from)\b)/i;
+/** The most of a book, as a share of its length, that can come before the story. */
+const MOST_BEFORE = 0.25;
+
+/**
+ * The chapter a story starts with: its prologue if it has one, or else Chapter 1. In a book that names neither,
+ * it's the first that doesn't sound like something else.
+ */
+export function storyStart(titles: string[], lengths: number[]): number {
+  const total = lengths.reduce((a, b) => a + b, 0);
+  let before = 0;
+  for (const [i, raw] of titles.entries()) {
+    const title = raw.trim();
+    if (before > total * MOST_BEFORE) break;
+    if (OPENING.test(title) || parse(title, 1)?.number === 1) return i;
+    before += lengths[i] ?? 0;
+  }
+  const first = titles.findIndex((title) => !BEFORE.test(title.trim()));
+  return Math.max(0, first);
+}
+
 /** What to call each chapter, for a reader whose marker is in the given chapter. */
 export function chapterNames(titles: string[], bookTitle: string, reached: number, as: Numbers): string[] {
   let last = 0;

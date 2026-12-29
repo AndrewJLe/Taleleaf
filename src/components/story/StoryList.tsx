@@ -6,6 +6,7 @@ import {
   type Cast,
   crowdAt,
   deedOf,
+  lastSeen,
   linksOf,
   type Order,
   placesIn,
@@ -19,9 +20,9 @@ import { Switch } from "../settings/fields";
 import { Chevron, midway, type Pick, type StoryTab } from "./parts";
 
 const ORDER_NAMES: Record<Order, string> = {
-  most: "Most important",
-  recent: "Seen lately",
   az: "A to Z",
+  mentioned: "Most mentioned",
+  recent: "Last seen",
   met: "Order met",
 };
 
@@ -45,6 +46,8 @@ interface Props {
   /** Whether the reader has written about someone or something. */
   noted: (pick: Pick) => boolean;
   chapterLabel: (chapter: number) => string;
+  /** A chapter's number and name. */
+  chapterTitle: (chapter: number) => string;
   order: Order;
   onOrder: (order: Order) => void;
   query: string;
@@ -60,7 +63,7 @@ const FIND: Record<StoryTab, string> = {
 const ALL: Record<StoryTab, string> = { people: "Everyone", places: "Everywhere", story: "All chapters" };
 
 export function StoryList(props: Props) {
-  const { tab, picked, told, guide, noted, chapterLabel, order, onOrder, query, onQuery, onPick } = props;
+  const { tab, picked, told, guide, noted, chapterLabel, chapterTitle, order, onOrder, query, onQuery, onPick } = props;
   const [only, setOnly] = useState<Only>("all");
   const [showing, setShowing] = useState(true);
   /** Groups opened or shut by hand. */
@@ -82,6 +85,20 @@ export function StoryList(props: Props) {
 
   const rowOf = (entry: Cast): Row => {
     const { id, name } = entry;
+    if (tab === "people" && order === "recent") {
+      // Where they were, or failing that what they were doing.
+      const chapter = lastSeen(entry);
+      const place = entry.last?.chapter === chapter && told.places.find((p) => p.id === entry.last!.place);
+      return {
+        id,
+        name,
+        about: place
+          ? place.name
+          : chapter === null
+            ? roleOf(entry)
+            : deedOf(entry, chapter).replace(/^./, (c) => c.toUpperCase()),
+      };
+    }
     if (tab === "people") return { id, name, about: links.get(id) ?? roleOf(entry), linked: links.has(id) };
     const here = showing ? crowd(id) : [];
     if (here.length === 0) return { id, name, about: roleOf(entry) };
@@ -124,7 +141,7 @@ export function StoryList(props: Props) {
     });
     groups = rows.length > 0 ? [{ name: "", rows }] : [];
   } else {
-    groups = arrange(items, order, told.now)
+    groups = arrange(items, order)
       .map((group) => {
         let before = "";
         const rows = group.items
@@ -138,7 +155,7 @@ export function StoryList(props: Props) {
             before = margin;
             return row;
           });
-        return { ...group, rows };
+        return { ...group, name: group.chapter === undefined ? group.name : chapterTitle(group.chapter), rows };
       })
       .filter((g) => g.rows.length > 0);
   }
@@ -226,7 +243,7 @@ export function StoryList(props: Props) {
                     onClick={() => setFlipped({ ...flipped, [key]: !open })}
                     className="flex h-10.5 w-full items-center gap-2 bg-shell px-4 text-[15px] font-semibold text-muted -outline-offset-3 hover:text-leaf md:bg-panel md:px-7"
                   >
-                    {group.name}
+                    <span className="truncate">{group.name}</span>
                     <span className="font-normal">{group.rows.length}</span>
                     <Chevron className={`ml-auto ${open ? "" : "-rotate-90"}`} />
                   </button>

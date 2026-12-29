@@ -1,3 +1,4 @@
+import { storyStart } from "./chapter-names";
 import { newId } from "./browser";
 import type { GuideAnswer, GuideRequest, SameRequest } from "./guide-schema";
 import { blockStarts, chapterLength, chapterText, wordsOf } from "./text";
@@ -26,7 +27,28 @@ const MATTER =
   /^(cover|title ?page|half ?title|imprint|copyright( page| notice)?|colophon|uncopyright|dedication|(table of )?contents|acknowledge?ments?|index|bibliography|(the )?full project gutenberg.*|about the (authors?|publisher|type).*|(also|other books) by .*|praise for .*)$/i;
 const SMALL_PRINT = /\bISBN\b|all rights reserved|project gutenberg(™|-tm)? licen[sc]e/i;
 
-/** Whether some of a chapter is worth sending to the AI, which nobody should pay to read a copyright page. */
+const starts = new WeakMap<Chapter[], number>();
+
+/** The chapter the guide starts with: the prologue, or Chapter 1. */
+export function guideStart(chapters: Chapter[]): number {
+  let start = starts.get(chapters);
+  if (start === undefined) {
+    start = storyStart(
+      chapters.map((c) => c.title),
+      chapters.map(chapterLength),
+    );
+    starts.set(chapters, start);
+  }
+  return start;
+}
+
+/** Whether the AI should be asked about a stretch. Nobody should pay to have a copyright page read. */
+export function isWorthReading(chapters: Chapter[], { chapter, start, end }: Stretch): boolean {
+  if (chapter < guideStart(chapters)) return false;
+  return isStory(chapters[chapter]!, chapterText(chapters[chapter]!).slice(start, end));
+}
+
+/** Whether some of a chapter is part of the story, going by its name and what's on it. */
 export function isStory(chapter: Chapter, passage: string): boolean {
   return (
     passage.trim() !== "" &&
@@ -76,9 +98,12 @@ export interface Goal {
   whole: boolean;
 }
 
-/** How far the reader is asked to let the guide follow them next: the end of the reader's chapter, or a little past them if that's far off. */
-export function goalFor(stretches: Stretch[], marker: Place): Goal {
-  const { chapter, offset } = marker;
+/**
+ * How far the reader is asked to let the guide follow them next: the end of the reader's chapter, or a little past
+ * them if that's far off. Before the story begins, that's its first chapter.
+ */
+export function goalFor(stretches: Stretch[], marker: Place, start = 0): Goal {
+  const { chapter, offset } = marker.chapter < start ? { chapter: start, offset: 0 } : marker;
   const within = (end: number) =>
     stretches.filter((s) => s.chapter < chapter || (s.chapter === chapter && s.start < end));
   const count = within(offset + AT_ONCE).length;

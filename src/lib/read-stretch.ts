@@ -1,7 +1,7 @@
 import type { z } from "zod";
 import type { Task } from "./ai/ask-ai";
 import { addDetails, detailsFor, undetailed } from "./details";
-import { costOf, draft, isStory, type Join, knownFor, settle, type Stretch } from "./guide";
+import { costOf, draft, isWorthReading, type Join, knownFor, settle, type Stretch } from "./guide";
 import { agreed } from "./guide-schema";
 import { DETAILS } from "./prompts/details";
 import { GUIDE } from "./prompts/guide";
@@ -55,7 +55,7 @@ async function readStretch(
 ): Promise<GuidePart> {
   const chapter = chapters[stretch.chapter]!;
   const passage = chapterText(chapter).slice(stretch.start, stretch.end);
-  if (!isStory(chapter, passage)) return draft(NOTHING, stretch, chapters, parts, { input: 0, output: 0 }).part;
+  if (!isWorthReading(chapters, stretch)) return draft(NOTHING, stretch, chapters, parts, { input: 0, output: 0 }).part;
   const { answer, tokens } = await ask(GUIDE, { passage, known: knownFor(parts, passage) });
   const { part, joins } = draft(answer ?? NOTHING, stretch, chapters, parts, tokens);
   return { ...(await prove(part, joins, ask)), ...(!answer && { skipped: true }) };

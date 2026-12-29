@@ -55,6 +55,11 @@
   opacity: 0.3;
 }
 
+/* Clear of the bar for going back. */
+.reading-area:has(> [data-strip]) .side-all {
+  top: 56px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .side-note,
   .side-tab {

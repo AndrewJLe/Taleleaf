@@ -9,7 +9,17 @@ import { AiError, type AiErrorCode } from "./ai/providers";
 import { alone } from "./browser";
 import { bestChain } from "./chain";
 import { db } from "./db";
-import { costOf, estimate, goalFor, GUIDE_VERSION, guideAt, isStory, type Stretch, stretchesOf } from "./guide";
+import {
+  costOf,
+  estimate,
+  goalFor,
+  GUIDE_VERSION,
+  guideAt,
+  guideStart,
+  isWorthReading,
+  type Stretch,
+  stretchesOf,
+} from "./guide";
 import { add, readNext } from "./read-stretch";
 import { useReadingPace } from "./pace";
 import { isReadyMade } from "./sample";
@@ -53,13 +63,10 @@ export function useGuide(book: Book, chapters: Chapter[], marker: Place) {
   }, [book.chapterLengths]);
   const here = position(marker.chapter, marker.offset);
   const needed = stretches.filter((s) => position(s.chapter, s.start) < here).length;
-  const next = useMemo(() => goalFor(stretches, marker), [stretches, marker]);
+  const next = useMemo(() => goalFor(stretches, marker, guideStart(chapters)), [stretches, marker, chapters]);
   /** How many of those the AI would be asked about. */
   const unread = useMemo(
-    () =>
-      stretches
-        .slice(fresh.length, next.count)
-        .filter((s) => isStory(chapters[s.chapter]!, chapterText(chapters[s.chapter]!).slice(s.start, s.end))).length,
+    () => stretches.slice(fresh.length, next.count).filter((s) => isWorthReading(chapters, s)).length,
     [stretches, chapters, fresh.length, next.count],
   );
   const agreed = live?.guideTo?.version === GUIDE_VERSION ? live.guideTo.count : 0;

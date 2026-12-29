@@ -37,6 +37,7 @@ import {
 import { shortName } from "@/lib/story";
 import { assign, type Change, recolor, removeHighlight, tuck } from "@/lib/tidy";
 import type { Book, Chapter, Note, Place, Source, Stamped } from "@/lib/types";
+import { useBackStep } from "@/lib/use-back-step";
 import { useGuide } from "@/lib/use-guide";
 import { updateSettings, useSettings } from "@/lib/use-settings";
 import { AskPanel } from "./AskPanel";
@@ -57,8 +58,8 @@ import { ReadingSettings } from "./settings/ReadingSettings";
 import { SettingsMenu } from "./SettingsMenu";
 import { type Beside, SideNotes } from "./SideNotes";
 import { SidePanel, type Tab } from "./SidePanel";
-import type { StoryTab } from "./story/parts";
-import { StoryScreen } from "./story/StoryScreen";
+import { BackArrow } from "./story/parts";
+import { StoryScreen, type StoryStart } from "./story/StoryScreen";
 import { UndoBar } from "./UndoBar";
 
 const GAP = 64;
@@ -99,6 +100,10 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
   const [returnTo, setReturnTo] = useState<Place | null>(null);
   /** Whether that's because you read on somewhere else. */
   const [elsewhere, setElsewhere] = useState(false);
+  /** Where you were before each time you went somewhere, oldest first, for going back a step at a time. */
+  const [trail, setTrail] = useState<Stop[]>([]);
+  /** Where the last of those steps led. Reading on from there leaves them behind. */
+  const landed = useRef<Place | null>(null);
   // Where there's room, the sample opens with its guide, to show what makes this more than a reader.
   const [tab, setTab] = useState<Tab | null>(() =>
     book.id === SAMPLE.id && book.lastReadAt === null && window.matchMedia("(min-width: 1024px)").matches
@@ -106,7 +111,9 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
       : null,
   );
   /** What the People, Places and Story pages opened with, while they cover the book. */
-  const [story, setStory] = useState<{ tab: StoryTab; id?: string } | null>(null);
+  const [story, setStory] = useState<StoryStart | null>(null);
+  /** What those pages are showing now, and its name. */
+  const storyAt = useRef<{ showing: StoryStart; name: string } | null>(null);
   /** A question to start from in Ask. */
   const [question, setQuestion] = useState<{ text: string } | null>(null);
   /** Selected text to ask about. */
@@ -300,27 +307,63 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
       setPlace(next);
       // Reading on here, rather than going to where another device got to, makes this your place again.
       if (elsewhere) setReturnTo(null);
-      if (!returnTo || elsewhere) save({ place: next });
+      if (returnTo && !elsewhere) return;
+      setTrail([]);
+      save({ place: next });
     },
     [elsewhere, returnTo, save],
   );
+
+  /** Where you are, for coming back to. */
+  function here(): Stop {
+    if (story && storyAt.current) return { place, story: storyAt.current.showing, name: storyAt.current.name };
+    const chapter = chapterLabel(place.chapter);
+    return { place, name: chapter, page: pages ? pages.pageOf(place.offset) + 1 : undefined };
+  }
 
   /** Moves elsewhere in the book, remembering where you were. */
   function jump(next: Place) {
     setTurning(null);
     if (!returnTo) setElsewhere(false);
     setReturnTo(returnTo ?? place);
+    setTrail([...trail, here()]);
+    landed.current = next;
     setPlace(next);
   }
+
+  /** Moves somewhere that becomes your place, which can still be taken back. */
+  function moveTo(move: () => void, next: Place) {
+    const from = here();
+    move();
+    setTrail([from]);
+    landed.current = next;
+  }
+
+  /** Goes back to where you were before the last time you went somewhere. */
+  function goBack() {
+    const stop = trail.at(-1);
+    if (!stop) return;
+    setTurning(null);
+    setFlash(null);
+    setTrail(trail.slice(0, -1));
+    landed.current = stop.place;
+    setPlace(stop.place);
+    if (stop.story) setStory(stop.story);
+    if (returnTo && !elsewhere && samePlace(stop.place, returnTo)) setReturnTo(null);
+    else if (!returnTo) save({ place: stop.place });
+  }
+  useBackStep(trail.length > 0, story !== null, goBack);
 
   /** Makes this page the one you're reading, wherever you came from. */
   function readFrom(next: Place, newMarker?: Place) {
     setReturnTo(null);
+    setTrail([]);
     setPlace(next);
     if (newMarker) setMarker(newMarker);
     save({ place: next, ...(newMarker && { marker: newMarker }) });
   }
 
+  const back = trail.at(-1);
   const page = pages?.pageOf(place.offset) ?? 0;
   // The chapter's first page is shown as it should be, without the space that lined up a later one.
   useLayoutEffect(() => {
@@ -398,21 +441,28 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
       if (still) save({ marker: next });
       return;
     }
-    const back = returnTo && reading && (inView(now, returnTo) || (elsewhere && still));
-    if (back) setReturnTo(null);
+    const returned = returnTo && reading && (inView(now, returnTo) || (elsewhere && still));
+    if (returned) {
+      setReturnTo(null);
+      setTrail([]);
+    }
     if (!reading && !returnTo) {
       setElsewhere(false);
       setReturnTo(place);
+      setTrail([here()]);
+    } else if (!returnTo && trail.length > 0 && !(landed.current && inView(now, landed.current))) {
+      setTrail([]);
     }
     setPlace(now.from);
-    const here = back || (!returnTo && reading);
-    if (still) save({ ...(here && { place: now.from }), marker: next });
+    const placed = returned || (!returnTo && reading);
+    if (still) save({ ...(placed && { place: now.from }), marker: next });
   }
 
   // Turning pages back to where you were ends the detour.
   useEffect(() => {
     if (scrolling || !view || ahead || !returnTo || !inView(view, returnTo)) return;
     setReturnTo(null);
+    setTrail([]);
     setPlace(returnTo);
   }, [ahead, returnTo, scrolling, view]);
 
@@ -591,8 +641,15 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
   function openPlace(target: Target) {
     if (!view || !inView(view, target)) return setGoing(target);
     pointOut(target);
-    setStory(null);
+    if (story) closeStory();
     showPage();
+  }
+
+  /** Leaves the People, Places and Story pages for this page, with a way back to them. */
+  function closeStory() {
+    setTrail([...trail, here()]);
+    landed.current = place;
+    setStory(null);
   }
 
   function goToPlace(target: Target) {
@@ -688,7 +745,11 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
 
   return (
     <>
-      <div inert={story !== null} className={`relative flex h-dvh flex-col bg-page ${story ? "invisible" : ""}`}>
+      <div
+        inert={story !== null}
+        // Exactly one screen. A scrollbar on the window would change the width that everything here is fitted to.
+        className={`relative flex h-dvh flex-col overflow-clip bg-page ${story ? "invisible" : ""}`}
+      >
         <header
           className={`flex items-center justify-between gap-3 border-b border-line bg-panel px-4 py-2 sm:gap-4 sm:px-6 ${
             focus ? `absolute inset-x-0 top-0 z-20 ${BAR} ${hidden ? "invisible -translate-y-3 opacity-0" : ""}` : ""
@@ -718,7 +779,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
               onPick={(index) => {
                 const next = { chapter: index, offset: 0 };
                 // Starting the next chapter when you've finished this one is just reading on.
-                if (index > marker.chapter && reached(marker, next, book.chapterLengths)) go(next);
+                if (index > marker.chapter && reached(marker, next, book.chapterLengths)) moveTo(() => go(next), next);
                 else jump(next);
               }}
             />
@@ -756,37 +817,64 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
             onTouchMove={scrolling ? hideBars : undefined}
           >
             <Leaves column={width + 50} quiet />
-            {returnTo && (
+            {(returnTo || back) && (
               <div
+                data-strip
+                // Over the space above the text, so that the text itself never moves. A phone has no such space.
                 // Slides out from under the top bar while that covers the page.
-                className={`z-10 flex flex-wrap items-center justify-center gap-x-5 border-b border-line bg-notice px-4 py-1 text-center ${
+                className={`z-10 flex min-h-12 items-center gap-x-4 bg-note sm:min-h-11 px-3 text-ink sm:absolute sm:inset-x-0 sm:top-0 sm:px-6 ${
                   focus ? `${BAR} ${hidden ? "" : "translate-y-[61px]"}` : ""
                 }`}
               >
-                <span>
-                  {elsewhere
-                    ? "You’ve been reading this on another device."
-                    : ahead
-                      ? "You’ve skipped ahead, so this doesn’t count as read."
-                      : "You’ve moved away from your place."}
-                </span>
-                <span className="flex gap-1">
+                {back ? (
                   <button
-                    className="min-h-11 rounded-lg px-3 font-semibold text-leaf hover:underline"
+                    className="inline-flex h-9.5 min-w-0 sm:h-8.5 items-center gap-2.5 rounded-full bg-leaf pr-4 pl-3.5 font-semibold text-on-leaf hover:bg-leaf-strong"
+                    onClick={goBack}
+                  >
+                    <BackArrow />
+                    <span className="truncate">
+                      Back to {/* In a scroll there are no page numbers to tell two places in a chapter apart. */}
+                      {scrolling && !back.story && back.place.chapter === place.chapter ? "where you were" : back.name}
+                      {back.page && <span className="max-sm:hidden">, page {back.page}</span>}
+                    </span>
+                  </button>
+                ) : (
+                  <button
+                    className="h-9.5 shrink-0 sm:h-8.5 rounded-full bg-leaf px-4 font-semibold text-on-leaf hover:bg-leaf-strong"
                     onClick={() => {
-                      setPlace(returnTo);
+                      setPlace(returnTo!);
                       setReturnTo(null);
                     }}
                   >
                     {elsewhere ? "Go to that page" : "Return to your place"}
                   </button>
+                )}
+                {returnTo && (elsewhere || ahead) && (
+                  <span className="min-w-0 truncate max-md:hidden">
+                    {elsewhere
+                      ? "You’ve been reading this on another device."
+                      : "You’ve skipped ahead, so this doesn’t count as read."}
+                  </span>
+                )}
+                {returnTo ? (
                   <button
-                    className="min-h-11 rounded-lg px-3 hover:underline"
+                    className="ml-auto min-h-11 shrink-0 rounded-lg px-2 font-semibold hover:underline"
                     onClick={() => readFrom(place, ahead && view ? view.to : undefined)}
                   >
                     {ahead ? "I’ve read up to here" : "Read from here"}
                   </button>
-                </span>
+                ) : (
+                  <button
+                    aria-label="Stay here"
+                    title="Stay here"
+                    className="ml-auto grid size-10 shrink-0 place-items-center rounded-lg hover:bg-page/50"
+                    onClick={() => setTrail([])}
+                  >
+                    <svg width="13" height="13" viewBox="0 0 14 14" aria-hidden>
+                      <path d="M2 2l10 10M12 2L2 12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                    </svg>
+                  </button>
+                )}
               </div>
             )}
             {scrolling ? (
@@ -809,7 +897,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
               </ScrollText>
             ) : (
               <main
-                className={`relative flex min-h-0 flex-1 touch-manipulation justify-center px-6 pt-8 sm:pt-12 ${focus ? "pb-6 sm:pb-10" : "pb-2"}`}
+                className={`relative flex min-h-0 flex-1 touch-manipulation overflow-clip justify-center px-6 pt-8 sm:pt-12 ${focus ? "pb-6 sm:pb-10" : "pb-2"}`}
                 onPointerDown={onPointerDown}
                 onClick={onTextClick}
               >
@@ -886,7 +974,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
                 chapterTitle={chapterTitle(marker.chapter)}
                 percent={percent(progress(book.chapterLengths, marker))}
                 onThisPage={markerHere}
-                onGo={() => readFrom(markerSpot)}
+                onGo={() => moveTo(() => readFrom(markerSpot), markerSpot)}
                 onMoveHere={() => {
                   if (view) readFrom(place, view.to);
                 }}
@@ -1063,12 +1151,15 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
           notes={notes}
           names={names}
           start={story}
+          onShow={(showing, name) => {
+            storyAt.current = { showing, name };
+          }}
           onClose={() => setStory(null)}
           onOpenPlace={openPlace}
           onOpenNote={openNote}
           onGoToChapter={(index) => goToPlace({ chapter: index, offset: 0 })}
           onAsk={(text) => {
-            setStory(null);
+            closeStory();
             setQuestion({ text });
             setTab("ask");
           }}
@@ -1079,6 +1170,15 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
       )}
     </>
   );
+}
+
+/** Somewhere to go back to: a page, or what the People, Places and Story pages were showing over it. */
+interface Stop {
+  place: Place;
+  name: string;
+  /** Which of the chapter's pages, if it has pages. */
+  page?: number;
+  story?: StoryStart;
 }
 
 /** Somewhere in the book to show, and the words there to light up. */

@@ -105,6 +105,7 @@ describe("putting people in order", () => {
     seen: [],
     last: null,
     chapters,
+    mentions: weight,
     weight,
   });
   const cast = [
@@ -116,21 +117,34 @@ describe("putting people in order", () => {
   const names = (groups: ReturnType<typeof arrange>) => groups.map((g) => [g.name, ...g.items.map((i) => i.name)]);
 
   it("sorts each way", () => {
-    expect(names(arrange(cast, "most", 9))).toEqual([["", "Anna", "Mr. Zed", "The stranger", "Bo"]]);
-    expect(names(arrange(cast, "az", 9))).toEqual([["", "Anna", "Bo", "The stranger", "Mr. Zed"]]);
-    expect(names(arrange(cast, "met", 9))).toEqual([["", "Mr. Zed", "Bo", "Anna", "The stranger"]]);
-    expect(names(arrange(cast, "recent", 9))).toEqual([
-      ["In this chapter", "Anna"],
-      ["In the five chapters before", "The stranger"],
-      ["Longer ago", "Mr. Zed", "Bo"],
+    expect(names(arrange(cast, "mentioned"))).toEqual([["", "Anna", "Mr. Zed", "The stranger", "Bo"]]);
+    expect(names(arrange(cast, "az"))).toEqual([["", "Anna", "Bo", "The stranger", "Mr. Zed"]]);
+    expect(names(arrange(cast, "met"))).toEqual([["", "Mr. Zed", "Bo", "Anna", "The stranger"]]);
+    const byChapter = (list: Cast[]) => arrange(list, "recent").map((g) => [g.chapter, ...g.items.map((i) => i.name)]);
+    expect(byChapter(cast)).toEqual([
+      [9, "Anna"],
+      [4, "The stranger"],
+      [3, "Mr. Zed"],
+      [1, "Bo"],
     ]);
-    expect(names(arrange(cast, "recent", 4)).map(([g]) => g)).toEqual(["In this chapter", "Earlier"]);
+    // Being talked about later isn't being seen.
+    const gone = { ...person("Hugo", [2, 5, 9]), last: { place: "moor", chapter: 2 } };
+    const busy = {
+      ...person("Barrymore", [2, 9]),
+      last: { place: "hall", chapter: 2 },
+      deeds: new Map([[7, "Packs"]]),
+    };
+    expect(byChapter([gone, person("Rodger", [3, 9]), busy])).toEqual([
+      [7, "Barrymore"],
+      [2, "Hugo"],
+      [undefined, "Rodger"],
+    ]);
     expect(cast.map(initial)).toEqual(["Z", "A", "?", "B"]);
   });
 
   it("folds away those barely mentioned, in a large cast", () => {
     const many = Array.from({ length: 25 }, (_, i) => person(`P${i}`, i < 5 ? [1] : [1, 2]));
-    expect(arrange(many, "most", 2).map((g) => [g.name, g.items.length, !!g.shut])).toEqual([
+    expect(arrange(many, "mentioned").map((g) => [g.name, g.items.length, !!g.shut])).toEqual([
       ["", 20, false],
       ["Barely mentioned", 5, true],
     ]);

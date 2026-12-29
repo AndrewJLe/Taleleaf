@@ -9,7 +9,7 @@ import type { GuideState } from "@/lib/use-guide";
 import { GuideOffer } from "../GuideOffer";
 import { Leaves } from "../Leaves";
 import { LooksMenu } from "./LooksMenu";
-import { BackArrow, type Pick, type StoryTab } from "./parts";
+import { BackArrow, midway, type Pick, type StoryTab } from "./parts";
 import { StoryDetail } from "./StoryDetail";
 import { StoryList } from "./StoryList";
 import { StoryNotes } from "./StoryNotes";
@@ -20,6 +20,13 @@ const TABS: { id: StoryTab; label: string }[] = [
   { id: "places", label: "Places" },
   { id: "story", label: "Story" },
 ];
+
+export interface StoryStart {
+  tab: StoryTab;
+  id?: string;
+  /** What was looked at before it, for going back. */
+  trail?: Pick[];
+}
 
 interface Props {
   bookId: string;
@@ -32,7 +39,9 @@ interface Props {
   /** What to call each chapter. */
   names: string[];
   /** What to open with. */
-  start: { tab: StoryTab; id?: string };
+  start: StoryStart;
+  /** Told what's showing, and its name, so that leaving from it can lead back to it. */
+  onShow: (showing: StoryStart, name: string) => void;
   onClose: () => void;
   onOpenPlace: (place: Place) => void;
   onOpenNote: (note: Note) => void;
@@ -42,12 +51,14 @@ interface Props {
 
 /** People, places and the story so far, over the top of the book so that closing it leaves the page as it was. */
 export function StoryScreen(props: Props) {
-  const { bookId, chapters, marker, place, state, notes, names, start, onClose } = props;
+  const { bookId, chapters, marker, place, state, notes, names, start, onShow, onClose } = props;
   const { guide } = state;
   const settings = useSettings();
   const [tab, setTab] = useState(start.tab);
   const [picks, setPicks] = useState<Partial<Record<StoryTab, string>>>(start.id ? { [start.tab]: start.id } : {});
   const [query, setQuery] = useState("");
+  /** What was looked at before this, oldest first. */
+  const [trail, setTrail] = useState<Pick[]>(start.trail ?? []);
   /** Whether a phone is showing what's chosen, rather than the list. */
   const [reading, setReading] = useState(start.id !== undefined);
   const told = useMemo(() => tell(guide, chapters, marker, names), [guide, chapters, marker, names]);
@@ -63,14 +74,40 @@ export function StoryScreen(props: Props) {
   const first =
     tab === "story"
       ? known.story.at(-1)
-      : arrange(tab === "people" ? told.people : told.places, order, told.now)[0]?.items[0]?.id;
+      : arrange(tab === "people" ? told.people : told.places, order)[0]?.items[0]?.id;
   const id = known[tab].includes(picks[tab] ?? "") ? picks[tab] : first;
 
-  const back = useBack(onClose, () => setReading(false));
+  const nameOf = ({ tab, id }: Pick) =>
+    tab === "story"
+      ? chapterLabel(Number(id))
+      : midway((tab === "people" ? told.people : told.places).find((e) => e.id === id)?.name ?? "");
+  const before = trail.filter((p) => known[p.tab].includes(p.id)).at(-1);
+
+  /** Goes back to whatever was looked at before this. Says whether there was anything. */
+  function step(): boolean {
+    if (!before) return false;
+    setTrail(trail.slice(0, trail.lastIndexOf(before)));
+    setTab(before.tab);
+    setPicks({ ...picks, [before.tab]: before.id });
+    setQuery("");
+    setReading(true);
+    return true;
+  }
+
+  const back = useBack(onClose, () => setReading(false), step);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => root.current?.focus(), []);
+  useEffect(() => {
+    if (id) onShow({ tab, id, trail }, nameOf({ tab, id }));
+  });
 
+  /** Remembers what's showing before something else does. A phone's list covers it, so there it's over with. */
+  function leave() {
+    const seen = reading || window.matchMedia("(min-width: 768px)").matches;
+    setTrail(seen && id ? [...trail, { tab, id }] : []);
+  }
   function pick(next: Pick) {
+    if (next.tab !== tab || next.id !== id) leave();
     if (next.tab !== tab) setQuery("");
     setTab(next.tab);
     setPicks({ ...picks, [next.tab]: next.id });
@@ -80,6 +117,7 @@ export function StoryScreen(props: Props) {
     }
   }
   function show(next: StoryTab) {
+    if (next !== tab) leave();
     setTab(next);
     setQuery("");
     back.list();
@@ -108,11 +146,38 @@ export function StoryScreen(props: Props) {
       tabIndex={-1}
       className="fixed inset-0 z-30 flex flex-col bg-shell outline-none"
     >
-      <header className="z-10 grid shrink-0 grid-cols-[1fr_auto] items-center border-b border-line bg-panel px-4 md:h-15 md:grid-cols-[1fr_auto_1fr] md:px-6">
-        <button className="btn-text inline-flex min-h-11 items-center gap-2.5 justify-self-start" onClick={onClose}>
-          <BackArrow />
-          Back to the page
-        </button>
+      <header className="z-10 grid shrink-0 grid-cols-[1fr_auto] items-center border-b border-line bg-panel px-4 md:h-15 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:px-6">
+        <div className="flex min-w-0 items-center md:pr-4">
+          {before && (
+            <button
+              className="btn-text mr-2.5 inline-flex min-h-11 min-w-0 items-center gap-2.5 max-md:hidden"
+              onClick={step}
+            >
+              <BackArrow />
+              <span className="truncate">Back to {nameOf(before)}</span>
+            </button>
+          )}
+          <button
+            className={`btn-text inline-flex min-h-11 shrink-0 items-center gap-2.5 ${
+              before
+                ? "md:font-medium md:text-muted md:before:mr-1 md:before:h-5.5 md:before:w-px md:before:bg-line"
+                : ""
+            }`}
+            onClick={onClose}
+          >
+            <span className={before ? "md:hidden" : ""}>
+              <BackArrow />
+            </span>
+            {before ? (
+              <>
+                <span className="md:hidden">Back to the page</span>
+                <span className="max-md:hidden">Return to the book</span>
+              </>
+            ) : (
+              "Back to the page"
+            )}
+          </button>
+        </div>
         <nav
           aria-label="People, places and story"
           className="flex self-stretch max-md:col-span-2 max-md:row-start-2 max-md:h-11.5 max-md:*:flex-1"
@@ -162,6 +227,7 @@ export function StoryScreen(props: Props) {
               return subject !== null && about(subject).length > 0;
             }}
             chapterLabel={chapterLabel}
+            chapterTitle={(chapter) => names[chapter] ?? ""}
             order={order}
             onOrder={(next) => updateSettings(tab === "places" ? { placeOrder: next } : { peopleOrder: next })}
             query={query}
@@ -179,12 +245,13 @@ export function StoryScreen(props: Props) {
                 <button
                   className="btn-text mb-1.5 inline-flex min-h-11 items-center gap-2.5 md:hidden"
                   onClick={() => {
+                    if (step()) return;
                     back.list();
                     setReading(false);
                   }}
                 >
                   <BackArrow />
-                  {TABS.find((t) => t.id === tab)!.label}
+                  {before ? `Back to ${nameOf(before)}` : TABS.find((t) => t.id === tab)!.label}
                 </button>
                 {id && (
                   <StoryDetail
@@ -224,17 +291,18 @@ export function StoryScreen(props: Props) {
 
 /**
  * Lets the browser's own back button, or a swipe on a phone, leave this screen instead of the book. On a
- * phone, what's chosen covers the list, so going back from there shows the list first.
+ * phone, what's chosen covers the list, so going back from there shows the list first. Before either, it goes
+ * back through what has been looked at.
  */
-function useBack(onClose: () => void, onList: () => void) {
+function useBack(onClose: () => void, onList: () => void, onStep: () => boolean) {
   /** Steps added to the browser's history. */
   const depth = useRef(0);
   /** Whether the next step back was made here, rather than by the reader. */
   const own = useRef(false);
   const shown = useRef(false);
-  const act = useRef({ onClose, onList });
+  const act = useRef({ onClose, onList, onStep });
   useEffect(() => {
-    act.current = { onClose, onList };
+    act.current = { onClose, onList, onStep };
   });
   useEffect(() => {
     shown.current = true;
@@ -246,6 +314,11 @@ function useBack(onClose: () => void, onList: () => void) {
     const onPop = () => {
       if (own.current || depth.current === 0) {
         own.current = false;
+        return;
+      }
+      if (act.current.onStep()) {
+        // There may be more to go back through, so the step just used up is needed again.
+        window.history.pushState(null, "");
         return;
       }
       depth.current--;

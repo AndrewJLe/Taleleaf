@@ -59,7 +59,7 @@ export interface Settings extends Record<Scale, number> {
 export const NOTE_ORDERS = ["book", "mine"] as const;
 export type NoteOrder = (typeof NOTE_ORDERS)[number];
 
-export const ORDERS: readonly Order[] = ["most", "recent", "az", "met"];
+export const ORDERS: readonly Order[] = ["az", "mentioned", "recent", "met"];
 
 export const DEFAULTS: Settings = {
   mode: "light",
@@ -78,8 +78,8 @@ export const DEFAULTS: Settings = {
   numbers: "roman",
   leaves: true,
   leafMotion: true,
-  peopleOrder: "most",
-  placeOrder: "most",
+  peopleOrder: "az",
+  placeOrder: "az",
   noteOrder: "book",
 };
 

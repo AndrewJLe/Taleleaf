@@ -3,7 +3,19 @@
 import { type ReactNode, useState } from "react";
 import type { Guide } from "@/lib/guide";
 import { isNamed } from "@/lib/guide";
-import { type Cast, crowdAt, deedOf, initial, linksOf, placesIn, roleOf, splitName, type Told } from "@/lib/story";
+import {
+  type Cast,
+  crowdAt,
+  deedOf,
+  initial,
+  lastNamed,
+  lastSeen,
+  linksOf,
+  placesIn,
+  roleOf,
+  splitName,
+  type Told,
+} from "@/lib/story";
 import type { Place, Subject } from "@/lib/types";
 import { Mark, midway, type Pick, Section, Soon } from "./parts";
 
@@ -73,7 +85,7 @@ function EntryPage({
               <>Learned in {chapterLabel(entry.died)}</>
             )}
           </Stat>
-        ) : seen ? (
+        ) : seen && entry.last!.chapter === lastSeen(entry) ? (
           <Stat label="Last seen">
             <Where onClick={() => onPick({ tab: "places", id: seen.id })}>
               {seen.name}, {chapterLabel(entry.last!.chapter)}
@@ -82,7 +94,9 @@ function EntryPage({
         ) : here.length > 0 ? (
           <Stat label="Last seen here">{here.length === 1 ? "1 person" : `${here.length} people`}</Stat>
         ) : (
-          <Stat label="Last came up">{chapterLabel(entry.chapters.at(-1) ?? 0)}</Stat>
+          <Stat label={person && lastSeen(entry) !== null ? "Last seen" : "Last came up"}>
+            {chapterLabel(lastSeen(entry) ?? lastNamed(entry))}
+          </Stat>
         )}
         <Life
           chapters={entry.chapters}

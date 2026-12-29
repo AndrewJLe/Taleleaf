@@ -260,7 +260,7 @@ export function ScrollText({
       tabIndex={-1}
       onPointerDown={onPointerDown}
       onClick={onClick}
-      className="relative min-h-0 flex-1 overflow-y-auto touch-manipulation overscroll-contain px-6 outline-none [overflow-anchor:none]"
+      className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto touch-manipulation overscroll-contain px-6 outline-none [overflow-anchor:none]"
     >
       {children}
       <div ref={content} className="mx-auto max-w-(--column) pt-8 sm:pt-12 pb-[30dvh] wrap-break-word" style={style}>

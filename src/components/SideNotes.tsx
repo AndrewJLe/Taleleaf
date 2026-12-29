@@ -137,7 +137,7 @@ export function SideNotes({ items, column, paged, layout, onTuck, onTuckAll, onE
       {roomy && shown.length > 1 && (
         <div data-side className={`z-2 h-0 ${paged ? "absolute inset-x-0 top-0" : "sticky top-0 -mx-6"}`}>
           <button
-            className="absolute top-2 min-h-8 rounded-md bg-page/85 px-1.5 text-[15px] font-semibold text-leaf hover:underline"
+            className="side-all absolute top-2 min-h-8 rounded-md bg-page/85 px-1.5 text-[15px] font-semibold text-leaf hover:underline"
             style={{ left: start - 6 }}
             onClick={() => onTuckAll(anyFull)}
           >

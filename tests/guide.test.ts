@@ -2,7 +2,18 @@ import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import { parseEpub } from "@/lib/epub";
 import { addDetails, detailsFor, undetailed } from "@/lib/details";
-import { draft, estimate, goalFor, guideAt, isStory, knownFor, settle, stretchesOf } from "@/lib/guide";
+import {
+  draft,
+  estimate,
+  goalFor,
+  guideAt,
+  guideStart,
+  isStory,
+  isWorthReading,
+  knownFor,
+  settle,
+  stretchesOf,
+} from "@/lib/guide";
 import { agreed, type GuideAnswer } from "@/lib/guide-schema";
 import { chapterLength, chapterText } from "@/lib/text";
 import type { Chapter, GuidePart } from "@/lib/types";
@@ -311,6 +322,36 @@ describe("reading on", () => {
     expect(estimate(parts, 10, [1, 10])).toBeCloseTo(0.04);
   });
 });
+
+it("starts with the prologue, or Chapter 1", () => {
+  const start = (...titles: string[]) =>
+    guideStart(titles.map((title) => chapter(title, title === "" ? "" : "Some words of the story.")));
+  expect(start("Cover", "Dedication", "Dramatis Personae", "Prologue", "Chapter One", "Chapter Two", ...rest)).toBe(3);
+  expect(start("Title Page", "Introduction", "I: The Boy", "II", ...rest)).toBe(2);
+  expect(start("Preface to the Tenth Edition", "Book One: Pale", "Prologue", "1", "2", ...rest)).toBe(1);
+  expect(start("Foreword by a Friend", "A Note on the Text", "The Storm", "The Calm")).toBe(2);
+  expect(start("The Storm", "The Calm")).toBe(0);
+  expect(start("Introduction")).toBe(0);
+  // Something called "1" halfway through isn't where the book starts.
+  expect(start("The Storm", "The Calm", "The Sea", "1", "2")).toBe(0);
+
+  const chapters = [
+    chapter("Introduction", "Holmes dies."),
+    chapter("Chapter 1", "Mr. Holmes sat."),
+    ...rest.map((t) => chapter(t, "More.")),
+  ];
+  const stretches = stretchesOf(chapters);
+  expect(stretches.slice(0, 2).map((s) => isWorthReading(chapters, s))).toEqual([false, true]);
+  // Agreeing to a guide while still in the introduction covers the first chapter.
+  expect(goalFor(stretches, { chapter: 0, offset: 0 }, guideStart(chapters))).toEqual({
+    count: 2,
+    chapter: 1,
+    whole: true,
+  });
+});
+
+/** Enough later chapters that a few short pages at the front are a small part of the book. */
+const rest = Array.from({ length: 30 }, (_, i) => `Chapter ${i + 3}`);
 
 it("knows a story from a copyright page", () => {
   const told = (title: string, body: string) => isStory(chapter(title, body), body);

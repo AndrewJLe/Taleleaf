@@ -2,7 +2,7 @@ import type { Guide, GuideEntry } from "./guide";
 import { isNamed } from "./guide";
 import { chapterText } from "./text";
 import type { Chapter, Place } from "./types";
-import { namesIn, nameWords, wordsIn } from "./words";
+import { namesIn, nameWords, plain, WORD, wordsIn } from "./words";
 
 /**
  * What the People, Places and Story pages are made of. It all comes from what the guide may show at the
@@ -12,13 +12,15 @@ import { namesIn, nameWords, wordsIn } from "./words";
 /** How many people it takes before those barely mentioned are folded away. */
 const MANY = 20;
 
-export type Order = "most" | "recent" | "az" | "met";
+export type Order = "mentioned" | "recent" | "az" | "met";
 
 export interface Cast extends GuideEntry {
   /** Where they were last seen, if that's somewhere the guide knows. */
   last: { place: string; chapter: number } | null;
   /** The chapters they come up in, in order. */
   chapters: number[];
+  /** How many times they're named in what's been read. */
+  mentions: number;
   /** How much there is to them: what's known about them, and who they're connected to. */
   weight: number;
 }
@@ -39,7 +41,7 @@ export function tell(guide: Guide, chapters: Chapter[], marker: Place, names: st
   const cast = (entries: GuideEntry[]) =>
     entries.map((entry) => ({
       ...entry,
-      chapters: find(entry),
+      ...find(entry),
       last: entry.seen.at(-1) ?? null,
       weight: entry.facts.length + linksOf(guide, entry.id).length,
     }));
@@ -78,16 +80,28 @@ export const shortName = (title: string) => (splitName(title).number ? title.rep
 
 const wordsByChapter = new WeakMap<Chapter, Set<string>>();
 
-/** Works out which of the chapters read so far mention someone, by name or in the guide. */
-function comesUp(guide: Guide, chapters: Chapter[], marker: Place): (entry: GuideEntry) => number[] {
+const tokensByChapter = new WeakMap<Chapter, string[]>();
+const tokensOf = (text: string) => [...text.replace(/[\u2060\u00ad\u200b]/g, "").matchAll(WORD)].map(([w]) => plain(w));
+
+/**
+ * Works out which of the chapters read so far mention someone, by name or in the guide, and how many times they're
+ * named in them.
+ */
+function comesUp(
+  guide: Guide,
+  chapters: Chapter[],
+  marker: Place,
+): (entry: GuideEntry) => Pick<Cast, "chapters" | "mentions"> {
   const read = chapters.slice(0, marker.chapter + 1).map((chapter, i) => {
     if (i === marker.chapter) {
       const text = chapterText(chapter).slice(0, marker.offset);
-      return { text, words: wordsIn(text) };
+      return { text, words: wordsIn(text), tokens: tokensOf(text) };
     }
     let words = wordsByChapter.get(chapter);
     if (!words) wordsByChapter.set(chapter, (words = wordsIn(chapterText(chapter))));
-    return { text: null, words };
+    let tokens = tokensByChapter.get(chapter);
+    if (!tokens) tokensByChapter.set(chapter, (tokens = tokensOf(chapterText(chapter))));
+    return { text: null, words, tokens };
   });
   const bookNames = namesIn(chapters);
   const partsOf = (entry: GuideEntry) =>
@@ -111,8 +125,27 @@ function comesUp(guide: Guide, chapters: Chapter[], marker: Place): (entry: Guid
           : full.some((n) => (text ?? chapterText(chapters[i]!)).includes(n));
       if (named) found.add(i);
     });
-    return [...found].sort((a, b) => a - b);
+    // A description, such as "the man in the cab", is only counted where it's written out in full.
+    const names =
+      own.length > 0 ? own.map((w) => [w]) : entry.names.map((n) => tokensOf(n.text)).filter((n) => n.length);
+    const mentions = [...found].reduce((sum, i) => sum + timesIn(read[i]?.tokens ?? [], names), 0);
+    return { chapters: [...found].sort((a, b) => a - b), mentions };
   };
+}
+
+/** How often any of some names comes up. Parts of one name next to each other, such as "James Mortimer", are once. */
+function timesIn(tokens: string[], names: string[][]): number {
+  const starts = new Map<string, string[][]>();
+  for (const name of names) starts.set(name[0]!, [...(starts.get(name[0]!) ?? []), name]);
+  let times = 0;
+  let end = -1;
+  tokens.forEach((token, i) => {
+    const name = starts.get(token)?.find((n) => n.every((word, k) => tokens[i + k] === word));
+    if (!name) return;
+    if (i > end) times++;
+    end = i + name.length;
+  });
+  return times;
 }
 
 const FIRST = /^(the|an?|old|young|sir|lady|lord|father|mother) /i;
@@ -133,41 +166,58 @@ export function initial(entry: GuideEntry): string {
   return isNamed(entry) ? sortName(entry.name)[0]!.toUpperCase() : "?";
 }
 
-const last = (e: Cast) => e.chapters.at(-1) ?? 0;
+/** The last chapter someone was seen in: somewhere the guide knows, or doing something. Null if they never were. */
+export function lastSeen(e: Cast): number | null {
+  const seen = [...(e.last ? [e.last.chapter] : []), ...e.deeds.keys()];
+  return seen.length > 0 ? Math.max(...seen) : null;
+}
+
+/** The last chapter someone or somewhere came up in at all. */
+export const lastNamed = (e: Cast) => e.chapters.at(-1) ?? 0;
+
 const first = (e: Cast) => e.chapters[0] ?? 0;
 
 const COMPARE: Record<Order, (a: Cast, b: Cast) => number> = {
-  most: (a, b) => b.weight - a.weight || b.chapters.length - a.chapters.length,
-  recent: (a, b) => last(b) - last(a) || b.weight - a.weight,
+  mentioned: (a, b) => b.mentions - a.mentions || b.weight - a.weight,
+  recent: (a, b) => b.weight - a.weight,
   az: (a, b) => sortName(a.name).localeCompare(sortName(b.name)),
   met: (a, b) => first(a) - first(b),
 };
 
+/** Named once or twice, with next to nothing said about them. */
+const barely = (e: Cast) => e.mentions < 3 && e.weight <= 1;
+
 export interface Group {
   /** Empty if it needs no heading. */
   name: string;
+  /** The chapter it's for, if it's for one. */
+  chapter?: number;
   /** Whether to start with it folded. */
   shut?: boolean;
   items: Cast[];
 }
 
 /** Puts people or places in order, in groups where that helps. */
-export function arrange(items: Cast[], order: Order, now: number): Group[] {
+export function arrange(items: Cast[], order: Order): Group[] {
   const sorted = [...items].sort(COMPARE[order]);
   const groups = (list: [name: string, test: (e: Cast) => boolean, shut?: boolean][]) =>
     list.map(([name, test, shut]) => ({ name, shut, items: sorted.filter(test) })).filter((g) => g.items.length > 0);
   if (order === "recent") {
-    const near = now > 8 ? now - 5 : now;
-    return groups([
-      ["In this chapter", (e) => last(e) === now],
-      ["In the five chapters before", (e) => last(e) < now && last(e) >= near],
-      [now > 8 ? "Longer ago" : "Earlier", (e) => last(e) < near],
-    ]);
+    // Under the chapter each was last seen in, the latest first. Someone who has only been talked about hasn't been
+    // seen, but places aren't seen doing anything, and nor are people in a guide that doesn't say who was where.
+    const known = items.some((e) => lastSeen(e) !== null);
+    const at = (e: Cast) => (known ? lastSeen(e) : lastNamed(e));
+    const chapters = [...new Set(sorted.map(at))].filter((c) => c !== null).sort((a, b) => b - a);
+    const unseen = sorted.filter((e) => at(e) === null);
+    return [
+      ...chapters.map((chapter) => ({ name: "", chapter, items: sorted.filter((e) => at(e) === chapter) })),
+      ...(unseen.length > 0 ? [{ name: "Only heard about", items: unseen }] : []),
+    ];
   }
-  if (order === "most" && sorted.length > MANY) {
+  if (order === "mentioned" && sorted.length > MANY) {
     return groups([
-      ["", (e) => e.weight > 1],
-      ["Barely mentioned", (e) => e.weight <= 1, true],
+      ["", (e) => !barely(e)],
+      ["Barely mentioned", barely, true],
     ]);
   }
   return [{ name: "", items: sorted }];

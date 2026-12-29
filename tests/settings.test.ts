@@ -23,6 +23,7 @@ it("keeps valid settings and replaces anything else with the default", () => {
     leafMotion: false,
     peopleOrder: "az",
     placeOrder: "recent",
+    noteOrder: "mine",
   };
   expect(parseSettings(JSON.stringify(all))).toEqual(all);
   const wrong = Object.fromEntries(Object.keys(DEFAULTS).map((key) => [key, "neon"]));

@@ -6,7 +6,7 @@ import { lookupFor } from "@/lib/dictionary";
 import type { Guide, GuideEntry } from "@/lib/guide";
 import type { Note, Source } from "@/lib/types";
 import { MarkAction, MarkMenu, type MenuSpot } from "./MarkMenu";
-import { AssignDrawer, DefineDrawer, type Drawer } from "./PassageDrawers";
+import { AssignDrawer, DefineDrawer, type Drawer, NoteDrawer } from "./PassageDrawers";
 
 interface Props {
   passage: Source;
@@ -19,7 +19,7 @@ interface Props {
   /** Who and what the page names. */
   here: GuideEntry[];
   onColor: (color: Color) => void;
-  onNote: () => void;
+  onWrite: (text: string) => void;
   onAsk: () => void;
   /** Asks what a word means where it is. */
   onExplain: (word: string) => void;
@@ -34,6 +34,8 @@ interface Props {
  */
 export function HeldMenu({ passage, at, note, start, guide, here, onClose, ...on }: Props) {
   const [drawer, setDrawer] = useState(start);
+  /** Whether words would be lost by closing it. */
+  const unsaved = useRef(false);
   const menu = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   useEffect(() => {
@@ -41,17 +43,20 @@ export function HeldMenu({ passage, at, note, start, guide, here, onClose, ...on
   });
 
   useEffect(() => {
-    const away = () => close.current();
+    const away = () => {
+      if (!unsaved.current) close.current();
+    };
     const outside = (e: Event) => !(e.target instanceof Node && menu.current?.contains(e.target));
     const onDown = (e: Event) => {
       if (outside(e)) away();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") away();
+      if (e.key === "Escape") close.current();
     };
     const { innerWidth } = window;
     // A phone's keyboard changes the height, and moves the page to make room.
-    const typing = () => menu.current?.contains(document.activeElement) && document.activeElement?.matches("input");
+    const typing = () =>
+      menu.current?.contains(document.activeElement) && document.activeElement?.matches("input, textarea");
     const onScroll = (e: Event) => {
       // The words it belongs to would move away from it.
       if (outside(e) && !typing()) away();
@@ -77,7 +82,10 @@ export function HeldMenu({ passage, at, note, start, guide, here, onClose, ...on
       onClose();
       action(...args);
     };
-  const flip = (next: Drawer) => () => setDrawer(drawer === next ? undefined : next);
+  const flip = (next: Drawer) => () => {
+    unsaved.current = false;
+    setDrawer(drawer === next ? undefined : next);
+  };
   const word = lookupFor(passage.quote);
 
   return (
@@ -89,14 +97,26 @@ export function HeldMenu({ passage, at, note, start, guide, here, onClose, ...on
       // A highlight's colour can be tried out. Anything else is done once it's highlighted.
       onColor={note ? on.onColor : then(on.onColor)}
       drawer={
-        drawer === "define" && word ? (
+        drawer === "note" ? (
+          <NoteDrawer
+            id={`${passage.chapter}:${passage.start}:${passage.end}:${note?.id ?? passage.quote}`}
+            saved={note?.text ?? ""}
+            onChange={(is) => {
+              unsaved.current = is;
+            }}
+            onSave={then(on.onWrite)}
+            onCancel={onClose}
+          />
+        ) : drawer === "define" && word ? (
           <DefineDrawer word={word} onAsk={then(() => on.onExplain(word))} />
         ) : drawer === "assign" ? (
           <AssignDrawer guide={guide} here={here} about={note?.about} onPick={then(on.onAssign)} />
         ) : null
       }
     >
-      <MarkAction onClick={then(on.onNote)}>{note?.text ? "Edit note" : "Note"}</MarkAction>
+      <MarkAction open={drawer === "note"} onClick={flip("note")}>
+        {note?.text ? "Edit note" : "Note"}
+      </MarkAction>
       <MarkAction open={drawer === "assign"} onClick={flip("assign")}>
         Add to…
       </MarkAction>

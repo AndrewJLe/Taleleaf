@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, type Ref, useImperativeHandle, useLayoutEffect, useRef } from "react";
+import { type ReactNode, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { COLORS, type Color } from "@/lib/colors";
 
 /** The words a menu belongs to: their middle, top and bottom. Null puts it at the bottom of the screen. */
@@ -40,6 +40,7 @@ interface Props {
 /** The colours and actions for some words in the book, whether just selected or already highlighted. */
 export function MarkMenu({ ref, label, at, color, onColor, onPress, children, drawer }: Props) {
   const menu = useRef<HTMLDivElement>(null);
+  const space = useKeyboardSpace(at === null);
   useImperativeHandle(ref, () => menu.current!);
 
   // Below the words, or above when there's no room, and never off the screen. It's as wide as what's in it, so it
@@ -82,6 +83,7 @@ export function MarkMenu({ ref, label, at, color, onColor, onPress, children, dr
           ? `fixed top-0 left-0 w-max rounded-[14px] border shadow-xl ${drawer ? "min-w-[min(410px,calc(100vw-16px))]" : ""}`
           : "absolute inset-x-0 bottom-0 rounded-t-[18px] border-t shadow-[0_-10px_34px_rgb(0_0_0/0.2)] sm:fixed sm:inset-x-auto sm:bottom-6 sm:left-1/2 sm:w-[26rem] sm:-translate-x-1/2 sm:rounded-[18px] sm:border"
       }`}
+      style={space > 0 ? { transform: `translateY(-${space}px)` } : undefined}
     >
       <div className={`flex items-center ${at ? "min-h-13 pr-2 pl-2.5" : "flex-wrap px-2.5 pt-2.5 pb-3"}`}>
         <div role="group" aria-label="Highlight color" className={`flex ${at ? "" : "w-full justify-around pb-1.5"}`}>
@@ -153,4 +155,21 @@ export function MarkAction({
 const name = (color: Color) => color[0]!.toUpperCase() + color.slice(1);
 
 /** Pressing a box to type in has to move the cursor there. */
-const isField = (target: EventTarget) => target instanceof HTMLInputElement;
+const isField = (target: EventTarget) => target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
+
+/** How much of the bottom of the screen a phone's keyboard covers. */
+export function useKeyboardSpace(on: boolean): number {
+  const [space, setSpace] = useState(0);
+  useEffect(() => {
+    const seen = window.visualViewport;
+    if (!on || !seen) return;
+    const look = () => setSpace(Math.max(0, Math.round(window.innerHeight - seen.height - seen.offsetTop)));
+    seen.addEventListener("resize", look);
+    seen.addEventListener("scroll", look);
+    return () => {
+      seen.removeEventListener("resize", look);
+      seen.removeEventListener("scroll", look);
+    };
+  }, [on]);
+  return space;
+}

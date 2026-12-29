@@ -35,7 +35,7 @@ import {
   sentenceAround,
 } from "@/lib/text";
 import { shortName } from "@/lib/story";
-import { assign, type Change, recolor, removeHighlight } from "@/lib/tidy";
+import { assign, type Change, recolor, removeHighlight, tuck } from "@/lib/tidy";
 import type { Book, Chapter, Note, Place, Source, Stamped } from "@/lib/types";
 import { useGuide } from "@/lib/use-guide";
 import { updateSettings, useSettings } from "@/lib/use-settings";
@@ -55,6 +55,7 @@ import { ScrollText } from "./ScrollText";
 import { SelectionMenu } from "./SelectionMenu";
 import { ReadingSettings } from "./settings/ReadingSettings";
 import { SettingsMenu } from "./SettingsMenu";
+import { type Beside, SideNotes } from "./SideNotes";
 import { SidePanel, type Tab } from "./SidePanel";
 import type { StoryTab } from "./story/parts";
 import { StoryScreen } from "./story/StoryScreen";
@@ -108,7 +109,6 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
   const [story, setStory] = useState<{ tab: StoryTab; id?: string } | null>(null);
   /** A question to start from in Ask. */
   const [question, setQuestion] = useState<{ text: string } | null>(null);
-  const [passage, setPassage] = useState<PlacedPassage | null>(null);
   /** Selected text to ask about. */
   const [askAbout, setAskAbout] = useState<Passage | null>(null);
   /** A passage the reader has asked to see, waiting for a yes. */
@@ -119,8 +119,6 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
   const [flash, setFlash] = useState<{ chapter: number; start: number; end: number } | null>(null);
   /** The highlight whose menu is open, or the words that something was opened for. */
   const [held, setHeld] = useState<{ noteId?: string; passage: Source; at: MenuSpot; drawer?: Drawer } | null>(null);
-  /** A note to open for editing in the panel. */
-  const [edit, setEdit] = useState<{ id: string } | null>(null);
   /** The last change made to a passage that can be undone, numbered so that each one starts afresh. */
   const [done, setDone] = useState<{ change: Change; id: number; about?: GuideEntry } | null>(null);
   const say = (change: Change, about?: GuideEntry) => setDone((old) => ({ change, id: (old?.id ?? 0) + 1, about }));
@@ -533,10 +531,50 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
 
   async function addFromPanel(text: string) {
     const here = { chapter: place.chapter, start: place.offset, end: place.offset, quote: "" };
-    await addNote({ bookId: book.id, ...(passage ?? here), text });
-    if (passage) showPage();
-    setPassage(null);
+    await addNote({ bookId: book.id, ...here, text });
   }
+
+  /** Keeps what was written about a passage, highlighting it if it wasn't already. */
+  async function write(picked: Source, text: string) {
+    const note = heldNote ?? notes.find((n) => !n.text && highlightsOf(n).some((h) => sameWords(h, picked)));
+    if (note) await db.notes.update(note.id, { text, tucked: undefined });
+    else await addNote({ bookId: book.id, ...picked, text });
+  }
+
+  /** Notes to show beside the text, each next to the first of its highlights that's there. */
+  const beside = useMemo<Beside[]>(() => {
+    if (!scrolling && !view) return [];
+    const here = (s: Source) => scrolling || inView(view!, { chapter: s.chapter, offset: s.start });
+    return notes
+      .filter((note) => note.text)
+      .flatMap((note) => {
+        const first = new Map<number, Source>();
+        for (const source of highlightsOf(note).filter(here)) {
+          const other = first.get(source.chapter);
+          if (!other || source.start < other.start) first.set(source.chapter, source);
+        }
+        return [...first.values()].map((source) => ({ note, source }));
+      })
+      .sort((a, b) => a.source.chapter - b.source.chapter || a.source.start - b.source.start);
+  }, [notes, scrolling, view]);
+
+  const sideNotes = (
+    <SideNotes
+      items={beside}
+      column={width}
+      paged={!scrolling}
+      layout={scrolling ? textStyle : pages}
+      onTuck={(note, tucked) => void keep(() => tuck([note], tucked))}
+      onTuckAll={(tucked) => void keep(() => tuck(notes, tucked))}
+      onEdit={({ note, source }) => {
+        const el = frame.current?.querySelector<HTMLElement>(`[data-chapter="${source.chapter}"]`);
+        const box = frame.current?.getBoundingClientRect();
+        const at = el && box && spotBeside(linesOf(el, source), box);
+        if (at !== undefined) setHeld({ noteId: note.id, passage: source, at, drawer: "note" });
+      }}
+      onDelete={({ note, source }) => void keep(async () => say(await removeHighlight(note, source)))}
+    />
+  );
 
   /** Shows a note's page, or the page of one of its other highlights. */
   function openNote(note: Note, at: Pick<Source, "chapter" | "start" | "end"> = note) {
@@ -566,6 +604,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
   }
 
   function onPointerDown(event: PointerEvent) {
+    if (isBeside(event)) return;
     const closing = held || !window.getSelection()?.isCollapsed || document.querySelector(":popover-open");
     press.current = closing ? null : event.pointerType;
   }
@@ -587,7 +626,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
   }
 
   function onTextClick(event: MouseEvent) {
-    if (!(event.target instanceof Element) || !window.getSelection()?.isCollapsed) return;
+    if (!(event.target instanceof Element) || isBeside(event) || !window.getSelection()?.isCollapsed) return;
     if (!event.target.closest("mark")) return onTap(event);
     const el = chapterAround(event.target);
     if (!el) return;
@@ -712,7 +751,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
 
         <div className="flex min-h-0 flex-1">
           <div
-            className="relative isolate flex min-w-0 flex-1 flex-col"
+            className="reading-area relative isolate flex min-w-0 flex-1 flex-col"
             onWheel={scrolling ? hideBars : undefined}
             onTouchMove={scrolling ? hideBars : undefined}
           >
@@ -765,13 +804,16 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
                   leftAt.current = top;
                 }}
                 onView={onView}
-              />
+              >
+                {sideNotes}
+              </ScrollText>
             ) : (
               <main
-                className={`flex min-h-0 flex-1 touch-manipulation justify-center px-6 pt-8 sm:pt-12 ${focus ? "pb-6 sm:pb-10" : "pb-2"}`}
+                className={`relative flex min-h-0 flex-1 touch-manipulation justify-center px-6 pt-8 sm:pt-12 ${focus ? "pb-6 sm:pb-10" : "pb-2"}`}
                 onPointerDown={onPointerDown}
                 onClick={onTextClick}
               >
+                {sideNotes}
                 <div
                   ref={frame}
                   className="h-full w-full overflow-clip"
@@ -941,12 +983,9 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
                 open={tab === "notes"}
                 notes={notes}
                 chapterTitle={chapterTitle}
-                passage={passage}
-                onDropPassage={() => setPassage(null)}
                 onAdd={addFromPanel}
                 onOpenNote={openNote}
                 activeId={activeId}
-                edit={edit}
               />
             }
           />
@@ -969,10 +1008,6 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
             frame={frame}
             read={readPassage}
             onHighlight={(picked, color) => void keep(() => highlight(picked, color))}
-            onNote={(picked) => {
-              setPassage(picked);
-              setTab("notes");
-            }}
             onAsk={(picked) => {
               setAskAbout(picked);
               setTab("ask");
@@ -994,15 +1029,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
               onColor={(color) =>
                 void keep(() => (heldNote ? recolor(heldNote, heldSource, color) : highlight(heldSource, color)))
               }
-              onNote={() => {
-                if (heldNote) {
-                  setEdit({ id: heldNote.id });
-                  setActiveId(heldNote.id);
-                } else {
-                  setPassage(heldSource);
-                }
-                setTab("notes");
-              }}
+              onWrite={(text) => void keep(() => write(heldSource, text))}
               onAsk={() => {
                 setAskAbout(heldSource);
                 setTab("ask");
@@ -1056,6 +1083,9 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
 
 /** Somewhere in the book to show, and the words there to light up. */
 type Target = Place & { end?: number; noteId?: string };
+
+/** Whether something happened to a note beside the text, rather than to the text. */
+const isBeside = ({ target }: { target: EventTarget }) => target instanceof Element && !!target.closest("[data-side]");
 
 /** The lines a passage takes up on the page. */
 function linesOf(el: HTMLElement, { start, end }: { start: number; end: number }): DOMRect[] {

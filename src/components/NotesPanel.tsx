@@ -1,46 +1,36 @@
 "use client";
 
-import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { db } from "@/lib/db";
+import { arrange, inMyOrder } from "@/lib/note-order";
+import type { NoteOrder } from "@/lib/settings";
 import { isFull } from "@/lib/storage";
-import type { Passage } from "@/lib/selection";
 import { shortName } from "@/lib/story";
 import { highlightsOf, withHighlights } from "@/lib/text";
 import { allHighlights, type Change, combine, type Keep, related, remove, together } from "@/lib/tidy";
 import type { Note, Source } from "@/lib/types";
+import { useReorder } from "@/lib/use-reorder";
+import { updateSettings, useSettings } from "@/lib/use-settings";
 import { CombineDialog } from "./CombineDialog";
 import { Quote } from "./Quote";
+import { SortMenu } from "./SortMenu";
 import { TidyUp, type TidyUpProps } from "./TidyUp";
 import { UndoBar } from "./UndoBar";
+
+const NOTE_ORDER_NAMES: Record<NoteOrder, string> = { book: "Book order", mine: "My order" };
 
 interface Props extends Pick<TidyUpProps, "book" | "chapters" | "marker" | "guide" | "onOpenPlace"> {
   open: boolean;
   notes: Note[];
   chapterTitle: (chapter: number) => string;
-  /** Selected text waiting for a note. */
-  passage: Passage | null;
-  onDropPassage: () => void;
   /** Saves a new note. Resolves once it is stored. */
   onAdd: (text: string) => Promise<void>;
   /** Shows a note on its page, or another of its highlights. */
   onOpenNote: (note: Note, at?: Source) => void;
   activeId: string | null;
-  /** A note to open for editing. */
-  edit: { id: string } | null;
 }
 
-export function NotesPanel({
-  open,
-  notes,
-  chapterTitle,
-  passage,
-  onDropPassage,
-  onAdd,
-  onOpenNote,
-  activeId,
-  edit,
-  ...tidying
-}: Props) {
+export function NotesPanel({ open, notes, chapterTitle, onAdd, onOpenNote, activeId, ...tidying }: Props) {
   const [text, setText] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
   /** The last change that can be undone, numbered so that a new one starts afresh. */
@@ -52,13 +42,19 @@ export function NotesPanel({
   const [ticked, setTicked] = useState<string[] | null>(null);
   const [asking, setAsking] = useState(false);
   const picked = notes.filter((n) => ticked?.includes(n.id));
-  useEffect(() => {
-    if (!edit) return;
-    setTicked(null);
-    setEditing(edit.id);
-  }, [edit]);
-  const box = useRef<HTMLTextAreaElement>(null);
-  const list = useRef<HTMLUListElement>(null);
+  const { noteOrder } = useSettings();
+  const mine = useMemo(() => (noteOrder === "mine" ? inMyOrder(notes) : notes), [noteOrder, notes]);
+  const { list, shown, lifted, grip } = useReorder(
+    mine.map((n) => n.id),
+    (ids, moved) => {
+      const arranged = ids.flatMap((id) => notes.find((n) => n.id === id) ?? []);
+      updateSettings({ noteOrder: "mine" });
+      void save(() => arrange(arranged, moved));
+    },
+  );
+  // Moving a note in the book's order would replace an arrangement the reader has made already.
+  const movable = notes.length > 1 && !ticked && (noteOrder === "mine" || notes.every((n) => n.rank === undefined));
+  const arranged = shown.flatMap((id) => notes.find((n) => n.id === id) ?? []);
   /** The chapter a note was written in, or what it's about. A passage from the book says both. */
   const whereabouts = ({ about, chapter, quote }: Note) => {
     if (!about) return chapterTitle(chapter);
@@ -66,10 +62,6 @@ export function NotesPanel({
     const name = about.name.replace(/^(The|An?) /, (word) => word.toLowerCase());
     return `About ${name}${quote ? `, ${shortName(chapterTitle(chapter))}` : ""}`;
   };
-
-  useEffect(() => {
-    if (open && passage) box.current?.focus();
-  }, [open, passage]);
 
   useEffect(() => {
     if (open && activeId) {
@@ -97,7 +89,7 @@ export function NotesPanel({
   async function add(event?: FormEvent) {
     event?.preventDefault();
     const body = text.trim();
-    if (!body && !passage) return;
+    if (!body) return;
     if (await save(() => onAdd(body))) setText("");
   }
 
@@ -109,19 +101,11 @@ export function NotesPanel({
   return (
     <div>
       <form onSubmit={add}>
-        {passage && (
-          <div className="mb-3">
-            <Quote text={passage.quote} />
-            <button type="button" className="mt-1 min-h-8 text-sm text-muted hover:underline" onClick={onDropPassage}>
-              Don’t attach this passage
-            </button>
-          </div>
-        )}
         <label htmlFor="new-note" className="mb-1.5 block font-semibold">
-          {passage ? "Your note on this passage" : "New note"}
+          New note
         </label>
-        <NoteBox id="new-note" ref={box} value={text} onChange={setText} onSubmit={() => void add()} />
-        <button className="btn-main mt-2" disabled={!text.trim() && !passage}>
+        <NoteBox id="new-note" value={text} onChange={setText} onSubmit={() => void add()} />
+        <button className="btn-main mt-2" disabled={!text.trim()}>
           Save note
         </button>
       </form>
@@ -136,23 +120,49 @@ export function NotesPanel({
         <>
           <div className="mt-5 flex min-h-11 items-center justify-between gap-2">
             <h3 className="font-semibold">Your notes</h3>
-            <button
-              className="min-h-11 rounded-lg pl-3 font-semibold text-leaf hover:underline"
-              onClick={() => {
-                setTicked(ticked ? null : []);
-                setEditing(null);
-              }}
-            >
-              {ticked ? "Cancel" : "Select"}
-            </button>
+            <span className="flex items-center gap-1.5">
+              <button
+                className="min-h-11 rounded-lg px-3 font-semibold text-leaf hover:underline"
+                onClick={() => {
+                  setTicked(ticked ? null : []);
+                  setEditing(null);
+                }}
+              >
+                {ticked ? "Cancel" : "Select"}
+              </button>
+              {notes.length > 1 && (
+                <SortMenu
+                  names={NOTE_ORDER_NAMES}
+                  order={noteOrder}
+                  onChange={(noteOrder) => updateSettings({ noteOrder })}
+                />
+              )}
+            </span>
           </div>
-          <ul ref={list} className="mt-1">
-            {notes.map((note) => (
+          <ul ref={list} className="relative mt-1">
+            {arranged.map((note) => (
               <li
                 key={note.id}
+                data-item={note.id}
                 data-note={note.id}
-                className={`-mx-5 border-t border-line px-5 ${note.id === activeId ? "bg-notice" : ""}`}
+                className={`relative -mx-5 border-t border-line pr-5 ${movable && editing !== note.id ? "pl-9.5" : "pl-5"} ${
+                  note.id === activeId ? "bg-notice" : ""
+                } ${note.id === lifted ? "z-1 rounded-xl bg-panel shadow-[0_16px_34px_rgb(20_25_20/0.24)] outline-1 outline-leaf select-none" : ""}`}
               >
+                {movable && editing !== note.id && (
+                  <button
+                    {...grip(note.id)}
+                    aria-label="Move this note. Use the up and down arrow keys."
+                    title="Drag to move"
+                    className={`absolute top-2 left-1 grid h-11 w-8 touch-none place-items-center rounded-lg hover:bg-shell hover:text-ink ${
+                      note.id === lifted ? "cursor-grabbing text-leaf" : "cursor-grab text-muted"
+                    }`}
+                  >
+                    <svg width="11" height="17" viewBox="0 0 12 18" fill="currentColor" aria-hidden>
+                      {[3, 9, 15].flatMap((y) => [3, 9].map((x) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.6" />))}
+                    </svg>
+                  </button>
+                )}
                 {ticked ? (
                   <label className="flex cursor-pointer items-start gap-3 py-3.5">
                     <input
@@ -351,7 +361,7 @@ function NoteBox({
 }: {
   id?: string;
   label?: string;
-  ref: React.Ref<HTMLTextAreaElement>;
+  ref?: React.Ref<HTMLTextAreaElement>;
   value: string;
   onChange: (value: string) => void;
   onSubmit: () => void;

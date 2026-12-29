@@ -1,13 +1,19 @@
 "use client";
 
 import { useId, useRef } from "react";
-import { ORDERS } from "@/lib/settings";
-import type { Order } from "@/lib/story";
-import { Chevron } from "./parts";
+import { Chevron } from "./story/parts";
 
-const NAMES: Record<Order, string> = { most: "Most important", recent: "Seen lately", az: "A to Z", met: "Order met" };
-
-export function SortMenu({ order, onChange }: { order: Order; onChange: (order: Order) => void }) {
+/** A button that opens a short list of ways to sort something. */
+export function SortMenu<T extends string>({
+  names,
+  order,
+  onChange,
+}: {
+  /** The ways to choose from, in the order they're listed. */
+  names: Record<T, string>;
+  order: T;
+  onChange: (order: T) => void;
+}) {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -17,10 +23,10 @@ export function SortMenu({ order, onChange }: { order: Order; onChange: (order: 
         ref={button}
         type="button"
         popoverTarget={id}
-        aria-label={`Sort: ${NAMES[order]}`}
+        aria-label={`Sort: ${names[order]}`}
         className="btn-soft shrink-0 px-3.5"
       >
-        {NAMES[order]}
+        {names[order]}
         <Chevron />
       </button>
       <div
@@ -34,7 +40,7 @@ export function SortMenu({ order, onChange }: { order: Order; onChange: (order: 
         }}
         className="story-menu fixed inset-auto m-0 w-56 rounded-xl border border-line bg-panel p-1.5 text-ink shadow-xl"
       >
-        {ORDERS.map((key) => (
+        {(Object.keys(names) as T[]).map((key) => (
           <button
             key={key}
             type="button"
@@ -48,7 +54,7 @@ export function SortMenu({ order, onChange }: { order: Order; onChange: (order: 
             <span aria-hidden className="font-semibold text-leaf">
               {key === order && "✓"}
             </span>
-            <span className="font-semibold">{NAMES[key]}</span>
+            <span className="font-semibold">{names[key]}</span>
           </button>
         ))}
       </div>

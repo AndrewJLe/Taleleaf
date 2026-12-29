@@ -1,0 +1,64 @@
+/* Notes beside the text. */
+.side-note {
+  position: absolute;
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+  background: var(--color-panel);
+  padding: 11px 9px 7px 14px;
+  box-shadow: 0 2px 9px rgb(20 25 20 / 0.08);
+  font-size: 15px;
+  line-height: 1.45;
+  animation: side-note 0.2s ease-out;
+  transition:
+    top 0.2s,
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+.side-note:hover,
+.side-note:focus-within {
+  z-index: 1;
+  border-color: var(--color-edge);
+  box-shadow: 0 6px 20px rgb(20 25 20 / 0.16);
+}
+.side-tab {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--mark-line);
+  border-radius: 14% 50% 50% 50%;
+  background: var(--mark);
+  color: var(--color-ink);
+  animation: side-note 0.2s ease-out;
+}
+/* Easier to hit than it looks. */
+.side-tab::after {
+  content: "";
+  position: absolute;
+  inset: -9px -8px;
+}
+@keyframes side-note {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The highlight a note belongs to, while the note is pointed at. */
+.marked[data-hot] {
+  box-shadow: inset 0 -4px var(--mark-line);
+}
+
+/* The branch behind them steps back. */
+.leaf-right {
+  transition: opacity 0.4s;
+}
+.reading-area:has([data-side][data-open]) > .leaves .leaf-right {
+  opacity: 0.3;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .side-note,
+  .side-tab {
+    animation: none;
+    transition: none;
+  }
+}

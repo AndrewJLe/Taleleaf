@@ -82,6 +82,10 @@ export interface Note {
   /** Notes this one is linked to. A link counts from both sides. */
   related?: string[];
   about?: Subject;
+  /** Whether it's only a small tab beside the text. */
+  tucked?: true;
+  /** Where it goes among the others, once the reader has arranged them. */
+  rank?: number;
 }
 
 /**

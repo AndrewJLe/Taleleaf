@@ -4,6 +4,7 @@ import {
   type CSSProperties,
   type MouseEvent,
   type PointerEvent,
+  type ReactNode,
   type RefObject,
   useEffect,
   useLayoutEffect,
@@ -47,6 +48,8 @@ interface Props {
    * `moved` is false when the reader hasn't scrolled since being put in this place.
    */
   onView: (view: View, how: { near: boolean; still: boolean; moved: boolean }) => void;
+  /** What goes beside the text, and moves with it. */
+  children?: ReactNode;
 }
 
 /**
@@ -65,12 +68,14 @@ export function ScrollText({
   onClick,
   onLeave,
   onView,
+  children,
 }: Props) {
   const [range, setRange] = useState({ first: place.chapter, last: place.chapter });
   /** The last place reported, to tell it from being sent somewhere. */
   const reported = useRef<Place | null>(null);
   /** Where the first chapter was before adding one above it, to keep the text from jumping. */
   const hold = useRef<{ chapter: number; top: number } | null>(null);
+  const content = useRef<HTMLDivElement>(null);
   const settledAt = useRef(0);
   /** Where it was last put, rather than scrolled to. */
   const putAt = useRef(0);
@@ -84,7 +89,7 @@ export function ScrollText({
     const at = el && boxAt(el, target.offset);
     if (!box || !at) return;
     // Pages have the same space at the top, so switching between the two leaves the text where it is.
-    const space = parseFloat(getComputedStyle(box.firstElementChild!).paddingTop);
+    const space = parseFloat(getComputedStyle(content.current!).paddingTop);
     box.scrollTop += at.top - box.getBoundingClientRect().top - space;
     settledAt.current = putAt.current = box.scrollTop;
   }
@@ -255,9 +260,10 @@ export function ScrollText({
       tabIndex={-1}
       onPointerDown={onPointerDown}
       onClick={onClick}
-      className="min-h-0 flex-1 overflow-y-auto touch-manipulation overscroll-contain px-6 outline-none [overflow-anchor:none]"
+      className="relative min-h-0 flex-1 overflow-y-auto touch-manipulation overscroll-contain px-6 outline-none [overflow-anchor:none]"
     >
-      <div className="mx-auto max-w-(--column) pt-8 sm:pt-12 pb-[30dvh] wrap-break-word" style={style}>
+      {children}
+      <div ref={content} className="mx-auto max-w-(--column) pt-8 sm:pt-12 pb-[30dvh] wrap-break-word" style={style}>
         {shown.map((chapter, i) => {
           const index = range.first + i;
           return (

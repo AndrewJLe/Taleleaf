@@ -10,9 +10,84 @@ import type { Subject } from "@/lib/types";
 import { wordsIn } from "@/lib/words";
 import { Mark } from "./story/parts";
 
-/** What opens under the menu: a word's meaning, who a name belongs to, or whose notes to add it to. */
-export type Drawer = "define" | "who" | "assign";
+/** What opens under the menu: a note, a word's meaning, or whose notes to add it to. */
+export type Drawer = "note" | "define" | "assign";
 
+/** Half-written notes, so that turning the page doesn't lose one. */
+const drafts = new Map<string, string>();
+
+/** A box to write a note in. */
+export function NoteDrawer({
+  id,
+  saved,
+  onChange,
+  onSave,
+  onCancel,
+}: {
+  /** What the note is on, to find it again if it's left half-written. */
+  id: string;
+  saved: string;
+  /** Says whether there's anything that would be lost. */
+  onChange: (unsaved: boolean) => void;
+  onSave: (text: string) => void;
+  onCancel: () => void;
+}) {
+  const [text, setText] = useState(drafts.get(id) ?? saved);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const tell = useRef(onChange);
+  useEffect(() => {
+    tell.current = onChange;
+  });
+  useEffect(() => {
+    const el = box.current!;
+    el.focus({ preventScroll: true });
+    el.setSelectionRange(el.value.length, el.value.length);
+    tell.current(el.value !== saved);
+  }, [saved]);
+  const done = (then: () => void) => {
+    drafts.delete(id);
+    then();
+  };
+  const ready = text.trim() !== saved.trim();
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (ready) done(() => onSave(text.trim()));
+      }}
+    >
+      <textarea
+        ref={box}
+        aria-label="Your note"
+        placeholder="Your note"
+        rows={3}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          drafts.set(id, e.target.value);
+          onChange(e.target.value !== saved);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) e.currentTarget.form?.requestSubmit();
+          // The menu closes itself, and this is what says that the words aren't wanted.
+          if (e.key === "Escape") drafts.delete(id);
+        }}
+        className={`block w-full resize-y rounded-lg px-3.5 py-2.5 ${FIELD}`}
+      />
+      <div className="mt-2.5 flex gap-2">
+        <button className="btn-main min-h-10.5 px-4" disabled={!ready}>
+          Save note
+        </button>
+        <button type="button" className="btn-plain min-h-10.5 px-4" onClick={() => done(onCancel)}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+const FIELD =
+  "border border-edge bg-page placeholder:text-muted placeholder:opacity-100 focus-visible:border-leaf focus-visible:outline-1 focus-visible:outline-offset-0 focus-visible:outline-leaf";
 const LINK = "min-h-9 font-semibold text-leaf hover:underline";
 
 /** What a word means. */
@@ -198,7 +273,7 @@ export function AssignDrawer({
         onKeyDown={(e) => {
           if (e.key === "Enter" && wanted.length > 0 && matches[0]) onPick(matches[0]);
         }}
-        className="block min-h-11 w-full rounded-lg border border-edge bg-page px-3.5 placeholder:text-muted placeholder:opacity-100 focus-visible:border-leaf focus-visible:outline-1 focus-visible:outline-offset-0 focus-visible:outline-leaf"
+        className={`block min-h-11 w-full rounded-lg px-3.5 ${FIELD}`}
       />
       <p role="status" className="mt-3 mb-0.5 text-[15px] text-muted">
         {wanted.length > 0

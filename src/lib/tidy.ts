@@ -261,6 +261,13 @@ export async function recolor(note: Note, at: Source, color: Color): Promise<voi
   await db.notes.put(withHighlights(note, highlights));
 }
 
+/** Makes notes small tabs beside the text, or opens them again. */
+export async function tuck(notes: Note[], tucked: boolean): Promise<void> {
+  await db.notes.bulkUpdate(
+    notes.map(({ id }) => ({ key: id, changes: { tucked: tucked ? (true as const) : undefined } })),
+  );
+}
+
 /** Puts a passage with the notes about someone or somewhere, highlighting it if it wasn't already. */
 export async function assign(
   bookId: string,

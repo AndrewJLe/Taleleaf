@@ -13,7 +13,6 @@ interface Props {
   /** Reads the current selection, or null when no book text is selected. */
   read: () => PlacedPassage | null;
   onHighlight: (passage: PlacedPassage, color: Color) => void;
-  onNote: (passage: PlacedPassage) => void;
   onAsk: (passage: PlacedPassage) => void;
   /** Who some words are the name of. */
   whoIs: (quote: string) => GuideEntry[];
@@ -27,17 +26,7 @@ interface Props {
  * What to do with selected text. With a mouse it's a small menu by the selection. Phones and tablets show
  * their own menu there, which can't be turned off or moved, so on those ours takes the bottom of the screen.
  */
-export function SelectionMenu({
-  frame,
-  read,
-  onHighlight,
-  onNote,
-  onAsk,
-  whoIs,
-  chapterLabel,
-  onOpenProfile,
-  onOpen,
-}: Props) {
+export function SelectionMenu({ frame, read, onHighlight, onAsk, whoIs, chapterLabel, onOpenProfile, onOpen }: Props) {
   const [menu, setMenu] = useState<{ passage: PlacedPassage; at: MenuSpot } | null>(null);
   /** While one of the buttons is being pressed, which on iPhones clears the selection first. */
   const choosing = useRef(false);
@@ -129,7 +118,7 @@ export function SelectionMenu({
         )
       }
     >
-      <MarkAction onClick={choose(onNote)}>Note</MarkAction>
+      <MarkAction onClick={open("note")}>Note</MarkAction>
       <MarkAction onClick={open("assign")}>Add to…</MarkAction>
       {who.length === 0 && lookupFor(menu.passage.quote) && <MarkAction onClick={open("define")}>Define</MarkAction>}
       <MarkAction onClick={choose(onAsk)}>Ask</MarkAction>

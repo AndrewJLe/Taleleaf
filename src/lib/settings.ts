@@ -51,7 +51,13 @@ export interface Settings extends Record<Scale, number> {
   /** How people and places are listed. */
   peopleOrder: Order;
   placeOrder: Order;
+  /** How notes are listed. */
+  noteOrder: NoteOrder;
 }
+
+/** Notes are listed as their passages come in the book, or as the reader has arranged them. */
+export const NOTE_ORDERS = ["book", "mine"] as const;
+export type NoteOrder = (typeof NOTE_ORDERS)[number];
 
 export const ORDERS: readonly Order[] = ["most", "recent", "az", "met"];
 
@@ -74,6 +80,7 @@ export const DEFAULTS: Settings = {
   leafMotion: true,
   peopleOrder: "most",
   placeOrder: "most",
+  noteOrder: "book",
 };
 
 /** Text size used to be saved as a step from 0 to 5. */
@@ -115,6 +122,7 @@ export function parseSettings(saved: string | null): Settings {
     leafMotion: flag("leafMotion"),
     peopleOrder: one("peopleOrder", ORDERS),
     placeOrder: one("placeOrder", ORDERS),
+    noteOrder: one("noteOrder", NOTE_ORDERS),
   };
 }
 

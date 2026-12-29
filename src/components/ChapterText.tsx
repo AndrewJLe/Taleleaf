@@ -101,6 +101,7 @@ function Styled({
     return (
       <mark
         key={from}
+        data-id={mark.id}
         data-color={mark.color ?? PLAIN}
         className="marked cursor-pointer box-decoration-clone py-[0.12em]"
       >

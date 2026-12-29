@@ -13,10 +13,17 @@ import {
   sortName,
   type Told,
 } from "@/lib/story";
+import { SortMenu } from "../SortMenu";
 import type { Guide } from "@/lib/guide";
 import { Switch } from "../settings/fields";
 import { Chevron, midway, type Pick, type StoryTab } from "./parts";
-import { SortMenu } from "./SortMenu";
+
+const ORDER_NAMES: Record<Order, string> = {
+  most: "Most important",
+  recent: "Seen lately",
+  az: "A to Z",
+  met: "Order met",
+};
 
 type Only = "all" | "now" | "notes";
 
@@ -184,7 +191,7 @@ export function StoryList(props: Props) {
               </button>
             )}
           </label>
-          {tab !== "story" && <SortMenu order={order} onChange={onOrder} />}
+          {tab !== "story" && <SortMenu names={ORDER_NAMES} order={order} onChange={onOrder} />}
         </div>
         <div role="group" aria-label="Show" className="-mx-1 mt-3 flex gap-1.5 overflow-x-auto [scrollbar-width:none]">
           {counts.map(([key, label, count]) => (

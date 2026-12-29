@@ -40,6 +40,8 @@ export interface Book {
   marker: Place;
   /** Whether the reader has asked for the AI story guide. */
   guideOn?: boolean;
+  /** How many stretches of the book the reader has agreed to have read, by the rules of this version. See guide.ts. */
+  guideTo?: { version: number; count: number };
   /** Tokens spent on guides that have since been replaced. */
   guideSpent?: Tokens;
   addedAt: number;
@@ -75,7 +77,14 @@ export interface Note {
   more?: Source[];
   /** Notes this one is linked to. A link counts from both sides. */
   related?: string[];
+  about?: Subject;
 }
+
+/**
+ * What a note is about, if it was written on the page of someone or something in the story. People and
+ * places go by name, because their ids change whenever a guide is remade.
+ */
+export type Subject = { kind: "character" | "place"; name: string } | { kind: "chapter"; chapter: number };
 
 /** Words in the book that back something up. */
 export interface Source {
@@ -142,6 +151,32 @@ export interface Named extends Stamped {
   real?: boolean;
 }
 
+/** What one stretch of a chapter says about someone or somewhere. */
+export interface GuideFacts {
+  id: string;
+  kind: "character" | "place";
+  names: Named[];
+  facts: Stamped[];
+  /** Who or what this is, in words that make sense by themselves: "Holmes’s friend", never "his friend". */
+  role?: Stamped;
+  /** The main thing they do here, in a few words that follow their name. */
+  deed?: Stamped;
+  /** Where they are, as the id of a place. */
+  seen?: { place: string; at: number };
+  /** Where the reader learns that they have died. */
+  died?: number;
+}
+
+/** How two people are connected, said from both sides. */
+export interface Tie {
+  a: string;
+  b: string;
+  /** What the first is to the second, and the other way round. */
+  ofA: string;
+  ofB: string;
+  at: number;
+}
+
 /** What one stretch of a chapter adds to the story guide. See guide.ts. */
 export interface GuidePart {
   id: string;
@@ -155,7 +190,9 @@ export interface GuidePart {
   chapter: number;
   start: number;
   end: number;
-  entries: { id: string; kind: "character" | "place"; names: Named[]; facts: Stamped[] }[];
+  entries: GuideFacts[];
+  /** Only guides that keep track of connections have this. */
+  ties?: Tie[];
   /** Two entries that turn out to be the same person or place. */
   merges: { from: string; into: string; at: number }[];
   summary: string;

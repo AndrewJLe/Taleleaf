@@ -9,19 +9,23 @@ import { AiError, type AiErrorCode } from "./ai/providers";
 import { alone } from "./browser";
 import { bestChain } from "./chain";
 import { db } from "./db";
-import { costOf, draft, GUIDE_VERSION, guideAt, type Join, knownFor, settle, type Stretch, stretchesOf } from "./guide";
-import { GUIDE } from "./prompts/guide";
-import { SAME } from "./prompts/same";
+import { costOf, estimate, goalFor, GUIDE_VERSION, guideAt, isStory, type Stretch, stretchesOf } from "./guide";
+import { add, readNext } from "./read-stretch";
+import { useReadingPace } from "./pace";
 import { isReadyMade } from "./sample";
 import { problemWith } from "./storage";
 import { chapterText } from "./text";
-import type { Book, Chapter, GuidePart, Place, Tokens } from "./types";
+import type { Book, Chapter, GuidePart, Place } from "./types";
 
-/** How far past the marker to read, in characters. About 20 pages, so the guide is ready before you are. */
-const AHEAD = 30_000;
+/** How near the reader gets to pages the guide hasn't read before it does, in characters. About 3 pages on screen. */
+const AHEAD = 2500;
 const NONE: GuidePart[] = [];
 
-/** Runs a book's story guide while the reader is open, and gives what may be shown so far. */
+/**
+ * Runs a book's story guide while the reader is open, and gives what may be shown so far. Each request is
+ * paid for with the reader's key, so the guide only goes as far as they've agreed to, and only a few pages
+ * ahead of where they're really reading.
+ */
 export function useGuide(book: Book, chapters: Chapter[], marker: Place) {
   const live = useLiveQuery(() => db.books.get(book.id), [book.id]);
   const on = live && (live.guideOn ?? false);
@@ -48,10 +52,20 @@ export function useGuide(book: Book, chapters: Chapter[], marker: Place) {
     return (chapter: number, offset: number) => (starts[chapter] ?? 0) + offset;
   }, [book.chapterLengths]);
   const here = position(marker.chapter, marker.offset);
-  const count = (upTo: number) => stretches.filter((s) => position(s.chapter, s.start) < upTo).length;
-  const needed = count(here);
-  const wanted = count(here + AHEAD);
-
+  const needed = stretches.filter((s) => position(s.chapter, s.start) < here).length;
+  const next = useMemo(() => goalFor(stretches, marker), [stretches, marker]);
+  /** How many of those the AI would be asked about. */
+  const unread = useMemo(
+    () =>
+      stretches
+        .slice(fresh.length, next.count)
+        .filter((s) => isStory(chapters[s.chapter]!, chapterText(chapters[s.chapter]!).slice(s.start, s.end))).length,
+    [stretches, chapters, fresh.length, next.count],
+  );
+  const agreed = live?.guideTo?.version === GUIDE_VERSION ? live.guideTo.count : 0;
+  const [paced, catchUp] = useReadingPace(here);
+  const near = paced === null ? 0 : stretches.filter((s) => position(s.chapter, s.start) < paced + AHEAD).length;
+  const wanted = Math.min(agreed, near);
   const latest = useRef(wanted);
   useEffect(() => {
     latest.current = wanted;
@@ -83,6 +97,11 @@ export function useGuide(book: Book, chapters: Chapter[], marker: Place) {
     readyMade: live?.guideOn === undefined && isReadyMade(parts),
     /** Whether the marker is past the end of what the guide has read. */
     ended: fresh.length < needed,
+    /** Whether it's on its way to the reader's place, as they've agreed. */
+    catchingUp:
+      on === true && key !== null && !error && fresh.length < agreed && (fresh.length < needed || parts.length === 0),
+    /** What the reader is asked to agree to next. */
+    offer: { ...next, cost: estimate(fresh, unread, connection?.price ?? [0, 0]) },
     connected: key !== null,
     guide,
     parts,
@@ -90,13 +109,19 @@ export function useGuide(book: Book, chapters: Chapter[], marker: Place) {
     opened: saved === undefined || live === undefined ? null : book.marker,
     error: on ? error : null,
     /** How many stretches the guide has read of those needed to reach the marker. */
-    progress: { done: Math.min(fresh.length, needed), needed },
+    progress: { done: Math.min(fresh.length, needed), needed: Math.max(1, needed) },
     /** Whether an older guide is showing while its replacement is made. */
     updating: old.length > 0 && !ready,
     cost: costOf([...fresh, ...old, ...(live?.guideSpent ? [{ tokens: live.guideSpent }] : [])]),
     async setOn(value: boolean) {
       setProblem(null);
-      await db.books.update(book.id, { guideOn: value });
+      await db.books.update(book.id, { guideOn: value, ...(!value && { guideTo: undefined }) });
+    },
+    /** Agrees to what was offered. */
+    async readOn() {
+      setProblem(null);
+      catchUp();
+      await db.books.update(book.id, { guideOn: true, guideTo: { version: GUIDE_VERSION, count: next.count } });
     },
     retry() {
       setProblem(null);
@@ -120,28 +145,12 @@ async function readAhead(
       const all = await db.guide.where("bookId").equals(bookId).toArray();
       const parts = bestChain(all.filter((p) => p.version === GUIDE_VERSION));
       const index = parts.length;
-      const stretch = stretches[index];
-      if (!stretch || index >= wanted.current) {
+      if (!stretches[index] || index >= wanted.current) {
         // Nothing left to do. This is stopped as soon as the screen catches up.
         await wait(500, signal);
         continue;
       }
-      const passage = chapterText(chapters[stretch.chapter]!).slice(stretch.start, stretch.end);
-      const place = { ...stretch, index, bookId };
-      const blank = { entries: [], same: [], summary: "" };
-      if (!passage.trim()) {
-        await store(draft(blank, place, chapters, parts, { input: 0, output: 0 }).part);
-        continue;
-      }
-      const { answer, tokens } = await ask(GUIDE, { passage, known: knownFor(parts, passage) }, signal);
-      const { part, joins } = draft(answer ?? blank, place, chapters, parts, tokens);
-      const proven: Join[] = [];
-      for (const join of joins) {
-        const second = await ask(SAME, join.question, signal);
-        if (second.answer?.same) proven.push(join);
-        part.tokens = add(part.tokens, second.tokens);
-      }
-      await store({ ...settle(part, proven), ...(!answer && { skipped: true }) });
+      await store(await readNext(bookId, stretches, chapters, parts, (task, input) => ask(task, input, signal)));
     }
   };
   await alone(`guide:${bookId}`, read, signal);
@@ -162,10 +171,6 @@ async function retire(bookId: string) {
     await db.books.update(bookId, { guideSpent: old.map((p) => p.tokens).reduce(add, spent) });
     await db.guide.bulkDelete(old.map((p) => p.id));
   });
-}
-
-function add(a: Tokens, b: Tokens): Tokens {
-  return { input: a.input + b.input, output: a.output + b.output, cost: costOf([{ tokens: a }, { tokens: b }]) };
 }
 
 /** Asks, waiting and trying again if the AI is busy. Free plans only allow so many requests a minute. */

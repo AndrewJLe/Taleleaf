@@ -1,4 +1,5 @@
 import { NUMBERS, type Numbers } from "./chapter-names";
+import type { Order } from "./story";
 
 export const MODES = ["light", "yellow", "sunset", "dark"] as const;
 export type Mode = (typeof MODES)[number];
@@ -47,7 +48,12 @@ export interface Settings extends Record<Scale, number> {
   leaves: boolean;
   /** Whether those branches sway and let leaves fall. */
   leafMotion: boolean;
+  /** How people and places are listed. */
+  peopleOrder: Order;
+  placeOrder: Order;
 }
+
+export const ORDERS: readonly Order[] = ["most", "recent", "az", "met"];
 
 export const DEFAULTS: Settings = {
   mode: "light",
@@ -66,6 +72,8 @@ export const DEFAULTS: Settings = {
   numbers: "roman",
   leaves: true,
   leafMotion: true,
+  peopleOrder: "most",
+  placeOrder: "most",
 };
 
 /** Text size used to be saved as a step from 0 to 5. */
@@ -105,6 +113,8 @@ export function parseSettings(saved: string | null): Settings {
     numbers: one("numbers", NUMBERS),
     leaves: flag("leaves"),
     leafMotion: flag("leafMotion"),
+    peopleOrder: one("peopleOrder", ORDERS),
+    placeOrder: one("placeOrder", ORDERS),
   };
 }
 

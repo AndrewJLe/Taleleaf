@@ -3,9 +3,9 @@ import type { Chapter } from "./types";
 
 export const WORD = /[\p{L}\p{N}]+(?:[’'][\p{L}]+)*/gu;
 
-/** Lower case, with any possessive ending removed. */
+/** Lower case, with any possessive ending removed, and the same whichever apostrophe it's written with. */
 export function plain(word: string): string {
-  return word.toLowerCase().replace(/[’']s$/, "");
+  return word.toLowerCase().replace(/’/g, "'").replace(/'s$/, "");
 }
 
 export function wordsIn(text: string): Set<string> {

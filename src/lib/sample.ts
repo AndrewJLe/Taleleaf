@@ -1,4 +1,5 @@
 import { db } from "./db";
+import { GUIDE_VERSION } from "./guide";
 import type { Asked, GuidePart } from "./types";
 
 /**
@@ -50,11 +51,16 @@ export async function prepareSample(bookId: string): Promise<void> {
   if (book?.lastReadAt === null && book.place.chapter === 0) {
     await db.books.update(bookId, { place: SAMPLE.start, marker: SAMPLE.start });
   }
-  if (!book || book.guideOn !== undefined) return;
-  if ((await db.guide.where("bookId").equals(bookId).count()) > 0) return;
+  if (!book) return;
+  const parts = await db.guide.where("bookId").equals(bookId).toArray();
+  // One that came with an earlier version of the app is brought up to date, unless someone has carried on from it.
+  const old = isReadyMade(parts) && parts.some((p) => !p.ties || p.version !== GUIDE_VERSION);
+  if (!old && (parts.length > 0 || book.guideOn !== undefined)) return;
   const { guide } = await load();
   await db.transaction("rw", db.books, db.guide, async () => {
-    if (await db.books.get(bookId)) await db.guide.bulkPut(guide);
+    if (!(await db.books.get(bookId))) return;
+    if (old) await db.guide.bulkDelete(parts.map((p) => p.id));
+    await db.guide.bulkPut(guide);
   });
 }
 

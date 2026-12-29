@@ -53,13 +53,17 @@ account under **Settings** (the cog), which has steps for getting a key. Everyth
 The key is kept in the reader's browser. Requests go straight from there to the service, so TaleLeaf has no server that
 sees keys or book text, and `next.config.ts` stops pages from contacting anyone else.
 
-The guide reads the book once, in order, staying about 20 pages ahead of you. The AI must quote the book for every fact. The
-app finds that quote, hides the fact until you've read it, and drops facts whose quote isn't in the book or that use a
-name you haven't met. It can't tell when a real quote doesn't support what the AI says about it.
+The guide reads the book once, in order. It asks before each chapter, with a rough price, then stays a few pages ahead
+of you and only while you're reading. The AI must quote the book for every fact. The app finds that quote, hides the fact
+until you've read it, and drops facts whose quote isn't in the book or that use a name you haven't met.
+It can't tell when a real quote doesn't support what the AI says about it.
+
+Who people are, how they're connected and where they were last seen are worked out separately, from those facts alone.
+Each says which facts show it, and stays hidden until you've read them.
 
 Two entries are only joined as the same person with proof: the AI quotes the lines that show it, and a second, separate
 request has to agree that nothing else is a reasonable reading. If in doubt they stay apart. When the way guides are made
-improves, `GUIDE_VERSION` goes up and each open guide is remade in the background, which uses a little credit.
+improves, `GUIDE_VERSION` goes up and the app offers to make older guides again, with a price. They stay as they are until then.
 
 A question sends a few passages picked to suit it, plus what the guide knows. Nothing after your reading marker
 is sent. The AI may still recognise a famous book, so sentences that use a name you haven't met are left out.
@@ -80,6 +84,7 @@ is sent. The AI may still recognise a famous book, so sentences that use a name 
 - [x] 10. Front page: animated scenes that show the guide, Ask, notes and tidying up
 - [x] 11. The sample book works without an AI: a guide to its first four chapters and nine answered questions
 - [x] 12. The guide writes itself out as you read, folds away, and shows where each fact came from
+- [x] 13. People, places and story pages, with notes about anyone, anywhere or any chapter
 
 ## How it works
 
@@ -94,7 +99,11 @@ is sent. The AI may still recognise a famous book, so sentences that use a name 
 | `src/lib/db.ts`                 | Saves books, notes and your place                   |
 | `src/lib/marker.ts`             | Decides what counts as read                         |
 | `src/lib/guide.ts`              | Decides what the story guide may show, and when     |
-| `src/lib/use-guide.ts`          | Runs the guide a little ahead of the reader         |
+| `src/lib/use-guide.ts`          | Runs the guide, once the reader has agreed to it    |
+| `src/lib/pace.ts`               | Tells reading from scrolling, for the guide         |
+| `src/lib/read-stretch.ts`       | Has the AI read a few pages for the guide           |
+| `src/lib/details.ts`            | Works out roles and connections from known facts    |
+| `src/lib/story.ts`              | Sorts and links people and places for their pages   |
 | `src/lib/ask.ts`                | Picks what a question sends, and checks the answer  |
 | `src/lib/tidy.ts`               | Suggests changes to notes, and makes or undoes them |
 | `src/lib/ai/providers.ts`       | Talks to Gemini, Claude and OpenAI                  |
@@ -108,6 +117,7 @@ is sent. The AI may still recognise a famous book, so sentences that use a name 
 | `src/lib/sample.ts`             | The sample book's guide and answered questions      |
 | `src/components/ScrollText.tsx` | Shows the book as one long scroll                   |
 | `src/components/demos/`         | The animated scenes on the front page               |
+| `src/components/story/`         | The people, places and story pages                  |
 
 ## Sample book
 

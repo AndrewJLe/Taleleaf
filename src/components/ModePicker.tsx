@@ -36,6 +36,23 @@ const ICONS: Record<Mode, ReactNode> = {
   ),
 };
 
+export function ModeIcon({ mode }: { mode: Mode }) {
+  return (
+    <svg
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
+      fill="none"
+      strokeWidth="1.55"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      {ICONS[mode]}
+    </svg>
+  );
+}
+
 /** The four reading modes in a row, for the front page. */
 export function ModePicker() {
   const current = useMode();
@@ -56,18 +73,7 @@ export function ModePicker() {
             onChange={() => chooseMode(mode)}
           />
           <span className="sr-only">{MODE_NAMES[mode]}</span>
-          <svg
-            width="24"
-            height="24"
-            viewBox="0 0 24 24"
-            fill="none"
-            strokeWidth="1.55"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden
-          >
-            {ICONS[mode]}
-          </svg>
+          <ModeIcon mode={mode} />
         </label>
       ))}
     </fieldset>

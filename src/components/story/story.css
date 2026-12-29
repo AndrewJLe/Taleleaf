@@ -1,0 +1,39 @@
+/* A page's details fade in when something else is chosen. */
+.story-page {
+  animation: story-in 0.25s ease-out;
+}
+@keyframes story-in {
+  from {
+    opacity: 0;
+  }
+}
+.story-note {
+  animation: story-note 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes story-note {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.story-menu:popover-open {
+  animation: story-menu 0.18s ease-out;
+}
+@keyframes story-menu {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+/* Dots that lead the eye from a name to what's said about it. */
+.story-dots {
+  height: 2px;
+  background: radial-gradient(circle, var(--color-edge) 0.8px, transparent 1.1px) 0 0 / 9px 2px repeat-x;
+}
+@media (prefers-reduced-motion: reduce) {
+  .story-page,
+  .story-note,
+  .story-menu:popover-open {
+    animation: none;
+  }
+}

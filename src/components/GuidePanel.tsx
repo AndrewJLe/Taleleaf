@@ -7,7 +7,9 @@ import type { Note, Place, Stamped } from "@/lib/types";
 import type { GuideState } from "@/lib/use-guide";
 import { openAiSettings } from "./AiSettings";
 import { ConnectAi } from "./ConnectAi";
+import { dollars, GuideOffer } from "./GuideOffer";
 import { Problem } from "./Problem";
+import type { StoryTab } from "./story/parts";
 import { Learned, writingTime } from "./Typed";
 
 interface Props {
@@ -22,6 +24,8 @@ interface Props {
   onTrace: (fact: Fact | null) => void;
   /** The same, when it's chosen, which on a phone means showing the page again. */
   onShowTrace: (fact: Fact) => void;
+  /** Opens the full pages about people, places and the story. */
+  onOpenStory: (tab: StoryTab, id?: string) => void;
 }
 
 type Fact = Stamped & { chapter: number };
@@ -64,8 +68,8 @@ function useNews(facts: Fact[], opened: Place | null, onPage: (fact: Fact) => bo
 }
 
 export function GuidePanel(props: Props) {
-  const { state, page, notes, chapterTitle, onOpenPlace, onOpenNote, onTrace, onShowTrace } = props;
-  const { on, guide, parts, error, progress, readyMade, ended } = state;
+  const { state, page, notes, chapterTitle, onOpenPlace, onOpenNote, onTrace, onShowTrace, onOpenStory } = props;
+  const { on, guide, parts, error, progress, readyMade, catchingUp } = state;
   const { characters, places, reveals, story } = guide;
   const ai = useConnection();
   const panel = useRef<HTMLDivElement>(null);
@@ -77,14 +81,13 @@ export function GuidePanel(props: Props) {
   ];
   const news = useNews(facts, state.opened, onPage);
   if (on === undefined) return null;
-  if (parts.length === 0 && !(on && state.connected)) return <Invitation onStart={() => void state.setOn(true)} />;
+  if (parts.length === 0 && !catchingUp && !error) return <Invitation state={state} />;
 
   const fresh = facts.filter((fact) => fact.name !== null && onPage(fact)).sort((a, b) => a.at - b.at);
   const foldAll = (open: boolean) => {
     for (const fold of panel.current!.querySelectorAll("details")) fold.open = open;
   };
   const revealed = reveals.filter(onPage);
-  const behind = progress.done < progress.needed;
   const empty = characters.length + places.length + story.length === 0;
   const gaps = parts.filter((p) => p.skipped && p.chapter <= (story.at(-1)?.chapter ?? -1));
 
@@ -98,6 +101,7 @@ export function GuidePanel(props: Props) {
       onOpenNote={onOpenNote}
       news={news}
       onTrace={(fact) => onTrace(fact && onPage(fact) ? fact : null)}
+      onMore={() => onOpenStory(item.kind === "character" ? "people" : "places", item.id)}
     />
   );
 
@@ -123,7 +127,7 @@ export function GuidePanel(props: Props) {
               Connect an AI
             </button>
           </div>
-        ) : on && behind ? (
+        ) : catchingUp ? (
           <div className="mb-5">
             <p className="text-muted">
               {state.updating ? "Improving your guide" : "Catching up to your place"}: {progress.done} of{" "}
@@ -139,20 +143,7 @@ export function GuidePanel(props: Props) {
         ) : null}
       </div>
 
-      {readyMade && ended && (
-        <div className="mb-5 rounded-lg bg-notice px-4 py-3">
-          <p>
-            This ready-made guide ends with {chapterTitle(parts.at(-1)!.chapter)}.{" "}
-            {ai ? `${ai.name} can carry on from here.` : "To carry on, connect an AI of your own."}
-          </p>
-          <button
-            className="mt-1 min-h-11 font-semibold text-leaf hover:underline"
-            onClick={() => (ai ? void state.setOn(true) : openAiSettings())}
-          >
-            {ai ? "Carry on" : "Connect an AI"}
-          </button>
-        </div>
-      )}
+      <GuideOffer state={state} chapterTitle={chapterTitle} />
 
       {!on && !readyMade && (
         <div className="mb-5 rounded-lg bg-notice px-4 py-3">
@@ -166,7 +157,7 @@ export function GuidePanel(props: Props) {
         </div>
       )}
 
-      {(on || readyMade) && empty && !behind && !error && (
+      {(on || readyMade) && empty && !catchingUp && !state.ended && !error && (
         <p className="text-muted">Characters, places and events will show here once you’ve read about them.</p>
       )}
 
@@ -210,12 +201,18 @@ export function GuidePanel(props: Props) {
       )}
 
       {characters.length > 0 && (
-        <Section title="Characters">{<ul className="mt-1">{characters.map(entry)}</ul>}</Section>
+        <Section title="Characters" more="See everyone" onMore={() => onOpenStory("people")}>
+          <ul className="mt-1">{characters.map(entry)}</ul>
+        </Section>
       )}
-      {places.length > 0 && <Section title="Places">{<ul className="mt-1">{places.map(entry)}</ul>}</Section>}
+      {places.length > 0 && (
+        <Section title="Places" more="See all places" onMore={() => onOpenStory("places")}>
+          <ul className="mt-1">{places.map(entry)}</ul>
+        </Section>
+      )}
 
       {story.length > 0 && (
-        <Section title="Story so far">
+        <Section title="Story so far" more="See every chapter" onMore={() => onOpenStory("story")}>
           {[...story].reverse().map((part, i) => (
             <Fold key={part.chapter} open={i === 0} label={chapterTitle(part.chapter)}>
               <p className="pb-3.5">
@@ -263,7 +260,7 @@ export function GuidePanel(props: Props) {
   );
 }
 
-function Invitation({ onStart }: { onStart: () => void }) {
+function Invitation({ state }: { state: GuideState }) {
   const ai = useConnection();
   const pitch = (
     <>
@@ -280,17 +277,27 @@ function Invitation({ onStart }: { onStart: () => void }) {
       {pitch}
       <p className="mt-3 text-muted">
         This sends the book’s text to {ai.name}, made by {ai.company}, a few pages at a time. It uses your own key. It
-        stays about 20 pages ahead of you, so it doesn’t read a whole book you may not finish.
+        stays about three pages ahead while you read, and asks again when you start another chapter.
       </p>
-      <button className="btn-main mt-4" onClick={onStart}>
-        Start the guide
+      <button className="btn-main mt-4" onClick={() => void state.readOn()}>
+        Start the guide for {dollars(state.offer.cost)}
       </button>
     </div>
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
+function Section({
+  title,
+  more,
+  onMore,
+  children,
+}: {
+  title: string;
+  more?: string;
+  onMore?: () => void;
+  children: ReactNode;
+}) {
+  const section = (
     <details open className="group/section mb-1 open:mb-6">
       <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-leaf hover:underline [&::-webkit-details-marker]:hidden">
         <h2 className="font-semibold">{title}</h2>
@@ -298,6 +305,15 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       </summary>
       {children}
     </details>
+  );
+  if (!more) return section;
+  return (
+    <div className="relative">
+      {section}
+      <button className="absolute top-0 right-6 min-h-11 px-2 font-semibold hover:underline" onClick={onMore}>
+        {more}
+      </button>
+    </div>
   );
 }
 
@@ -309,9 +325,11 @@ function Entry({
   onOpenNote,
   news,
   onTrace,
+  onMore,
 }: Pick<Props, "chapterTitle" | "onOpenPlace" | "onOpenNote" | "notes" | "onTrace"> & {
   entry: GuideEntry;
   news: News;
+  onMore: () => void;
 }) {
   const last = entry.facts.at(-1);
   return (
@@ -326,6 +344,7 @@ function Entry({
                 last && news.has(keyOf(last)) ? "block overflow-hidden whitespace-nowrap" : "line-clamp-1"
               }`}
             >
+              {!last && entry.role}
               {last && <Learned text={last.text} lit={news.has(keyOf(last))} after={news.get(keyOf(last))} />}
             </span>
           </>
@@ -370,6 +389,9 @@ function Entry({
               </ul>
             </>
           )}
+          <button className="min-h-11 font-semibold text-leaf hover:underline" onClick={onMore}>
+            More about {entry.name.replace(/^(The|An?) /, (word) => word.toLowerCase())}
+          </button>
         </div>
       </Fold>
     </li>
@@ -403,9 +425,4 @@ function Arrow({ className }: { className: string }) {
       <path d="M1 1.5l5 5 5-5" />
     </svg>
   );
-}
-
-function dollars(amount: number): string {
-  if (amount === 0) return "nothing";
-  return amount < 0.01 ? "less than 1¢" : amount < 1 ? `about ${Math.round(amount * 100)}¢` : `$${amount.toFixed(2)}`;
 }

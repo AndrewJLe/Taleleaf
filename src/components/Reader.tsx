@@ -40,6 +40,8 @@ import { SelectionMenu } from "./SelectionMenu";
 import { ReadingSettings } from "./settings/ReadingSettings";
 import { SettingsMenu } from "./SettingsMenu";
 import { SidePanel, type Tab } from "./SidePanel";
+import type { StoryTab } from "./story/parts";
+import { StoryScreen } from "./story/StoryScreen";
 
 const GAP = 64;
 /** How much of the screen, at each side, turns the page when touched. */
@@ -83,6 +85,10 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
       ? "guide"
       : null,
   );
+  /** What the People, Places and Story pages opened with, while they cover the book. */
+  const [story, setStory] = useState<{ tab: StoryTab; id?: string } | null>(null);
+  /** A question to start from in Ask. */
+  const [question, setQuestion] = useState<{ text: string } | null>(null);
   const [passage, setPassage] = useState<PlacedPassage | null>(null);
   /** Selected text to ask about. */
   const [askAbout, setAskAbout] = useState<Passage | null>(null);
@@ -458,12 +464,14 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
   function openPlace(target: Place & { noteId?: string }) {
     if (!view || !inView(view, target)) return setGoing(target);
     if (target.noteId) pointOut(target.noteId);
+    setStory(null);
     showPage();
   }
 
   function goToPlace({ noteId, ...target }: Place & { noteId?: string }) {
     jump(target);
     setGoing(null);
+    setStory(null);
     if (noteId) pointOut(noteId);
     showPage();
   }
@@ -502,6 +510,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
   }
 
   useEffect(() => {
+    if (story) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
       if (event.target instanceof HTMLElement && event.target.closest("input, select, textarea, [popover], dialog"))
@@ -532,7 +541,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [hideBars, scrolling, settings.focus, turn]);
+  }, [hideBars, scrolling, settings.focus, story, turn]);
 
   function onTouchEnd(event: TouchEvent) {
     const from = touch.current;
@@ -546,327 +555,356 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
   }
 
   return (
-    <div className="relative flex h-dvh flex-col bg-page">
-      <header
-        className={`flex items-center justify-between gap-3 border-b border-line bg-panel px-4 py-2 sm:gap-4 sm:px-6 ${
-          focus ? `absolute inset-x-0 top-0 z-20 ${BAR} ${hidden ? "invisible -translate-y-3 opacity-0" : ""}` : ""
-        }`}
-      >
-        <div className="flex shrink-0 items-center gap-4 sm:min-w-0 sm:shrink">
-          <Link href="/library" className="flex min-h-11 shrink-0 items-center font-semibold text-leaf hover:underline">
-            Library
-          </Link>
-          <h1 className="hidden truncate font-semibold sm:block">{book.title}</h1>
-        </div>
-        <div className="flex min-w-0 items-center gap-1">
-          <ChapterMenu
-            titles={names}
-            current={place.chapter}
-            position={
-              scrolling
-                ? `${percent(place.offset / Math.max(1, book.chapterLengths[place.chapter]!))}% through`
-                : pages
-                  ? `Page ${page + 1} of ${pages.count}`
-                  : ""
-            }
-            marked={marker.chapter}
-            onPick={(index) => {
-              const next = { chapter: index, offset: 0 };
-              // Starting the next chapter when you've finished this one is just reading on.
-              if (index > marker.chapter && reached(marker, next, book.chapterLengths)) go(next);
-              else jump(next);
-            }}
-          />
-          <button
-            className="btn-quiet shrink-0 max-sm:hidden"
-            aria-expanded={tab === "guide"}
-            onClick={() => setTab(tab === "guide" ? null : "guide")}
-          >
-            Guide
-          </button>
-          <button
-            className="btn-quiet shrink-0 max-sm:hidden"
-            aria-expanded={tab === "ask"}
-            onClick={() => setTab(tab === "ask" ? null : "ask")}
-          >
-            Ask
-          </button>
-          <button
-            className="btn-quiet shrink-0 max-sm:hidden"
-            aria-expanded={tab === "notes"}
-            onClick={() => setTab(tab === "notes" ? null : "notes")}
-          >
-            Notes
-            {notes.length > 0 && <span className="ml-1.5 font-normal text-muted">{notes.length}</span>}
-          </button>
-          <ReadingSettings />
-          <SettingsMenu reading />
-        </div>
-      </header>
-
-      <div className="flex min-h-0 flex-1">
-        <div
-          className="relative isolate flex min-w-0 flex-1 flex-col"
-          onWheel={scrolling ? hideBars : undefined}
-          onTouchMove={scrolling ? hideBars : undefined}
+    <>
+      <div inert={story !== null} className={`relative flex h-dvh flex-col bg-page ${story ? "invisible" : ""}`}>
+        <header
+          className={`flex items-center justify-between gap-3 border-b border-line bg-panel px-4 py-2 sm:gap-4 sm:px-6 ${
+            focus ? `absolute inset-x-0 top-0 z-20 ${BAR} ${hidden ? "invisible -translate-y-3 opacity-0" : ""}` : ""
+          }`}
         >
-          <Leaves column={width + 50} quiet />
-          {returnTo && (
-            <div
-              // Slides out from under the top bar while that covers the page.
-              className={`z-10 flex flex-wrap items-center justify-center gap-x-5 border-b border-line bg-notice px-4 py-1 text-center ${
-                focus ? `${BAR} ${hidden ? "" : "translate-y-[61px]"}` : ""
-              }`}
+          <div className="flex shrink-0 items-center gap-4 sm:min-w-0 sm:shrink">
+            <Link
+              href="/library"
+              className="flex min-h-11 shrink-0 items-center font-semibold text-leaf hover:underline"
             >
-              <span>
-                {elsewhere
-                  ? "You’ve been reading this on another device."
-                  : ahead
-                    ? "You’ve skipped ahead, so this doesn’t count as read."
-                    : "You’ve moved away from your place."}
-              </span>
-              <span className="flex gap-1">
-                <button
-                  className="min-h-11 rounded-lg px-3 font-semibold text-leaf hover:underline"
-                  onClick={() => {
-                    setPlace(returnTo);
-                    setReturnTo(null);
-                  }}
-                >
-                  {elsewhere ? "Go to that page" : "Return to your place"}
-                </button>
-                <button
-                  className="min-h-11 rounded-lg px-3 hover:underline"
-                  onClick={() => readFrom(place, ahead && view ? view.to : undefined)}
-                >
-                  {ahead ? "I’ve read up to here" : "Read from here"}
-                </button>
-              </span>
-            </div>
-          )}
-          {scrolling ? (
-            <ScrollText
-              frame={frame}
-              chapters={chapters}
-              place={place}
-              highlights={highlights}
-              activeId={activeId}
-              traced={traced}
-              style={textStyle}
-              onPointerDown={onPointerDown}
-              onClick={onTextClick}
-              onLeave={(top) => {
-                leftAt.current = top;
+              Library
+            </Link>
+            <h1 className="hidden truncate font-semibold sm:block">{book.title}</h1>
+          </div>
+          <div className="flex min-w-0 items-center gap-1">
+            <ChapterMenu
+              titles={names}
+              current={place.chapter}
+              position={
+                scrolling
+                  ? `${percent(place.offset / Math.max(1, book.chapterLengths[place.chapter]!))}% through`
+                  : pages
+                    ? `Page ${page + 1} of ${pages.count}`
+                    : ""
+              }
+              marked={marker.chapter}
+              onPick={(index) => {
+                const next = { chapter: index, offset: 0 };
+                // Starting the next chapter when you've finished this one is just reading on.
+                if (index > marker.chapter && reached(marker, next, book.chapterLengths)) go(next);
+                else jump(next);
               }}
-              onView={onView}
             />
-          ) : (
-            <main
-              className={`flex min-h-0 flex-1 touch-manipulation justify-center px-6 pt-8 sm:pt-12 ${focus ? "pb-6 sm:pb-10" : "pb-2"}`}
-              onPointerDown={onPointerDown}
-              onClick={onTextClick}
+            <button
+              className="btn-quiet shrink-0 max-sm:hidden"
+              aria-expanded={tab === "guide"}
+              onClick={() => setTab(tab === "guide" ? null : "guide")}
             >
+              Guide
+            </button>
+            <button
+              className="btn-quiet shrink-0 max-sm:hidden"
+              aria-expanded={tab === "ask"}
+              onClick={() => setTab(tab === "ask" ? null : "ask")}
+            >
+              Ask
+            </button>
+            <button
+              className="btn-quiet shrink-0 max-sm:hidden"
+              aria-expanded={tab === "notes"}
+              onClick={() => setTab(tab === "notes" ? null : "notes")}
+            >
+              Notes
+              {notes.length > 0 && <span className="ml-1.5 font-normal text-muted">{notes.length}</span>}
+            </button>
+            <ReadingSettings />
+            <SettingsMenu reading />
+          </div>
+        </header>
+
+        <div className="flex min-h-0 flex-1">
+          <div
+            className="relative isolate flex min-w-0 flex-1 flex-col"
+            onWheel={scrolling ? hideBars : undefined}
+            onTouchMove={scrolling ? hideBars : undefined}
+          >
+            <Leaves column={width + 50} quiet />
+            {returnTo && (
               <div
-                ref={frame}
-                className="h-full w-full overflow-clip"
-                style={{ maxWidth: width }}
-                onTouchStart={(e) => {
-                  const t = e.touches.length === 1 ? e.touches[0] : undefined;
-                  touch.current = t ? { x: t.clientX, y: t.clientY } : null;
+                // Slides out from under the top bar while that covers the page.
+                className={`z-10 flex flex-wrap items-center justify-center gap-x-5 border-b border-line bg-notice px-4 py-1 text-center ${
+                  focus ? `${BAR} ${hidden ? "" : "translate-y-[61px]"}` : ""
+                }`}
+              >
+                <span>
+                  {elsewhere
+                    ? "You’ve been reading this on another device."
+                    : ahead
+                      ? "You’ve skipped ahead, so this doesn’t count as read."
+                      : "You’ve moved away from your place."}
+                </span>
+                <span className="flex gap-1">
+                  <button
+                    className="min-h-11 rounded-lg px-3 font-semibold text-leaf hover:underline"
+                    onClick={() => {
+                      setPlace(returnTo);
+                      setReturnTo(null);
+                    }}
+                  >
+                    {elsewhere ? "Go to that page" : "Return to your place"}
+                  </button>
+                  <button
+                    className="min-h-11 rounded-lg px-3 hover:underline"
+                    onClick={() => readFrom(place, ahead && view ? view.to : undefined)}
+                  >
+                    {ahead ? "I’ve read up to here" : "Read from here"}
+                  </button>
+                </span>
+              </div>
+            )}
+            {scrolling ? (
+              <ScrollText
+                frame={frame}
+                chapters={chapters}
+                place={place}
+                highlights={highlights}
+                activeId={activeId}
+                traced={traced}
+                style={textStyle}
+                onPointerDown={onPointerDown}
+                onClick={onTextClick}
+                onLeave={(top) => {
+                  leftAt.current = top;
                 }}
-                onTouchEnd={onTouchEnd}
+                onView={onView}
+              />
+            ) : (
+              <main
+                className={`flex min-h-0 flex-1 touch-manipulation justify-center px-6 pt-8 sm:pt-12 ${focus ? "pb-6 sm:pb-10" : "pb-2"}`}
+                onPointerDown={onPointerDown}
+                onClick={onTextClick}
               >
                 <div
-                  ref={flow}
-                  data-chapter={place.chapter}
-                  className="wrap-break-word"
-                  style={{
-                    ...textStyle,
-                    height: size.height || undefined,
-                    columnWidth: size.width || undefined,
-                    columnGap: GAP,
-                    columnFill: "auto",
-                    transform: `translateX(${-page * (size.width + GAP)}px)`,
-                    transition: turning?.chapter === place.chapter ? `transform ${TURN}ms ${EASE}` : undefined,
-                    visibility: pages ? "visible" : "hidden",
+                  ref={frame}
+                  className="h-full w-full overflow-clip"
+                  style={{ maxWidth: width }}
+                  onTouchStart={(e) => {
+                    const t = e.touches.length === 1 ? e.touches[0] : undefined;
+                    touch.current = t ? { x: t.clientX, y: t.clientY } : null;
                   }}
+                  onTouchEnd={onTouchEnd}
                 >
-                  <ChapterText
-                    chapter={chapter}
-                    notes={highlights.get(place.chapter) ?? NO_HIGHLIGHTS}
-                    activeId={activeId}
-                    traced={traced?.chapter === place.chapter ? traced : null}
-                  />
+                  <div
+                    ref={flow}
+                    data-chapter={place.chapter}
+                    className="wrap-break-word"
+                    style={{
+                      ...textStyle,
+                      height: size.height || undefined,
+                      columnWidth: size.width || undefined,
+                      columnGap: GAP,
+                      columnFill: "auto",
+                      transform: `translateX(${-page * (size.width + GAP)}px)`,
+                      transition: turning?.chapter === place.chapter ? `transform ${TURN}ms ${EASE}` : undefined,
+                      visibility: pages ? "visible" : "hidden",
+                    }}
+                  >
+                    <ChapterText
+                      chapter={chapter}
+                      notes={highlights.get(place.chapter) ?? NO_HIGHLIGHTS}
+                      activeId={activeId}
+                      traced={traced?.chapter === place.chapter ? traced : null}
+                    />
+                  </div>
                 </div>
-              </div>
-            </main>
-          )}
+              </main>
+            )}
 
-          {cutOff && (
-            <p
-              role="status"
-              className="pointer-events-none absolute bottom-3 left-1/2 z-20 -translate-x-1/2 rounded-full bg-ink px-4 py-2 text-sm whitespace-nowrap text-page"
+            {cutOff && (
+              <p
+                role="status"
+                className="pointer-events-none absolute bottom-3 left-1/2 z-20 -translate-x-1/2 rounded-full bg-ink px-4 py-2 text-sm whitespace-nowrap text-page"
+              >
+                The last lines you saw are on the next page
+              </p>
+            )}
+            <nav
+              aria-label="Pages"
+              className={`mx-auto flex w-full items-center gap-3 px-3 py-1 sm:px-6 sm:py-3 ${scrolling ? "justify-center" : "justify-between"} ${
+                focus
+                  ? `absolute inset-x-0 bottom-0 z-10 border-t border-line bg-panel max-sm:bottom-14 sm:px-[max(1.5rem,calc(50%-20rem))] ${BAR} ${hidden ? "invisible translate-y-3 opacity-0" : ""}`
+                  : "max-w-[688px]"
+              }`}
             >
-              The last lines you saw are on the next page
-            </p>
-          )}
-          <nav
-            aria-label="Pages"
-            className={`mx-auto flex w-full items-center gap-3 px-3 py-1 sm:px-6 sm:py-3 ${scrolling ? "justify-center" : "justify-between"} ${
-              focus
-                ? `absolute inset-x-0 bottom-0 z-10 border-t border-line bg-panel max-sm:bottom-14 sm:px-[max(1.5rem,calc(50%-20rem))] ${BAR} ${hidden ? "invisible translate-y-3 opacity-0" : ""}`
-                : "max-w-[688px]"
-            }`}
-          >
-            {!scrolling && <TurnButton label="Previous" disabled={atStart} onClick={() => turn(-1)} />}
-            <MarkerPanel
-              chapterTitle={chapterTitle(marker.chapter)}
-              percent={percent(progress(book.chapterLengths, marker))}
-              onThisPage={markerHere}
-              onGo={() => readFrom(markerSpot)}
-              onMoveHere={() => {
-                if (view) readFrom(place, view.to);
-              }}
-            >
-              {scrolling && scrolled && (
-                <>
-                  {percent(scrolled.to.offset / Math.max(1, book.chapterLengths[scrolled.to.chapter]!))}% of chapter
-                  <span className="mx-1.5" aria-hidden>
-                    ·
-                  </span>
-                  {percent(progress(book.chapterLengths, scrolled.to))}% of book
-                </>
-              )}
-              {pages && !scrolling && (
-                <>
-                  Page {page + 1} of {pages.count}
-                  <span className="hidden sm:inline"> in this chapter</span>
-                  <span className="mx-1.5" aria-hidden>
-                    ·
-                  </span>
-                  {percent(progress(book.chapterLengths, { chapter: place.chapter, offset: pages.endOf(page) }))}%
-                  <span className="hidden sm:inline"> of book</span>
-                </>
-              )}
-            </MarkerPanel>
-            {!scrolling && <TurnButton label="Next" disabled={atEnd} onClick={() => turn(1)} />}
-          </nav>
-        </div>
-        <SidePanel
-          tab={tab}
-          onTab={setTab}
-          onClose={() => setTab(null)}
-          guide={
-            <GuidePanel
-              state={guide}
-              page={
-                view && {
-                  chapter: view.from.chapter,
-                  start: view.from.offset,
-                  end: view.to.chapter === view.from.chapter ? view.to.offset : book.chapterLengths[view.from.chapter]!,
+              {!scrolling && <TurnButton label="Previous" disabled={atStart} onClick={() => turn(-1)} />}
+              <MarkerPanel
+                chapterTitle={chapterTitle(marker.chapter)}
+                percent={percent(progress(book.chapterLengths, marker))}
+                onThisPage={markerHere}
+                onGo={() => readFrom(markerSpot)}
+                onMoveHere={() => {
+                  if (view) readFrom(place, view.to);
+                }}
+              >
+                {scrolling && scrolled && (
+                  <>
+                    {percent(scrolled.to.offset / Math.max(1, book.chapterLengths[scrolled.to.chapter]!))}% of chapter
+                    <span className="mx-1.5" aria-hidden>
+                      ·
+                    </span>
+                    {percent(progress(book.chapterLengths, scrolled.to))}% of book
+                  </>
+                )}
+                {pages && !scrolling && (
+                  <>
+                    Page {page + 1} of {pages.count}
+                    <span className="hidden sm:inline"> in this chapter</span>
+                    <span className="mx-1.5" aria-hidden>
+                      ·
+                    </span>
+                    {percent(progress(book.chapterLengths, { chapter: place.chapter, offset: pages.endOf(page) }))}%
+                    <span className="hidden sm:inline"> of book</span>
+                  </>
+                )}
+              </MarkerPanel>
+              {!scrolling && <TurnButton label="Next" disabled={atEnd} onClick={() => turn(1)} />}
+            </nav>
+          </div>
+          <SidePanel
+            tab={tab}
+            onTab={setTab}
+            onClose={() => setTab(null)}
+            guide={
+              <GuidePanel
+                state={guide}
+                page={
+                  view && {
+                    chapter: view.from.chapter,
+                    start: view.from.offset,
+                    end:
+                      view.to.chapter === view.from.chapter ? view.to.offset : book.chapterLengths[view.from.chapter]!,
+                  }
                 }
-              }
-              notes={notes}
-              chapterTitle={chapterTitle}
-              onOpenPlace={openPlace}
-              onOpenNote={openNote}
-              onTrace={(fact) => {
-                if (!pinned.current) trace(fact);
-              }}
-              onShowTrace={(fact) => {
-                trace(fact);
-                clearTimeout(pinned.current);
-                pinned.current = setTimeout(() => {
-                  pinned.current = undefined;
-                  setTraced(null);
-                }, 3000);
-                showPage();
-              }}
-            />
-          }
-          ask={
-            <AskPanel
-              open={tab === "ask"}
-              book={book}
-              chapters={chapters}
-              marker={marker}
-              guide={guide.guide}
-              about={askAbout}
-              onDropAbout={() => setAskAbout(null)}
-              chapterTitle={chapterTitle}
-              onOpenPlace={openPlace}
-              onSaveNote={(text) =>
-                addNote({
-                  bookId: book.id,
-                  chapter: place.chapter,
-                  start: place.offset,
-                  end: place.offset,
-                  quote: "",
-                  text,
-                })
-              }
-            />
-          }
-          notes={
-            <NotesPanel
-              book={book}
-              chapters={chapters}
-              marker={marker}
-              guide={guide.guide}
-              onOpenPlace={openPlace}
-              open={tab === "notes"}
-              notes={notes}
-              chapterTitle={chapterTitle}
-              passage={passage}
-              onDropPassage={() => setPassage(null)}
-              onAdd={addFromPanel}
-              onOpenNote={openNote}
-              activeId={activeId}
-            />
-          }
-        />
-      </div>
+                notes={notes}
+                chapterTitle={chapterTitle}
+                onOpenPlace={openPlace}
+                onOpenNote={openNote}
+                onTrace={(fact) => {
+                  if (!pinned.current) trace(fact);
+                }}
+                onOpenStory={(tab, id) => setStory({ tab, id })}
+                onShowTrace={(fact) => {
+                  trace(fact);
+                  clearTimeout(pinned.current);
+                  pinned.current = setTimeout(() => {
+                    pinned.current = undefined;
+                    setTraced(null);
+                  }, 3000);
+                  showPage();
+                }}
+              />
+            }
+            ask={
+              <AskPanel
+                open={tab === "ask"}
+                book={book}
+                chapters={chapters}
+                marker={marker}
+                guide={guide.guide}
+                about={askAbout}
+                start={question}
+                onDropAbout={() => setAskAbout(null)}
+                chapterTitle={chapterTitle}
+                onOpenPlace={openPlace}
+                onSaveNote={(text) =>
+                  addNote({
+                    bookId: book.id,
+                    chapter: place.chapter,
+                    start: place.offset,
+                    end: place.offset,
+                    quote: "",
+                    text,
+                  })
+                }
+              />
+            }
+            notes={
+              <NotesPanel
+                book={book}
+                chapters={chapters}
+                marker={marker}
+                guide={guide.guide}
+                onOpenPlace={openPlace}
+                open={tab === "notes"}
+                notes={notes}
+                chapterTitle={chapterTitle}
+                passage={passage}
+                onDropPassage={() => setPassage(null)}
+                onAdd={addFromPanel}
+                onOpenNote={openNote}
+                activeId={activeId}
+              />
+            }
+          />
+        </div>
 
-      {/* Selecting text on a phone swaps the tabs for what can be done with it, in the same place. */}
-      <div
-        className={
-          focus
-            ? "pointer-events-none absolute inset-x-0 bottom-0 z-20 h-14 *:pointer-events-auto"
-            : "relative shrink-0"
-        }
-      >
-        <PhoneTabs
-          tab={tab}
-          onTab={setTab}
-          className={focus ? `${BAR} ${hidden ? "invisible translate-y-3 opacity-0" : ""}` : ""}
-        />
-        <SelectionMenu
-          frame={frame}
-          read={readPassage}
-          onHighlight={(picked) => void highlight(picked).catch(console.error)}
-          onNote={(picked) => {
-            setPassage(picked);
-            setTab("notes");
-          }}
-          onAsk={(picked) => {
-            setAskAbout(picked);
+        {/* Selecting text on a phone swaps the tabs for what can be done with it, in the same place. */}
+        <div
+          className={
+            focus
+              ? "pointer-events-none absolute inset-x-0 bottom-0 z-20 h-14 *:pointer-events-auto"
+              : "relative shrink-0"
+          }
+        >
+          <PhoneTabs
+            tab={tab}
+            onTab={setTab}
+            className={focus ? `${BAR} ${hidden ? "invisible translate-y-3 opacity-0" : ""}` : ""}
+          />
+          <SelectionMenu
+            frame={frame}
+            read={readPassage}
+            onHighlight={(picked) => void highlight(picked).catch(console.error)}
+            onNote={(picked) => {
+              setPassage(picked);
+              setTab("notes");
+            }}
+            onAsk={(picked) => {
+              setAskAbout(picked);
+              setTab("ask");
+            }}
+          />
+        </div>
+        {hidden && hint === "showing" && (
+          <p
+            role="status"
+            className="pointer-events-none absolute bottom-6 left-1/2 z-10 -translate-x-1/2 rounded-full bg-ink px-4 py-2 text-sm whitespace-nowrap text-page"
+          >
+            <span className="pointer-coarse:hidden">Click the page or press Esc for the bars</span>
+            <span className="hidden pointer-coarse:inline">Tap the page for the bars</span>
+          </p>
+        )}
+      </div>
+      {story && (
+        <StoryScreen
+          bookId={book.id}
+          chapters={chapters}
+          marker={marker}
+          place={place}
+          state={guide}
+          notes={notes}
+          names={names}
+          start={story}
+          onClose={() => setStory(null)}
+          onOpenPlace={openPlace}
+          onOpenNote={openNote}
+          onGoToChapter={(index) => goToPlace({ chapter: index, offset: 0 })}
+          onAsk={(text) => {
+            setStory(null);
+            setQuestion({ text });
             setTab("ask");
           }}
         />
-      </div>
-      {hidden && hint === "showing" && (
-        <p
-          role="status"
-          className="pointer-events-none absolute bottom-6 left-1/2 z-10 -translate-x-1/2 rounded-full bg-ink px-4 py-2 text-sm whitespace-nowrap text-page"
-        >
-          <span className="pointer-coarse:hidden">Click the page or press Esc for the bars</span>
-          <span className="hidden pointer-coarse:inline">Tap the page for the bars</span>
-        </p>
       )}
       {going && (
         <GoToPassage where={chapterTitle(going.chapter)} onGo={() => goToPlace(going)} onStay={() => setGoing(null)} />
       )}
-    </div>
+    </>
   );
 }
 

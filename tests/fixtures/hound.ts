@@ -15,7 +15,19 @@ interface Told {
   facts: [fact: string, quote: string][];
 }
 
-export const STRETCHES: { summary: string; told: Told[] }[] = [
+/** Who someone is and what they're up to, for the People, Places and Story pages. Again, each with its proof. */
+interface More {
+  who: string;
+  role?: [text: string, quote: string];
+  deed?: [text: string, quote: string];
+  seen?: [place: string, quote: string];
+  died?: string;
+}
+
+/** Two people, what the second is to the first, what the first is to the second, and the proof. */
+type Tied = [a: string, b: string, ofB: string, ofA: string, quote: string];
+
+export const STRETCHES: { summary: string; told: Told[]; more?: More[]; ties?: Tied[] }[] = [
   // The dedication isn't part of the story.
   { summary: "", told: [] },
   // Chapter I
@@ -60,6 +72,27 @@ export const STRETCHES: { summary: string; told: Told[] }[] = [
           ],
         ],
       },
+    ],
+    more: [
+      {
+        who: "mortimer",
+        role: ["Owner of the walking stick", "To James Mortimer, M.R.C.S., from his friends of the C.C.H."],
+        deed: ["leaves a walking stick behind", "we have been so unfortunate as to miss him"],
+      },
+      { who: "holmes", deed: ["studies the walking stick", "It gives us the basis for several deductions"] },
+      {
+        who: "watson",
+        deed: ["guesses wrong", "I am afraid, my dear Watson, that most of your conclusions were erroneous"],
+      },
+    ],
+    ties: [
+      [
+        "holmes",
+        "mortimer",
+        "Called while Holmes was out",
+        "Was out when Dr. Mortimer called",
+        "we have been so unfortunate as to miss him",
+      ],
     ],
   },
   {
@@ -106,6 +139,33 @@ export const STRETCHES: { summary: string; told: Told[] }[] = [
           ],
         ],
       },
+    ],
+    more: [
+      { who: "holmes", role: ["The detective", "Sherlock Holmes, the specialist in crime"] },
+      { who: "watson", role: ["Holmes’s friend, who tells the story", "No, this is my friend Dr. Watson"] },
+      {
+        who: "mortimer",
+        role: ["A country doctor from Dartmoor", "M.R.C.S., 1882, Grimpen, Dartmoor, Devon"],
+        deed: ["comes for help", "I am suddenly confronted with a most serious and extraordinary problem"],
+      },
+      { who: "dartmoor", role: ["A part of Devon", "M.R.C.S., 1882, Grimpen, Dartmoor, Devon"] },
+      {
+        who: "grimpen",
+        role: [
+          "One of Dr. Mortimer’s parishes",
+          "Medical Officer for the parishes of Grimpen, Thorsley, and High Barrow",
+        ],
+      },
+    ],
+    ties: [
+      ["holmes", "watson", "Holmes’s friend", "Dr. Watson’s friend", "No, this is my friend Dr. Watson"],
+      [
+        "holmes",
+        "mortimer",
+        "Came to Holmes for help",
+        "Was asked for help by Dr. Mortimer",
+        "I am suddenly confronted with a most serious and extraordinary problem",
+      ],
     ],
   },
   // Chapter II
@@ -165,6 +225,52 @@ export const STRETCHES: { summary: string; told: Told[] }[] = [
         ],
       },
     ],
+    more: [
+      {
+        who: "mortimer",
+        role: ["Sir Charles’s friend and doctor", "I was his personal friend as well as his medical attendant"],
+        deed: ["reads out the legend", "it is a statement of a certain legend which runs in the Baskerville family"],
+      },
+      {
+        who: "charles",
+        role: [
+          "Dr. Mortimer’s friend and patient, now dead",
+          "I was his personal friend as well as his medical attendant",
+        ],
+        died: "whose sudden and tragic death some three months ago created so much excitement in Devonshire",
+      },
+      {
+        who: "hugo",
+        role: [
+          "A cruel Baskerville of long ago",
+          "a certain wanton and cruel humour which made his name a byword through the West",
+        ],
+        deed: ["carries off a farmer’s daughter", "stole down upon the farm and carried off the maiden"],
+      },
+      {
+        who: "hall",
+        role: [
+          "The Baskerville family’s home",
+          "homeward across the moor, there being three leagues betwixt the Hall and her father’s farm",
+        ],
+      },
+      {
+        who: "dartmoor",
+        role: [
+          "The moor around Baskerville Hall",
+          "homeward across the moor, there being three leagues betwixt the Hall and her father’s farm",
+        ],
+      },
+    ],
+    ties: [
+      [
+        "charles",
+        "mortimer",
+        "Sir Charles’s friend and doctor",
+        "Dr. Mortimer’s friend and patient",
+        "I was his personal friend as well as his medical attendant",
+      ],
+    ],
   },
   {
     summary:
@@ -210,6 +316,33 @@ export const STRETCHES: { summary: string; told: Told[] }[] = [
         name: "Sherlock Holmes",
         facts: [["Isn’t impressed by the legend.", "To a collector of fairy tales"]],
       },
+    ],
+    more: [
+      {
+        who: "hugo",
+        deed: ["dies in the legend", "the thing tore the throat out of Hugo Baskerville"],
+        seen: ["dartmoor", "the thing tore the throat out of Hugo Baskerville"],
+        died: "the thing tore the throat out of Hugo Baskerville",
+      },
+      {
+        who: "hound",
+        role: [
+          "The beast in the Baskerville legend",
+          "a great, black beast, shaped like a hound, yet larger than any hound",
+        ],
+        deed: ["kills Hugo in the legend", "the thing tore the throat out of Hugo Baskerville"],
+        seen: ["dartmoor", "the thing tore the throat out of Hugo Baskerville"],
+      },
+      { who: "holmes", deed: ["calls it a fairy tale", "To a collector of fairy tales"] },
+    ],
+    ties: [
+      [
+        "hugo",
+        "hound",
+        "Killed Hugo, in the legend",
+        "Killed by the hound, in the legend",
+        "the thing tore the throat out of Hugo Baskerville",
+      ],
     ],
   },
   {
@@ -286,6 +419,37 @@ export const STRETCHES: { summary: string; told: Told[] }[] = [
         ],
       },
     ],
+    more: [
+      {
+        who: "charles",
+        deed: ["is found dead", "it was at the far end of it that his body was discovered"],
+        seen: ["alley", "it was at the far end of it that his body was discovered"],
+      },
+      {
+        who: "barrymore",
+        role: ["The butler at Baskerville Hall", "the husband acting as butler and the wife as housekeeper"],
+        deed: ["finds the body", "it was at the far end of it that his body was discovered"],
+        seen: ["hall", "the husband acting as butler and the wife as housekeeper"],
+      },
+      {
+        who: "murphy",
+        role: ["A horse dealer on the moor", "One Murphy, a gipsy horse-dealer, was on the moor at no great distance"],
+        deed: ["hears cries", "He declares that he heard cries but is unable to state from what direction they came"],
+        seen: ["dartmoor", "One Murphy, a gipsy horse-dealer, was on the moor at no great distance"],
+      },
+      { who: "henry", role: ["Sir Charles’s nephew", "The young man when last heard of was in America"] },
+      { who: "alley", role: ["A walk at Baskerville Hall", "there is a gate which leads out on to the moor"] },
+    ],
+    ties: [
+      [
+        "charles",
+        "barrymore",
+        "Sir Charles’s butler",
+        "Barrymore’s employer",
+        "the husband acting as butler and the wife as housekeeper",
+      ],
+      ["charles", "henry", "Sir Charles’s nephew", "Henry’s uncle", "The young man when last heard of was in America"],
+    ],
   },
   {
     summary:
@@ -309,6 +473,12 @@ export const STRETCHES: { summary: string; told: Told[] }[] = [
         who: "frankland",
         name: "Mr. Frankland",
         facts: [["A neighbour on the moor, at Lafter Hall.", "With the exception of Mr. Frankland, of Lafter Hall"]],
+      },
+      {
+        who: "lafter",
+        name: "Lafter Hall",
+        place: true,
+        facts: [["Where Mr. Frankland lives.", "With the exception of Mr. Frankland, of Lafter Hall"]],
       },
       {
         who: "stapleton",
@@ -353,6 +523,44 @@ export const STRETCHES: { summary: string; told: Told[] }[] = [
           ],
         ],
       },
+    ],
+    more: [
+      { who: "mortimer", deed: ["saw a giant hound’s footprints", "they were the footprints of a gigantic hound"] },
+      {
+        who: "frankland",
+        role: ["A neighbour at Lafter Hall", "With the exception of Mr. Frankland, of Lafter Hall"],
+        seen: ["lafter", "With the exception of Mr. Frankland, of Lafter Hall"],
+      },
+      { who: "lafter", role: ["Mr. Frankland’s house", "With the exception of Mr. Frankland, of Lafter Hall"] },
+      {
+        who: "stapleton",
+        role: ["A naturalist on the moor", "and Mr. Stapleton, the naturalist"],
+        deed: ["worries about Sir Charles", "a mutual friend who was much concerned at his state of health"],
+        seen: ["dartmoor", "and Mr. Stapleton, the naturalist"],
+      },
+    ],
+    ties: [
+      [
+        "charles",
+        "stapleton",
+        "Sir Charles’s friend",
+        "Mr. Stapleton’s friend",
+        "a mutual friend who was much concerned at his state of health",
+      ],
+      [
+        "charles",
+        "frankland",
+        "Sir Charles’s neighbour",
+        "Mr. Frankland’s neighbour",
+        "With the exception of Mr. Frankland, of Lafter Hall",
+      ],
+      [
+        "mortimer",
+        "stapleton",
+        "Dr. Mortimer’s friend",
+        "Mr. Stapleton’s friend",
+        "a mutual friend who was much concerned at his state of health",
+      ],
     ],
   },
   // Chapter III
@@ -405,6 +613,22 @@ export const STRETCHES: { summary: string; told: Told[] }[] = [
         ],
       },
     ],
+    more: [
+      {
+        who: "henry",
+        role: ["Heir to Baskerville Hall", "On the death of Sir Charles we inquired for this young gentleman"],
+        deed: ["is on his way to London", "who arrives at Waterloo Station"],
+      },
+      {
+        who: "charles",
+        role: ["Sir Henry’s uncle, now dead", "On the death of Sir Charles we inquired for this young gentleman"],
+      },
+      { who: "hound", deed: ["has been seen by others", "it was a huge creature, luminous, ghastly, and spectral"] },
+      {
+        who: "mortimer",
+        deed: ["asks what to do about the heir", "By advising me as to what I should do with Sir Henry Baskerville"],
+      },
+    ],
   },
   {
     summary:
@@ -446,6 +670,40 @@ export const STRETCHES: { summary: string; told: Told[] }[] = [
           ["Smokes and shuts himself away to think.", "seclusion and solitude were very necessary for my friend"],
         ],
       },
+      {
+        who: "baker",
+        name: "Baker Street",
+        place: true,
+        facts: [["Where Holmes and Watson live.", "did not return to Baker Street until evening"]],
+      },
+    ],
+    more: [
+      {
+        who: "rodger",
+        role: ["Sir Charles’s brother, the black sheep", "Rodger, was the black sheep of the family"],
+        died: "fled to Central America, and died there in 1876 of yellow fever",
+      },
+      {
+        who: "holmes",
+        deed: ["shuts himself away to think", "seclusion and solitude were very necessary for my friend"],
+        seen: ["baker", "did not return to Baker Street until evening"],
+      },
+      {
+        who: "watson",
+        deed: ["spends the day at his club", "I therefore spent the day at my club"],
+        seen: ["baker", "did not return to Baker Street until evening"],
+      },
+      { who: "baker", role: ["Where Holmes and Watson live", "did not return to Baker Street until evening"] },
+    ],
+    ties: [
+      [
+        "charles",
+        "rodger",
+        "Sir Charles’s youngest brother",
+        "Rodger’s eldest brother",
+        "the youngest of three brothers of whom poor Sir Charles was the elder",
+      ],
+      ["henry", "rodger", "Henry’s uncle", "Rodger’s nephew", "is the father of this lad Henry"],
     ],
   },
   {
@@ -479,6 +737,20 @@ export const STRETCHES: { summary: string; told: Told[] }[] = [
           ],
           ["Holmes thinks he was waiting for someone at the gate.", "whom was he waiting for that night"],
         ],
+      },
+    ],
+    more: [
+      {
+        who: "charles",
+        deed: ["was running for his life, Holmes thinks", "running for his life, running until he burst his heart"],
+      },
+      {
+        who: "holmes",
+        deed: ["studies a map of the moor", "Here is Lafter Hall, which was mentioned in the narrative"],
+      },
+      {
+        who: "grimpen",
+        role: ["The hamlet where Dr. Mortimer lives", "where our friend Dr. Mortimer has his headquarters"],
       },
     ],
   },
@@ -533,6 +805,50 @@ export const STRETCHES: { summary: string; told: Told[] }[] = [
           ],
         ],
       },
+    ],
+    more: [
+      {
+        who: "henry",
+        deed: ["gets a warning", "As you value your life or your reason keep away from the moor"],
+        seen: ["baker", "“This is Sir Henry Baskerville,” said Dr. Mortimer"],
+      },
+      {
+        who: "mortimer",
+        deed: ["brings Sir Henry to Holmes", "“This is Sir Henry Baskerville,” said Dr. Mortimer"],
+        seen: ["baker", "“This is Sir Henry Baskerville,” said Dr. Mortimer"],
+      },
+      {
+        who: "sender",
+        role: ["Warned Sir Henry off the moor", "As you value your life or your reason keep away from the moor"],
+        deed: ["sends the warning", "As you value your life or your reason keep away from the moor"],
+      },
+      {
+        who: "hotel",
+        role: ["Sir Henry’s hotel in London", "There was no possible indication that we intended to go to this hotel"],
+      },
+    ],
+    ties: [
+      [
+        "henry",
+        "sender",
+        "Warned Sir Henry off the moor",
+        "Was sent the warning",
+        "As you value your life or your reason keep away from the moor",
+      ],
+      [
+        "henry",
+        "holmes",
+        "Is helping Sir Henry",
+        "Is getting help from Holmes",
+        "perhaps you will tell me, Mr. Holmes, what in thunder is the meaning of that",
+      ],
+      [
+        "henry",
+        "mortimer",
+        "Took Sir Henry to Holmes",
+        "Was taken to Holmes by Dr. Mortimer",
+        "“This is Sir Henry Baskerville,” said Dr. Mortimer",
+      ],
     ],
   },
   {
@@ -589,6 +905,66 @@ export const STRETCHES: { summary: string; told: Told[] }[] = [
           ["Was following Sir Henry, and raced off when he saw Holmes.", "the cab flew madly off down Regent Street"],
         ],
       },
+      {
+        who: "holmes",
+        name: "Sherlock Holmes",
+        facts: [
+          [
+            "Ran after the cab, but it got away.",
+            "he dashed in wild pursuit amid the stream of the traffic, but the start was too great",
+          ],
+        ],
+      },
+      {
+        who: "regent",
+        name: "Regent Street",
+        place: true,
+        facts: [["Where a man in a cab was following Sir Henry.", "the cab flew madly off down Regent Street"]],
+      },
+    ],
+    more: [
+      {
+        who: "henry",
+        deed: [
+          "won’t be scared off",
+          "there is no man upon earth who can prevent me from going to the home of my own people",
+        ],
+        seen: ["regent", "we followed into Oxford Street and so down Regent Street"],
+      },
+      { who: "mortimer", seen: ["regent", "we followed into Oxford Street and so down Regent Street"] },
+      {
+        who: "holmes",
+        deed: ["chases the cab", "he dashed in wild pursuit amid the stream of the traffic"],
+        seen: ["regent", "we followed into Oxford Street and so down Regent Street"],
+      },
+      {
+        who: "watson",
+        deed: ["sees the man in the cab", "At that instant I was aware of a bushy black beard"],
+        seen: ["regent", "we followed into Oxford Street and so down Regent Street"],
+      },
+      {
+        who: "cab",
+        role: ["Followed Sir Henry in London", "the cab flew madly off down Regent Street"],
+        deed: ["follows Sir Henry", "the cab flew madly off down Regent Street"],
+        seen: ["regent", "the cab flew madly off down Regent Street"],
+      },
+      { who: "regent", role: ["Where a cab followed Sir Henry", "the cab flew madly off down Regent Street"] },
+    ],
+    ties: [
+      [
+        "henry",
+        "cab",
+        "Followed Sir Henry",
+        "Was followed by the man in the cab",
+        "the cab flew madly off down Regent Street",
+      ],
+      [
+        "holmes",
+        "cab",
+        "Was chased by Holmes",
+        "Chased the man in the cab",
+        "he dashed in wild pursuit amid the stream of the traffic",
+      ],
     ],
   },
   {
@@ -615,6 +991,33 @@ export const STRETCHES: { summary: string; told: Told[] }[] = [
           ],
         ],
       },
+      {
+        who: "messenger",
+        name: "The messenger office",
+        place: true,
+        unnamed: true,
+        facts: [
+          ["Where Holmes hires a boy to search the hotels.", "He turned into one of the district messenger offices"],
+        ],
+      },
+    ],
+    more: [
+      {
+        who: "cartwright",
+        role: ["A messenger boy", "A lad of fourteen, with a bright, keen face"],
+        deed: ["is sent to search the hotels", "the centre page of the Times with some holes cut in it with scissors"],
+        seen: ["messenger", "A lad of fourteen, with a bright, keen face"],
+      },
+      { who: "messenger", role: ["Where Holmes hired a boy", "He turned into one of the district messenger offices"] },
+    ],
+    ties: [
+      [
+        "holmes",
+        "cartwright",
+        "Is searching hotels for Holmes",
+        "Sent Cartwright to search hotels",
+        "there are the names of twenty-three hotels here",
+      ],
     ],
   },
 ];

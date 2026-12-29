@@ -3,7 +3,7 @@ import { z } from "zod";
 import { askAi, type Task } from "@/lib/ai/ask-ai";
 import { parseConnection } from "@/lib/ai/connection";
 import { AiError, PROVIDERS, type ProviderId } from "@/lib/ai/providers";
-import { GuideAnswer } from "@/lib/guide-schema";
+import { DetailAnswer, GuideAnswer } from "@/lib/guide-schema";
 import { TidyAnswer } from "@/lib/tidy-schema";
 
 const Answer = z.object({ hi: z.string() });
@@ -100,10 +100,11 @@ it("asks nobody when nothing is connected", async () => {
 });
 
 it("only makes schemas that all three accept", () => {
-  for (const schema of [GuideAnswer, TidyAnswer]) {
+  for (const schema of [GuideAnswer, DetailAnswer, TidyAnswer]) {
     const check = (node: unknown) => {
       if (Array.isArray(node)) return node.forEach(check);
       if (typeof node !== "object" || node === null) return;
+      expect(node).not.toHaveProperty("minimum");
       const { type, properties, required, additionalProperties } = node as Record<string, unknown>;
       if (type === "object") {
         expect(additionalProperties).toBe(false);

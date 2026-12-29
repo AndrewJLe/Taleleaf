@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useId } from "react";
 import { MODES, SCALES, type Scale } from "@/lib/settings";
 import { chooseMode, updateSettings, useMode, useSettings } from "@/lib/use-settings";
 import { MODE_NAMES } from "../ModePicker";
@@ -116,6 +116,8 @@ export function Choices<T extends string>({
 export function ModeField() {
   const current = useMode();
   const { matchDevice } = useSettings();
+  // It can be on the page twice, and radio buttons with the same name would fight.
+  const name = useId();
   return (
     <fieldset>
       <legend className="mb-2 font-semibold">Reading mode</legend>
@@ -128,7 +130,7 @@ export function ModeField() {
           >
             <input
               type="radio"
-              name="mode"
+              name={name}
               value={mode}
               checked={current === mode}
               onChange={() => chooseMode(mode)}

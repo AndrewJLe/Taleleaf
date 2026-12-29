@@ -29,6 +29,8 @@ interface Props {
   /** Selected text the question is about. */
   about: Passage | null;
   onDropAbout: () => void;
+  /** A question to put in the box, to send or change. */
+  start: { text: string } | null;
   chapterTitle: (chapter: number) => string;
   onOpenPlace: (place: Place) => void;
   onSaveNote: (text: string) => Promise<unknown>;
@@ -40,7 +42,8 @@ interface Asking {
 }
 
 export function AskPanel(props: Props) {
-  const { open, book, chapters, marker, guide, about, onDropAbout, chapterTitle, onOpenPlace, onSaveNote } = props;
+  const { open, book, chapters, marker, guide, about, onDropAbout, start, chapterTitle, onOpenPlace, onSaveNote } =
+    props;
   const ai = useConnection();
   const [text, setText] = useState("");
   const [waiting, setWaiting] = useState<Asking | null>(null);
@@ -92,8 +95,11 @@ export function AskPanel(props: Props) {
   }
 
   useEffect(() => {
+    if (start) setText(start.text);
+  }, [start]);
+  useEffect(() => {
     if (open) box.current?.focus();
-  }, [open, about]);
+  }, [open, about, start]);
 
   async function ask(asking: Asking) {
     if (waiting) return;

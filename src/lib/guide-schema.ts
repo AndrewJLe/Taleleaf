@@ -48,10 +48,47 @@ export interface SameRequest {
   lines: string[];
 }
 
+const sex = z.enum(["man", "woman", "neither", "unclear"]);
+
 export const SameAnswer = z.object({
+  first: sex.describe("What the text calls or shows the first to be"),
+  second: sex.describe("The same for the second"),
   otherReading: z.string().describe('The most reasonable reading in which they are different, or "None"'),
   same: z.boolean().describe("True only if no reasonable reading has them as different"),
 });
 
-export type SameAnswer = z.infer<typeof SameAnswer>;
 export type GuideAnswer = z.infer<typeof GuideAnswer>;
+export type SameAnswer = z.infer<typeof SameAnswer>;
+
+/** Whether the second look holds up. A yes doesn't count if it also says that one is a man and the other a woman. */
+export function agreed({ first, second, same }: SameAnswer): boolean {
+  const clash = first !== second && [first, second].every((s) => s === "man" || s === "woman");
+  return same && !clash;
+}
+
+/** What the guide has learned lately, for working out who people are and how they're connected. */
+export interface DetailRequest {
+  entries: { id: string; kind: "character" | "place"; names: string[]; role?: string }[];
+  ties: { a: string; b: string; text: string }[];
+  /** Facts and summaries, each about someone or somewhere, or about nobody in particular. */
+  facts: { id?: string; text: string }[];
+}
+
+const shown = z.array(z.number()).describe("The numbers of the one to three facts that show it");
+
+export const DetailAnswer = z.object({
+  roles: z.array(z.object({ id: z.string(), role: z.string().describe("Two to eight words"), facts: shown })),
+  ties: z.array(
+    z.object({
+      a: z.string().describe("The id of one person"),
+      b: z.string().describe("The id of the other"),
+      tie: z.string().describe("One short sentence that uses both their names"),
+      facts: shown,
+    }),
+  ),
+  seen: z
+    .array(z.object({ id: z.string(), place: z.string().describe("The id of a place"), facts: shown }))
+    .describe("The last place each person was, if the facts say"),
+  died: z.array(z.object({ id: z.string(), facts: shown })).describe("Anyone the facts say for certain is dead"),
+});
+export type DetailAnswer = z.infer<typeof DetailAnswer>;

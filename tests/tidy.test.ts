@@ -34,6 +34,8 @@ const entry = (name: string, ...facts: ReturnType<typeof fact>[]) => ({
   kind: "character" as const,
   name,
   alsoKnownAs: [] as string[],
+  deeds: new Map<number, string>(),
+  seen: [],
   names: [{ text: name, at: 0, chapter: 1, real: true }],
   facts,
 });
@@ -41,6 +43,7 @@ const guide: Guide = {
   characters: [entry("Mr. Barrymore", fact("He is the butler.", 50)), entry("Dr. Mortimer", fact("He has a dog.", 60))],
   places: [],
   reveals: [],
+  ties: [],
   story: [],
 };
 const notes = [
@@ -239,7 +242,7 @@ describe("who a note is about", () => {
   ];
   const text = story[0]!.blocks.map((b) => b.text).join("\n");
   const here = { chapter: 0, offset: text.indexOf("Later on") };
-  const nobody: Guide = { characters: [], places: [], reveals: [], story: [] };
+  const nobody: Guide = { characters: [], places: [], reveals: [], ties: [], story: [] };
   const mine = [
     note("a1", "The Old Woman has met the girl", { chapter: 0, start: 0 }),
     // Written several pages after the scene.

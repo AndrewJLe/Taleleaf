@@ -50,6 +50,11 @@ export function NotesPanel({
   const picked = notes.filter((n) => ticked?.includes(n.id));
   const box = useRef<HTMLTextAreaElement>(null);
   const list = useRef<HTMLUListElement>(null);
+  /** The chapter a note was written in, or what it's about if it was written on a page about that. */
+  const whereabouts = ({ about, chapter }: Note) =>
+    !about
+      ? chapterTitle(chapter)
+      : `About ${about.kind === "chapter" ? chapterTitle(about.chapter) : about.name.replace(/^(The|An?) /, (word) => word.toLowerCase())}`;
 
   useEffect(() => {
     if (open && passage) box.current?.focus();
@@ -154,7 +159,7 @@ export function NotesPanel({
                         </span>
                       ))}
                       {note.text && <span className="block whitespace-pre-wrap wrap-break-word">{note.text}</span>}
-                      <span className="mt-1 block truncate text-sm text-muted">{chapterTitle(note.chapter)}</span>
+                      <span className="mt-1 block truncate text-sm text-muted">{whereabouts(note)}</span>
                     </span>
                   </label>
                 ) : editing === note.id ? (
@@ -203,7 +208,7 @@ export function NotesPanel({
                       </button>
                     ))}
                     <div className="flex items-center justify-between gap-2 pb-1.5">
-                      <span className="min-w-0 truncate text-sm text-muted">{chapterTitle(note.chapter)}</span>
+                      <span className="min-w-0 truncate text-sm text-muted">{whereabouts(note)}</span>
                       <span className="flex shrink-0 text-sm">
                         <button
                           className="min-h-11 px-2 text-muted hover:text-ink hover:underline"

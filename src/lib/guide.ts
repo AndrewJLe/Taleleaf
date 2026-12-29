@@ -1,7 +1,7 @@
 import { newId } from "./browser";
 import type { GuideAnswer, GuideRequest, SameRequest } from "./guide-schema";
 import { blockStarts, chapterLength, chapterText, wordsOf } from "./text";
-import type { Chapter, GuidePart, Named, Note, Place, Stamped, Tokens } from "./types";
+import type { Chapter, GuideFacts, GuidePart, Named, Note, Place, Stamped, Tie, Tokens } from "./types";
 import { capitals, finder, nameWords, namesIn, refersTo, wordsIn } from "./words";
 
 /**
@@ -10,8 +10,8 @@ import { capitals, finder, nameWords, namesIn, refersTo, wordsIn } from "./words
  * The AI reads the book in order, a few pages at a time, and is never told which
  * book it is. It must back up every fact with the exact words that show it. This
  * file finds those words in the book, and the fact stays hidden until the reader
- * has reached them. A fact is thrown away if its words can't be found, or if it
- * uses a name the book hasn't mentioned by then.
+ * has reached them. A fact is thrown away if its words can't be found. If it uses a
+ * name from further on, it waits until all that the AI read has been reached.
  *
  * Mixing two people up is worse than listing one twice. So only a real name finds
  * someone again by itself. Anything else that would treat two entries as one is a
@@ -20,6 +20,25 @@ import { capitals, finder, nameWords, namesIn, refersTo, wordsIn } from "./words
 
 /** Raise this when guides should be made differently. Older ones are then replaced by themselves. */
 export const GUIDE_VERSION = 2;
+
+/** Pages that aren't part of the story, by what they're called and by what's on them. */
+const MATTER =
+  /^(cover|title ?page|half ?title|imprint|copyright( page| notice)?|colophon|uncopyright|dedication|(table of )?contents|acknowledge?ments?|index|bibliography|(the )?full project gutenberg.*|about the (authors?|publisher|type).*|(also|other books) by .*|praise for .*)$/i;
+const SMALL_PRINT = /\bISBN\b|all rights reserved|project gutenberg(™|-tm)? licen[sc]e/i;
+
+/** Whether some of a chapter is worth sending to the AI, which nobody should pay to read a copyright page. */
+export function isStory(chapter: Chapter, passage: string): boolean {
+  return (
+    passage.trim() !== "" &&
+    !MATTER.test(chapter.title.trim()) &&
+    !(chapterLength(chapter) < 4000 && SMALL_PRINT.test(passage))
+  );
+}
+
+interface Span {
+  start: number;
+  end: number;
+}
 
 export interface Stretch {
   chapter: number;
@@ -45,11 +64,51 @@ export function stretchesOf(chapters: Chapter[]): Stretch[] {
   });
 }
 
+/** How far past the marker to ask about when a chapter is long, in characters. About 20 printed pages. */
+const AT_ONCE = 30_000;
+
+export interface Goal {
+  /** How many stretches of the book will have been read. */
+  count: number;
+  /** The chapter that takes the guide to. */
+  chapter: number;
+  /** Whether that's all of the chapter. */
+  whole: boolean;
+}
+
+/** How far the reader is asked to let the guide follow them next: the end of the reader's chapter, or a little past them if that's far off. */
+export function goalFor(stretches: Stretch[], marker: Place): Goal {
+  const { chapter, offset } = marker;
+  const within = (end: number) =>
+    stretches.filter((s) => s.chapter < chapter || (s.chapter === chapter && s.start < end));
+  const count = within(offset + AT_ONCE).length;
+  return { count, chapter, whole: count === within(Infinity).length };
+}
+
+/** What a stretch usually takes, until a book has a few of its own to go by. */
+const USUAL: Tokens = { input: 2300, output: 600 };
+
+/** Roughly what it will cost to read some more stretches, in US dollars. */
+export function estimate(parts: GuidePart[], count: number, [input, output]: [number, number]): number {
+  const paid = parts.map((p) => p.tokens).filter((t) => t.input > 0);
+  const usual = (key: "input" | "output") =>
+    paid.length < 3 ? USUAL[key] : paid.reduce((sum, t) => sum + t[key], 0) / paid.length;
+  return (count * (usual("input") * input + usual("output") * output)) / 1_000_000;
+}
+
 interface Entry {
   id: string;
   kind: "character" | "place";
   names: (Named & { chapter: number })[];
   facts: (Stamped & { chapter: number })[];
+  /** Who or what this is, as far as the reader knows. */
+  role?: string;
+  /** What they do in each chapter, in a few words. */
+  deeds: Map<number, string>;
+  /** Where they've been, as ids of places. The last is where they were last seen. */
+  seen: { place: string; chapter: number }[];
+  /** The chapter in which the reader learned that they had died. */
+  died?: number;
 }
 
 export interface GuideEntry extends Entry {
@@ -63,6 +122,8 @@ export interface Guide {
   places: GuideEntry[];
   /** Entries found to be the same, with where the reader learned it. */
   reveals: { chapter: number; at: number; from: string; into: string; entryId: string }[];
+  /** How people are connected, oldest first. The same two can have several, as things change. */
+  ties: (Tie & { chapter: number })[];
   /** What has happened in each chapter so far. */
   story: { chapter: number; text: string; pieces: { text: string; at: number }[] }[];
 }
@@ -73,6 +134,7 @@ export function guideAt(parts: GuidePart[], marker: Place): Guide {
   const movedTo = new Map<string, string>();
   const reveals: Guide["reveals"] = [];
   const story: Guide["story"] = [];
+  const ties: Guide["ties"] = [];
   const nameNow = (id: string) => {
     const names = entries.get(id)?.names ?? [];
     return (names.findLast((n) => n.real !== false) ?? names.at(-1))?.text ?? "";
@@ -86,14 +148,17 @@ export function guideAt(parts: GuidePart[], marker: Place): Guide {
       const names = added.names.filter((n) => reached(n.at)).map((n) => ({ ...n, chapter: part.chapter }));
       const facts = added.facts.filter((f) => reached(f.at)).map((f) => ({ ...f, chapter: part.chapter }));
       const id = movedTo.get(added.id) ?? added.id;
-      const entry = entries.get(id);
+      let entry = entries.get(id);
       if (entry) {
         entry.names.push(...names);
         entry.facts.push(...facts);
       } else if (names.length > 0) {
-        entries.set(id, { id, kind: added.kind, names, facts });
+        entry = { id, kind: added.kind, names, facts, deeds: new Map(), seen: [] };
+        entries.set(id, entry);
       }
+      if (entry) describe(entry, added, part.chapter, reached);
     }
+    for (const tie of part.ties ?? []) if (reached(tie.at)) ties.push({ ...tie, chapter: part.chapter });
 
     for (const merge of part.merges.filter((m) => reached(m.at))) {
       const from = entries.get(movedTo.get(merge.from) ?? merge.from);
@@ -108,6 +173,10 @@ export function guideAt(parts: GuidePart[], marker: Place): Guide {
       });
       into.names.unshift(...from.names);
       into.facts = [...from.facts, ...into.facts].sort((a, b) => a.chapter - b.chapter || a.at - b.at);
+      into.role ??= from.role;
+      into.seen = [...from.seen, ...into.seen].sort((a, b) => a.chapter - b.chapter);
+      into.died ??= from.died;
+      into.deeds = new Map([...from.deeds, ...into.deeds]);
       entries.delete(from.id);
       for (const [id, target] of movedTo) if (target === from.id) movedTo.set(id, into.id);
       movedTo.set(from.id, into.id);
@@ -125,14 +194,42 @@ export function guideAt(parts: GuidePart[], marker: Place): Guide {
     }
   }
 
+  const now = (id: string) => movedTo.get(id) ?? id;
   const all = [...entries.values()].map((entry) => {
     const name = nameNow(entry.id);
-    return { ...entry, name, alsoKnownAs: [...new Set(entry.names.map((n) => n.text))].filter((n) => n !== name) };
+    const seen = entry.seen.map((s) => ({ ...s, place: now(s.place) }));
+    return {
+      ...entry,
+      seen,
+      name,
+      alsoKnownAs: [...new Set(entry.names.map((n) => n.text))].filter((n) => n !== name),
+    };
   });
   // Whoever the story says most about comes first.
   const of = (kind: Entry["kind"]) =>
     all.filter((e) => e.kind === kind).sort((a, b) => b.facts.length - a.facts.length);
-  return { characters: of("character"), places: of("place"), reveals, story };
+  return {
+    characters: of("character"),
+    places: of("place"),
+    reveals,
+    ties: ties
+      .map((tie) => ({ ...tie, a: now(tie.a), b: now(tie.b) }))
+      .filter(({ a, b }) => a !== b && entries.has(a) && entries.has(b)),
+    story,
+  };
+}
+
+/** Adds what a stretch says about who someone is and what they're up to. The latest of each counts. */
+function describe(
+  entry: Entry,
+  { role, deed, seen, died }: GuideFacts,
+  chapter: number,
+  reached: (at: number) => boolean,
+) {
+  if (role && reached(role.at)) entry.role = role.text;
+  if (deed && reached(deed.at)) entry.deeds.set(chapter, deed.text);
+  if (seen && reached(seen.at)) entry.seen.push({ place: seen.place, chapter });
+  if (died !== undefined && reached(died)) entry.died ??= chapter;
 }
 
 /** The words in a chapter that back up a fact. For older guides, the sentence those words ended in. */
@@ -171,7 +268,8 @@ export function knownFor(parts: GuidePart[], passage: string): GuideRequest["kno
     });
 }
 
-function isNamed(entry: Entry): boolean {
+/** Whether anyone has given their name, rather than only a description. */
+export function isNamed(entry: Pick<Entry, "names">): boolean {
   return entry.names.some((n) => n.real !== false);
 }
 
@@ -184,6 +282,11 @@ export interface Join {
   /** What to ask for a second opinion. It holds nothing past that line. */
   question: SameRequest;
 }
+
+const tidy = (text: string) => text.replace(/\s+/g, " ").trim();
+/** Facts sit under a name, so "He is a captain" can say "Is a captain". */
+const plainFact = (text: string) =>
+  tidy(text).replace(/^(?:He|She|They) (?=[a-z])(\p{Ll})/u, (_, first: string) => first.toUpperCase());
 
 /**
  * Checks an answer against the book and stamps what survives. Any joins still
@@ -207,36 +310,47 @@ export function draft(
   const mentioned = (text: string, by: number) => {
     const here = wordsIn(passage.slice(0, by));
     // Any sentence opens with a capital, so there it only counts if the book uses the word as a name.
+    const met = (word: string) => readBefore.has(word) || here.has(word);
     return capitals(text).every(
-      ({ word, opens }) => readBefore.has(word) || here.has(word) || (opens && !bookNames.has(word)),
+      // One "Bridgeburner" is no surprise to someone who has read of the Bridgeburners.
+      ({ word, opens }) =>
+        met(word) || met(`${word}s`) || met(word.replace(/s$/, "")) || (opens && !bookNames.has(word)),
     );
   };
+  /**
+   * When some text may be shown, as an offset in the passage. If it uses a name from further on than its line,
+   * the line is wrong, so it waits until the whole passage has been read. Null if the name isn't in it at all.
+   */
+  const showAt = (text: string, line: Span) =>
+    mentioned(text, line.end) ? line.end : mentioned(text, passage.length) ? passage.length : null;
 
   const everything = guideAt(parts, EVERYTHING);
+  const shift = (line: Span): Span => ({ start: start + line.start, end: start + line.end });
+
   const known: GuideEntry[] = [...everything.characters, ...everything.places];
   const before = inOrder(parts).at(-1);
   /** Whether someone was around in the stretch just before this one, so this may be the same scene. */
   const isRecent = (entry: Entry) => {
-    const last = entry.facts.at(-1);
+    const last = entry.facts.at(-1) ?? entry.names.at(-1);
     return !!last && !!before && last.chapter === before.chapter && last.at >= before.start;
   };
 
   let count = Math.max(0, ...parts.flatMap((p) => p.entries.map((e) => Number(e.id.slice(1)))));
-  const entries = new Map<string, GuidePart["entries"][number]>();
+  const entries = new Map<string, GuideFacts>();
   /** What the AI called each new entry, and the id it got here. */
   const newIds = new Map<string, string>();
   const claims: { first: string; second: string; quotes: string[] }[] = [];
 
   for (const given of answer.entries) {
-    const name = given.name.replace(/\s+/g, " ").trim();
+    // Given two at once, as in "The tall man / Edward", the real name is the one that counts.
+    const called = given.name.split(/\s+\/\s+/).map(tidy);
+    const name = called.find((n) => nameWords(n).some((word) => bookNames.has(word))) ?? called[0]!;
     const facts: Stamped[] = [];
     for (const { fact, quote } of given.facts) {
-      const found = find(quote);
-      const at = found?.end;
-      const text = fact.replace(/\s+/g, " ").trim();
-      if (at !== undefined && text && mentioned(text, at)) {
-        facts.push({ text, at: start + at, proof: { start: start + found!.start, end: start + at } });
-      }
+      const line = find(quote);
+      const text = plainFact(fact);
+      const at = line && text ? showAt(text, line) : null;
+      if (line && at !== null) facts.push({ text, at: start + at, proof: shift(line) });
     }
     if (!name || facts.length === 0) continue;
     facts.sort((a, b) => a.at - b.at);
@@ -285,7 +399,14 @@ export function draft(
     const now = entries.get(id);
     const kind = old?.kind ?? now?.kind;
     const name = old?.name ?? now?.names.at(-1)?.text;
-    return kind && name ? { kind, name, facts: old?.facts.slice(-8).map((f) => f.text) ?? [] } : null;
+    // Only what's known by the line that shows it, so that nothing later settles it.
+    const facts = (by: number) => [
+      ...(old?.role ? [`${old.role}.`] : []),
+      ...(old?.facts.slice(-8).map((f) => f.text) ?? []),
+      ...(now?.role && now.role.at <= by ? [`${now.role.text}.`] : []),
+      ...(now?.facts.filter((f) => f.at <= by).map((f) => f.text) ?? []),
+    ];
+    return kind && name ? { kind, name, facts } : null;
   };
   for (const claim of [...answer.same, ...claims]) {
     const first = newIds.get(claim.first) ?? claim.first;
@@ -296,7 +417,8 @@ export function draft(
     const lines = claim.quotes.slice(0, 8).flatMap((quote) => find(quote) ?? []);
     if (lines.length === 0) continue;
     const at = Math.max(...lines.map((l) => l.end));
-    const opening = Math.max(0, Math.min(at - 3000, Math.min(...lines.map((l) => l.start)) - 500));
+    // It may be a scene that began before this passage.
+    const opening = Math.max(0, start + Math.min(at - 3000, Math.min(...lines.map((l) => l.start)) - 500));
     // Keep the entry met first, since its number is lower.
     const [into, from] = Number(first.slice(1)) < Number(second.slice(1)) ? [first, second] : [second, first];
     joins.push({
@@ -304,15 +426,15 @@ export function draft(
       into,
       at: start + at,
       question: {
-        first: { name: a.name, facts: a.facts },
-        second: { name: b.name, facts: b.facts },
-        text: passage.slice(opening, at),
+        first: { name: a.name, facts: a.facts(start + at) },
+        second: { name: b.name, facts: b.facts(start + at) },
+        text: chapterText(chapters[chapter]!).slice(opening, start + at),
         lines: lines.map((l) => passage.slice(l.start, l.end)),
       },
     });
   }
 
-  const summary = answer.summary.replace(/\s+/g, " ").trim();
+  const summary = tidy(answer.summary);
   return {
     joins,
     part: {
@@ -338,14 +460,26 @@ export function settle(part: GuidePart, proven: Join[]): GuidePart {
   // Until the reveal, nothing this stretch says about either of them may hint at it.
   const until = (id: string) => Math.max(0, ...merges.filter((m) => m.from === id || m.into === id).map((m) => m.at));
   const entries = part.entries.map((entry) => {
-    const wait = <T extends Stamped>(stamped: T): T => ({ ...stamped, at: Math.max(stamped.at, until(entry.id)) });
-    return { ...entry, names: entry.names.map(wait), facts: entry.facts.map(wait) };
+    const late = until(entry.id);
+    const wait = <T extends { at: number }>(stamped: T): T => ({ ...stamped, at: Math.max(stamped.at, late) });
+    const { names, facts, role, deed, seen, died } = entry;
+    return {
+      ...entry,
+      names: names.map(wait),
+      facts: facts.map(wait),
+      ...(role && { role: wait(role) }),
+      ...(deed && { deed: wait(deed) }),
+      ...(seen && { seen: { ...seen, at: Math.max(seen.at, late, until(seen.place)) } }),
+      ...(died !== undefined && { died: Math.max(died, late) }),
+    };
   });
   return { ...part, merges, entries };
 }
 
-/** Whether a note uses one of an entry's names in full, or may refer to them at all. */
+/** Whether a note is about an entry or uses one of its names in full, or may refer to it at all. */
 export function mentions(note: Note, entry: GuideEntry, match: "full" | "any"): boolean {
+  const { about } = note;
+  if (about && about.kind === entry.kind && entry.names.some((n) => n.text === about.name)) return true;
   const said = wordsOf(note);
   if (match === "any") return entry.names.some((name) => refersTo(wordsIn(said), name));
   const simple = (text: string) =>

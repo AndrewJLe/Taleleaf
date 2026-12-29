@@ -1,8 +1,9 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import { parseEpub } from "@/lib/epub";
-import { draft, guideAt, knownFor, settle, stretchesOf } from "@/lib/guide";
-import type { GuideAnswer } from "@/lib/guide-schema";
+import { addDetails, detailsFor, undetailed } from "@/lib/details";
+import { draft, estimate, goalFor, guideAt, isStory, knownFor, settle, stretchesOf } from "@/lib/guide";
+import { agreed, type GuideAnswer } from "@/lib/guide-schema";
 import { chapterLength, chapterText } from "@/lib/text";
 import type { Chapter, GuidePart } from "@/lib/types";
 
@@ -127,9 +128,15 @@ describe("what is thrown away", () => {
   it("drops facts that use a name from later on, even with a real quote", () => {
     expect(facts(["He suspects Edward.", "Mr. Holmes sat by the fire"])).toEqual([]);
     expect(facts(["Edward worries him.", "Mr. Holmes sat by the fire"])).toEqual([]);
-    // Watson is in the same passage, but further on than this quote.
-    expect(facts(["He is with Watson.", "Mr. Holmes sat by the fire"])).toEqual([]);
     expect(facts(["He is wary of the lane.", "Mr. Holmes sat by the fire"])).toHaveLength(1);
+  });
+
+  it("holds back a fact whose words come before a name it uses", () => {
+    // Watson is in the same passage, but further on than this quote.
+    expect(facts(["He is with Watson.", "Mr. Holmes sat by the fire"])[0]).toMatchObject({
+      text: "Is with Watson.",
+      at: length(0),
+    });
   });
 
   it("drops a summary that names someone not met yet", () => {
@@ -283,5 +290,141 @@ describe("who is who", () => {
   it("treats a name the book doesn't use as one as a description", () => {
     const over = { entries: [{ ...person("new1", "The Strange Man", ["Limps.", "limped by the well"]), named: true }] };
     expect(run(men, 0, over, []).part.entries[0]!.names[0]!.real).toBe(false);
+  });
+});
+
+describe("reading on", () => {
+  const cuts = (chapter: number, count: number) =>
+    Array.from({ length: count }, (_, i) => ({ chapter, start: i * 6000, end: (i + 1) * 6000 }));
+  const stretches = [...cuts(0, 2), ...cuts(1, 4), ...cuts(2, 30)];
+
+  it("goes to the end of the chapter, or a little ahead in a very long one", () => {
+    expect(goalFor(stretches, { chapter: 1, offset: 10 })).toEqual({ count: 6, chapter: 1, whole: true });
+    expect(goalFor(stretches, { chapter: 2, offset: 10 })).toEqual({ count: 12, chapter: 2, whole: false });
+    expect(goalFor(stretches, { chapter: 2, offset: 179_000 })).toEqual({ count: 36, chapter: 2, whole: true });
+  });
+
+  it("guesses the cost from what this book has taken so far", () => {
+    const paid = (input: number, output: number) => ({ tokens: { input, output } }) as GuidePart;
+    expect(estimate([], 2, [0.3, 2.5])).toBeGreaterThan(0);
+    const parts = [paid(0, 0), paid(1000, 100), paid(2000, 200), paid(3000, 300)];
+    expect(estimate(parts, 10, [1, 10])).toBeCloseTo(0.04);
+  });
+});
+
+it("knows a story from a copyright page", () => {
+  const told = (title: string, body: string) => isStory(chapter(title, body), body);
+  expect(told("Prologue", "It was a dark night.")).toBe(true);
+  expect(told("Index of Dreams", "It was a dark night.")).toBe(true);
+  expect(told("Contents", "Chapter 1")).toBe(false);
+  expect(told("The Book", "© 2020 The Author. All rights reserved.")).toBe(false);
+});
+
+it("knows a name whichever apostrophe it has, one of a group by the name of all, and the real one of two", () => {
+  const words = [chapter("1", "The tall man was K’azz of Y’ghatan, and the Bridgeburners feared K’azz.")];
+  const given = person("new1", "The tall man / K'azz", ["Every Bridgeburner fears him in Y'ghatan.", "feared K'azz"]);
+  const { part } = draft(
+    answer({ entries: [{ ...given, named: true }] }),
+    { ...stretch(0), end: 72 },
+    words,
+    [],
+    tokens,
+  );
+  expect(part.entries[0]).toMatchObject({ names: [{ text: "K'azz", real: true }], facts: [{}] });
+});
+
+it("won't take a man and a woman for one person, whatever else the second look says", () => {
+  const said = { otherReading: "None", same: true };
+  expect(agreed({ ...said, first: "woman", second: "man" })).toBe(false);
+  expect(agreed({ ...said, first: "woman", second: "unclear" })).toBe(true);
+});
+
+describe("roles, connections and places", () => {
+  const town = [
+    chapter(
+      "1",
+      "Anna walked into the Red Lion and sat by the fire.",
+      "Her brother Tom ran the place, and poured her a drink.",
+      "“Father is dead,” Anna told Tom at last.",
+    ),
+  ];
+  const text = chapterText(town[0]!);
+  const upTo = (words: string) => ({ chapter: 0, offset: text.indexOf(words) + words.length });
+  const place = { bookId: "b", index: 0, chapter: 0, start: 0, end: text.length };
+  const { part } = draft(
+    answer({
+      entries: [
+        person(
+          "n1",
+          "Anna",
+          ["Comes in from outside.", "sat by the fire"],
+          ["Brings bad news.", "Anna told Tom at last"],
+        ),
+        person("n2", "Tom", ["Is Anna's brother and runs the Red Lion.", "Her brother Tom ran the place"]),
+        { ...person("n3", "Red Lion", ["Has a fire.", "sat by the fire"]), kind: "place" },
+      ],
+      summary: "Anna brings Tom bad news.",
+    }),
+    place,
+    town,
+    [],
+    tokens,
+  );
+  const asked = detailsFor([part], [part])!;
+  const fact = (words: string) => asked.request.facts.findIndex((f) => f.text.includes(words)) + 1;
+  const [anna, tom, inn] = ["Anna", "Tom", "Red Lion"].map(
+    (name) => asked.request.entries.find((e) => e.names[0] === name)!.id,
+  ) as [string, string, string];
+  const runs = fact("runs the Red Lion");
+  const detailed = addDetails([part], [part], asked, {
+    roles: [
+      { id: tom, role: "Keeper of the Red Lion.", facts: [runs] },
+      { id: anna, role: "His sister", facts: [runs] },
+      { id: inn, role: "Haunt of Moriarty", facts: [runs] },
+    ],
+    ties: [
+      { a: anna, b: tom, tie: "Tom is Anna's brother.", facts: [runs] },
+      { a: anna, b: tom, tie: "She trusts him.", facts: [runs] },
+      { a: anna, b: tom, tie: "Anna misses Tom.", facts: [99] },
+      { a: anna, b: inn, tie: "Anna drinks at the Red Lion.", facts: [1] },
+    ],
+    seen: [{ id: tom, place: inn, facts: [runs] }],
+    died: [],
+  });
+
+  it("shows them once the facts behind them have been read", () => {
+    const before = guideAt([detailed], upTo("sat by the fire"));
+    expect([before.ties, before.characters.map((c) => c.role)]).toEqual([[], [undefined]]);
+    const { characters, places, ties } = guideAt([detailed], upTo("Tom ran the place"));
+    expect(characters.find((c) => c.id === tom)).toMatchObject({
+      role: "Keeper of the Red Lion",
+      seen: [{ place: inn, chapter: 0 }],
+    });
+    // One leaves you guessing whose, and the other names someone the facts never do.
+    expect([characters.find((c) => c.id === anna)!.role, places[0]!.role]).toEqual([undefined, undefined]);
+    expect(ties.map((t) => t.ofA)).toEqual(["Tom is Anna's brother"]);
+  });
+
+  it("leaves the facts as they were", () => {
+    expect(detailed.entries.map((e) => e.facts)).toEqual(part.entries.map((e) => e.facts));
+    expect(detailed.summary).toBe(part.summary);
+  });
+
+  it("waits for four parts or the end of a chapter, and catches up on older guides", () => {
+    const cut = (chapter: number, index: number) => ({ chapter, start: index * 10, end: index * 10 + 10 });
+    const stretches = [0, 0, 1, 1, 1, 1, 1, 1].map(cut);
+    const made = stretches.map((s, index) => ({ ...part, ...s, index, id: `p${index}` }));
+    const group = (count: number, done = -1) =>
+      undetailed(
+        made.slice(0, count).map((p, i) => (i === done ? { ...p, ties: [] } : p)),
+        stretches,
+      )?.map((p) => p.index);
+    expect(group(1)).toBeUndefined();
+    expect(group(2)).toEqual([0, 1]);
+    expect(group(8)).toEqual([0, 1]);
+    expect(group(5, 1)).toBeUndefined();
+    expect(group(6, 1)).toEqual([2, 3, 4, 5]);
+    expect(group(8, 5)).toEqual([6, 7]);
+    expect(group(8, 7)).toBeUndefined();
   });
 });

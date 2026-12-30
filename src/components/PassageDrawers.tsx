@@ -3,88 +3,20 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useConnection } from "@/lib/ai/connection";
 import { define, type Definition } from "@/lib/dictionary";
+import { draftOf, useDrafts } from "@/lib/drafts";
+import type { Card } from "@/lib/headlines";
 import type { Guide, GuideEntry } from "@/lib/guide";
-import { isNamed } from "@/lib/guide";
-import { initial, roleOf } from "@/lib/story";
+import { savedName } from "@/lib/guide";
+import { roleOf } from "@/lib/story";
 import type { Subject } from "@/lib/types";
 import { wordsIn } from "@/lib/words";
-import { Mark } from "./story/parts";
+import { CardForm } from "./CardForm";
+import { PencilIcon, TickIcon } from "./icons";
+import { Leaf } from "./Leaf";
+import { TagChooser, TagRow } from "./Tags";
 
-/** What opens under the menu: a note, a word's meaning, or whose notes to add it to. */
-export type Drawer = "note" | "define" | "assign";
-
-/** Half-written notes, so that turning the page doesn't lose one. */
-const drafts = new Map<string, string>();
-
-/** A box to write a note in. */
-export function NoteDrawer({
-  id,
-  saved,
-  onChange,
-  onSave,
-  onCancel,
-}: {
-  /** What the note is on, to find it again if it's left half-written. */
-  id: string;
-  saved: string;
-  /** Says whether there's anything that would be lost. */
-  onChange: (unsaved: boolean) => void;
-  onSave: (text: string) => void;
-  onCancel: () => void;
-}) {
-  const [text, setText] = useState(drafts.get(id) ?? saved);
-  const box = useRef<HTMLTextAreaElement>(null);
-  const tell = useRef(onChange);
-  useEffect(() => {
-    tell.current = onChange;
-  });
-  useEffect(() => {
-    const el = box.current!;
-    el.focus({ preventScroll: true });
-    el.setSelectionRange(el.value.length, el.value.length);
-    tell.current(el.value !== saved);
-  }, [saved]);
-  const done = (then: () => void) => {
-    drafts.delete(id);
-    then();
-  };
-  const ready = text.trim() !== saved.trim();
-  return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (ready) done(() => onSave(text.trim()));
-      }}
-    >
-      <textarea
-        ref={box}
-        aria-label="Your note"
-        placeholder="Your note"
-        rows={3}
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          drafts.set(id, e.target.value);
-          onChange(e.target.value !== saved);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) e.currentTarget.form?.requestSubmit();
-          // The menu closes itself, and this is what says that the words aren't wanted.
-          if (e.key === "Escape") drafts.delete(id);
-        }}
-        className={`block w-full resize-y rounded-lg px-3.5 py-2.5 ${FIELD}`}
-      />
-      <div className="mt-2.5 flex gap-2">
-        <button className="btn-main min-h-10.5 px-4" disabled={!ready}>
-          Save note
-        </button>
-        <button type="button" className="btn-plain min-h-10.5 px-4" onClick={() => done(onCancel)}>
-          Cancel
-        </button>
-      </div>
-    </form>
-  );
-}
+/** What opens under the menu: a note, tags, a word's meaning, whose notes to add it to, or who someone is. */
+export type Drawer = "note" | "tag" | "define" | "assign" | "who";
 
 const FIELD =
   "border border-edge bg-page placeholder:text-muted placeholder:opacity-100 focus-visible:border-leaf focus-visible:outline-1 focus-visible:outline-offset-0 focus-visible:outline-leaf";
@@ -95,9 +27,12 @@ export function DefineDrawer({
   word,
   onAsk,
   onFound,
+  onWords,
 }: {
   word: string;
   onAsk: () => void;
+  /** Opens the words that have been kept. */
+  onWords: () => void;
   /** Told what it means, so that it can be kept. */
   onFound?: (definition: Definition) => void;
 }) {
@@ -194,21 +129,69 @@ export function DefineDrawer({
         </a>
         {ask}
       </div>
+      <div className="-mx-4.5 mt-3 -mb-4 flex items-center justify-between gap-3 border-t border-line bg-shell px-4.5 py-2.5">
+        <span className="inline-flex items-center gap-2">
+          <TickIcon />
+          Saved to My Words
+        </span>
+        <button className="btn-plain min-h-10 px-4" onClick={onWords}>
+          Open My Words
+        </button>
+      </div>
     </div>
+  );
+}
+
+/** A passage's tags, and the book's others to add. Each is put on as soon as it's picked. */
+export function TagDrawer({
+  bookId,
+  has = [],
+  counts,
+  onTag,
+  onUntag,
+}: {
+  bookId: string;
+  has?: string[];
+  counts: (id: string) => number;
+  onTag: (id: string) => void;
+  onUntag: (id: string) => void;
+}) {
+  return (
+    <>
+      <TagRow bookId={bookId} ids={has} onDrop={onUntag} className="mb-3" />
+      <TagChooser bookId={bookId} has={has} counts={counts} onPick={onTag} />
+    </>
   );
 }
 
 /** Someone or somewhere in the story, in short. A surname can belong to several, so then it asks which. */
 export function WhoDrawer({
+  bookId,
   entries,
+  start = null,
   chapterLabel,
   onOpen,
+  onFirst,
+  onEdit,
+  onSave,
+  onUnsaved,
 }: {
+  bookId: string;
   entries: GuideEntry[];
+  /** Who to open with, whose card is then being changed. */
+  start?: string | null;
   chapterLabel: (chapter: number) => string;
   onOpen: (entry: GuideEntry) => void;
+  /** Goes to where they're first named. */
+  onFirst: (entry: GuideEntry) => void;
+  /** Takes over changing the card, for when the words have to stay selected. */
+  onEdit?: (entry: GuideEntry) => void;
+  onSave?: (entry: GuideEntry, card: Card) => void;
+  onUnsaved?: (unsaved: boolean) => void;
 }) {
-  const [picked, setPicked] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(start);
+  const [editing, setEditing] = useState(start !== null);
+  const drafts = useDrafts();
   const entry = entries.length === 1 ? entries[0] : entries.find((e) => e.id === picked);
   if (!entry) {
     return (
@@ -220,26 +203,54 @@ export function WhoDrawer({
       </>
     );
   }
-  const latest = entry.facts.at(-1)?.text;
-  const first = Math.min(...entry.names.map((n) => n.chapter), ...entry.facts.map((f) => f.chapter));
+  const half = draftOf.line(bookId, "card", entry.kind, savedName(entry)) in drafts;
+  if (editing) {
+    return (
+      <CardForm
+        bookId={bookId}
+        entry={entry}
+        onSave={(card) => onSave?.(entry, card)}
+        onClose={() => setEditing(false)}
+        onUnsaved={onUnsaved}
+      />
+    );
+  }
+  const first = Math.min(...entry.names.map((n) => n.chapter));
+  const kind = entry.kind === "character" ? "Character" : "Place";
+  const edit = () => (onEdit ? onEdit(entry) : setEditing(true));
   return (
     <>
-      <div className="flex items-center gap-3.5">
-        <Face entry={entry} medium />
-        <div className="min-w-0 flex-1">
-          <h3 className="font-serif text-xl leading-snug font-semibold">{entry.name}</h3>
-          {entry.role && <p className="line-clamp-2 text-muted">{entry.role}</p>}
-        </div>
-      </div>
-      {latest && latest !== entry.role && (
-        <p className="mt-3 line-clamp-4 font-serif text-[17px] leading-normal">{latest}</p>
-      )}
-      <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3">
-        <span className="text-[15px] text-muted">First came up in {chapterLabel(first)}</span>
-        <button className="btn-main min-h-10.5 px-4" onClick={() => onOpen(entry)}>
-          Open profile
+      <div className="-mt-1 mb-2 flex items-center justify-between">
+        <p className="text-[15px] font-semibold text-muted">{kind}</p>
+        <button className="btn-text -mr-2 inline-flex items-center gap-1.5 text-[15px]" onClick={edit}>
+          <PencilIcon size={14} />
+          {half ? "Continue editing" : "Edit"}
         </button>
       </div>
+      <button
+        title="Change this card"
+        className="-mx-2 flex w-[calc(100%+1rem)] items-start gap-3.5 rounded-xl p-2 text-left hover:bg-shell"
+        onClick={edit}
+      >
+        <Leaf entry={entry} size="medium" />
+        <span className="min-w-0 flex-1">
+          <span className="block font-serif text-xl leading-snug font-semibold wrap-break-word">{entry.name}</span>
+          {roleOf(entry) && <span className="line-clamp-2 text-[17px] text-muted">{roleOf(entry)}</span>}
+        </span>
+      </button>
+      <button className="btn-main mt-3.5 min-h-10.5 w-full px-4" onClick={() => onOpen(entry)}>
+        Open profile
+      </button>
+      <p className="-mx-4.5 mt-4 -mb-4 border-t border-line bg-shell px-4.5 py-2 text-[15px] text-muted">
+        First mentioned in{" "}
+        <button
+          className="min-h-9 font-semibold text-leaf underline underline-offset-3"
+          title="Go to where they’re first named"
+          onClick={() => onFirst(entry)}
+        >
+          {chapterLabel(first)}
+        </button>
+      </p>
     </>
   );
 }
@@ -272,8 +283,8 @@ export function AssignDrawer({
   }
   const wanted = [...wordsIn(query)];
   const matches = all.filter((e) =>
-    e.names.some((n) => {
-      const words = [...wordsIn(n.text)];
+    [e.name, ...e.names.map((n) => n.text)].some((name) => {
+      const words = [...wordsIn(name)];
       return wanted.every((w) => words.some((word) => word.startsWith(w)));
     }),
   );
@@ -306,7 +317,9 @@ export function AssignDrawer({
           key={entry.id}
           entry={entry}
           aside={entry.kind === "character" ? "Character" : "Place"}
-          chosen={about?.kind === entry.kind && entry.names.some((n) => n.text === about.name)}
+          chosen={
+            about?.kind === entry.kind && [savedName(entry), ...entry.names.map((n) => n.text)].includes(about.name)
+          }
           onClick={() => onPick(entry)}
         />
       ))}
@@ -331,20 +344,9 @@ function Option({
       className="-mx-2 flex min-h-12 w-[calc(100%+1rem)] items-center gap-3 rounded-lg px-2 py-1 text-left hover:bg-shell"
       onClick={onClick}
     >
-      <Face entry={entry} />
+      <Leaf entry={entry} />
       <span className="shrink-0 truncate font-serif text-[17px] font-semibold max-sm:shrink">{entry.name}</span>
       <span className="min-w-0 flex-1 truncate text-right text-[15px] text-muted">{chosen ? "Added" : aside}</span>
     </button>
-  );
-}
-
-function Face({ entry, medium }: { entry: GuideEntry; medium?: boolean }) {
-  return (
-    <Mark
-      letter={initial(entry)}
-      shape={entry.kind === "character" ? "person" : "place"}
-      state={entry.died !== undefined ? "died" : isNamed(entry) ? null : "unknown"}
-      size={medium ? "medium" : "small"}
-    />
   );
 }

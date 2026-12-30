@@ -57,13 +57,51 @@ export interface Settings extends Record<Scale, number> {
   placeOrder: Order;
   /** How notes are listed. */
   noteOrder: NoteOrder;
+  /** How books are listed. */
+  bookOrder: BookOrder;
+  /** Whether a new note is linked to the page it's written on. The last choice is kept. */
+  linkNotes: boolean;
+  /** Whether it's linked to the chapter. */
+  linkChapters: boolean;
+  /** How the notebook looks, and what it shows. */
+  bookView: BookView;
+  bookGroup: BookGroup;
+  paper: Paper;
+  noteFont: NoteFont;
+  noteSize: NoteSize;
+  showPassages: boolean;
+  showTags: boolean;
+  showPlaces: boolean;
+  /** Whether what the guide knows is open on a character's or place's page. */
+  knownOpen: boolean;
 }
 
 /** Notes are listed as their passages come in the book, or as the reader has arranged them. */
 export const NOTE_ORDERS = ["book", "mine"] as const;
 export type NoteOrder = (typeof NOTE_ORDERS)[number];
 
-export const ORDERS: readonly Order[] = ["az", "mentioned", "recent", "met"];
+export const BOOK_VIEWS = ["list", "cards", "compact"] as const;
+export type BookView = (typeof BOOK_VIEWS)[number];
+/** What the notebook's notes are put together by. The last two are single lists. */
+export const BOOK_GROUPS = ["chapter", "tag", "color", "newest", "mine"] as const;
+export type BookGroup = (typeof BOOK_GROUPS)[number];
+export const PAPERS = ["plain", "lined", "dots"] as const;
+export type Paper = (typeof PAPERS)[number];
+export const NOTE_FONTS = {
+  figtree: { name: "Figtree", family: FONTS.figtree.family },
+  literata: { name: "Literata", family: FONTS.literata.family },
+  // Whichever handwriting the device has.
+  hand: { name: "Handwritten", family: '"Segoe Print", "Bradley Hand", "Noteworthy", "Comic Sans MS", cursive' },
+} as const;
+export type NoteFont = keyof typeof NOTE_FONTS;
+export const NOTE_SIZES = { small: 15, medium: 17, large: 20 } as const;
+export type NoteSize = keyof typeof NOTE_SIZES;
+
+/** Books are listed by when they were last read, by title, by author, or as the reader has arranged them. */
+export const BOOK_ORDERS = ["recent", "title", "author", "mine"] as const;
+export type BookOrder = (typeof BOOK_ORDERS)[number];
+
+export const ORDERS: readonly Order[] = ["az", "mentioned", "recent", "met", "mine"];
 
 export const DEFAULTS: Settings = {
   mode: "light",
@@ -85,6 +123,18 @@ export const DEFAULTS: Settings = {
   peopleOrder: "az",
   placeOrder: "az",
   noteOrder: "book",
+  bookOrder: "recent",
+  linkNotes: true,
+  linkChapters: false,
+  knownOpen: false,
+  bookView: "list",
+  bookGroup: "chapter",
+  paper: "plain",
+  noteFont: "figtree",
+  noteSize: "medium",
+  showPassages: true,
+  showTags: true,
+  showPlaces: true,
 };
 
 /** Text size used to be saved as a step from 0 to 5. */
@@ -102,7 +152,18 @@ export function parseSettings(saved: string | null): Settings {
   }
   const one = <K extends keyof Settings>(key: K, choices: readonly Settings[K][]) =>
     choices.find((choice) => choice === value[key]) ?? DEFAULTS[key];
-  const flag = (key: "matchDevice" | "turnMotion" | "focus") => one(key, [true, false]);
+  const flag = (
+    key:
+      | "matchDevice"
+      | "turnMotion"
+      | "focus"
+      | "linkNotes"
+      | "linkChapters"
+      | "knownOpen"
+      | "showPassages"
+      | "showTags"
+      | "showPlaces",
+  ) => one(key, [true, false]);
   const scale = (key: Scale, given = value[key]) => {
     const { least, most } = SCALES[key];
     return typeof given === "number" && given >= least && given <= most ? given : DEFAULTS[key];
@@ -129,6 +190,18 @@ export function parseSettings(saved: string | null): Settings {
     peopleOrder: one("peopleOrder", ORDERS),
     placeOrder: one("placeOrder", ORDERS),
     noteOrder: one("noteOrder", NOTE_ORDERS),
+    bookOrder: one("bookOrder", BOOK_ORDERS),
+    linkNotes: flag("linkNotes"),
+    linkChapters: flag("linkChapters"),
+    knownOpen: flag("knownOpen"),
+    bookView: one("bookView", BOOK_VIEWS),
+    bookGroup: one("bookGroup", BOOK_GROUPS),
+    paper: one("paper", PAPERS),
+    noteFont: one("noteFont", Object.keys(NOTE_FONTS) as NoteFont[]),
+    noteSize: one("noteSize", Object.keys(NOTE_SIZES) as NoteSize[]),
+    showPassages: flag("showPassages"),
+    showTags: flag("showTags"),
+    showPlaces: flag("showPlaces"),
   };
 }
 

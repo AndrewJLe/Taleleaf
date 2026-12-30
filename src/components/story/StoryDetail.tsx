@@ -1,13 +1,13 @@
 "use client";
 
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useId, useMemo, useRef, useState } from "react";
 import type { Guide } from "@/lib/guide";
-import { isNamed } from "@/lib/guide";
+import { otherNames, savedName } from "@/lib/guide";
 import {
   type Cast,
   crowdAt,
   deedOf,
-  initial,
+  firstMention,
   lastNamed,
   lastSeen,
   linksOf,
@@ -16,16 +16,34 @@ import {
   splitName,
   type Told,
 } from "@/lib/story";
-import type { Subject } from "@/lib/types";
+import { chapterText, sentenceAround } from "@/lib/text";
+import type { Chapter, Folder, LeafLook, Place, Subject } from "@/lib/types";
 import { type Fact, FactList } from "../FactList";
-import { Mark, midway, type Pick, Section, Soon } from "./parts";
+import { EntryName, Headline } from "../Headline";
+import { Leaf } from "../Leaf";
+import { LeafEditor } from "./LeafEditor";
+import { updateSettings, useSettings } from "@/lib/use-settings";
+import { FolderIcon, PlusIcon } from "../icons";
+import { NameForm } from "../NameForm";
+import { ChapterMark, Chevron, midway, type Pick, Section, Soon } from "./parts";
 
 const LINKS = 6;
 
 interface Props {
+  bookId: string;
   pick: Pick;
   told: Told;
   guide: Guide;
+  chapters: Chapter[];
+  marker: Place;
+  folders: Folder[];
+  onFile: (entry: Cast, folder: string | null) => void;
+  /** Makes a folder with someone in it. */
+  onNewFolder: (entry: Cast, name: string) => Promise<void>;
+  onHeadline: (entry: Cast, text: string) => void;
+  onRename: (entry: Cast, name: string) => void;
+  onLeaf: (entry: Cast, look: LeafLook) => void;
+  onFirst: (entry: Cast) => void;
   chapterLabel: (chapter: number) => string;
   onPick: (pick: Pick) => void;
   /** Lists only the chapters someone is in. */
@@ -45,6 +63,7 @@ export function StoryDetail(props: Props) {
 }
 
 function EntryPage({
+  bookId,
   entry,
   told,
   guide,
@@ -54,6 +73,15 @@ function EntryPage({
   onOpenFact,
   onAsk,
   notes,
+  chapters,
+  marker,
+  folders,
+  onFile,
+  onNewFolder,
+  onHeadline,
+  onRename,
+  onLeaf,
+  onFirst,
 }: Props & { entry: Cast }) {
   const person = entry.kind === "character";
   const name = midway(entry.name);
@@ -61,18 +89,39 @@ function EntryPage({
   const seen = told.places.find((p) => p.id === entry.last?.place);
   const here = person ? [] : crowdAt(told, entry.id);
   const links = person ? linksOf(guide, entry.id) : [];
-  const others = [...new Set(entry.alsoKnownAs.map(midway))];
+  const { knownOpen } = useSettings();
+  const others = [...new Set(otherNames(entry).map(midway))];
+  // The book may not use the name that the reader has given them.
+  const asked = entry.renamed ? `${name} (“${savedName(entry)}”)` : name;
+  const first = useMemo(() => {
+    const { chapter, start, end } = firstMention(entry, chapters, marker);
+    const text = chapterText(chapters[chapter]!);
+    const limit = chapter === marker.chapter ? marker.offset : text.length;
+    const span = sentenceAround(text, start, end, limit);
+    return { chapter, quote: text.slice(span.start, span.end).replace(/\s+/g, " ").trim() };
+  }, [chapters, entry, marker]);
 
   return (
     <>
       <Heading
-        mark={<Mark size="large" letter={initial(entry)} shape={person ? "person" : "place"} state={stateOf(entry)} />}
-        name={entry.name}
-        about={entry.role ?? (others.length > 0 ? `Also called ${others.join(", ")}` : "")}
-        onAsk={() => onAsk(person ? `What do we know about ${name} so far?` : `What has happened at ${name} so far?`)}
+        mark={<LeafEditor entry={entry} onChange={(look) => onLeaf(entry, look)} />}
+        name={<EntryName bookId={bookId} entry={entry} onSave={(name) => onRename(entry, name)} />}
+        about={
+          <>
+            <Headline bookId={bookId} entry={entry} onSave={(text) => onHeadline(entry, text)} />
+            {others.length > 0 && <p className="text-[15px]">Also called {others.join(", ")}</p>}
+          </>
+        }
+        aside={<FolderMenu entry={entry} folders={folders} onFile={onFile} onNew={onNewFolder} />}
+        onAsk={() => onAsk(person ? `What do we know about ${asked} so far?` : `What has happened at ${asked} so far?`)}
       />
       <Stats>
-        <Stat label="First came up">{chapterLabel(entry.chapters[0] ?? 0)}</Stat>
+        <Stat label="First mentioned">
+          <span title={first.quote}>
+            <Where onClick={() => onFirst(entry)}>{chapterLabel(first.chapter)}</Where>
+          </span>
+          <span className="block truncate font-serif text-[15px] font-normal text-muted">{first.quote}</span>
+        </Stat>
         {entry.died !== undefined ? (
           <Stat label="Died">
             {seen ? (
@@ -105,12 +154,27 @@ function EntryPage({
         />
       </Stats>
 
-      {notes({ kind: entry.kind, name: entry.name }, name)}
+      {notes({ kind: entry.kind, name: savedName(entry) }, name)}
 
       {entry.facts.length > 0 && (
-        <Section title="What you know" count={entry.facts.length}>
-          <FactList facts={entry.facts} chapterLabel={chapterLabel} onOpen={onOpenFact} />
-        </Section>
+        <section className="mt-7">
+          <h3>
+            <button
+              aria-expanded={knownOpen}
+              className="-mx-2 flex min-h-11 w-[calc(100%+1rem)] items-center gap-2 rounded-lg px-2 text-left font-semibold hover:bg-shell"
+              onClick={() => updateSettings({ knownOpen: !knownOpen })}
+            >
+              What you know
+              <span className="font-normal text-muted">{entry.facts.length}</span>
+              <Chevron className={`ml-auto text-muted ${knownOpen ? "rotate-180" : ""}`} />
+            </button>
+          </h3>
+          {knownOpen && (
+            <div className="mt-1">
+              <FactList facts={entry.facts} chapterLabel={chapterLabel} onOpen={onOpenFact} />
+            </div>
+          )}
+        </section>
       )}
 
       {links.length > 0 && (
@@ -159,7 +223,7 @@ function ChapterPage({ index, told, chapterLabel, onPick, onGoToChapter, onAsk, 
   return (
     <>
       <Heading
-        mark={<Mark size="large" letter={chapter.number.length <= 6 ? chapter.number : ""} shape="chapter" />}
+        mark={<ChapterMark number={chapter.number.length <= 6 ? chapter.number : ""} />}
         name={chapter.name}
         about={chapter.name === label ? "" : label}
         onAsk={() => onAsk(`What happened in ${label}?`)}
@@ -199,18 +263,121 @@ function ChapterPage({ index, told, chapterLabel, onPick, onGoToChapter, onAsk, 
   );
 }
 
-function Heading({ mark, name, about, onAsk }: { mark: ReactNode; name: string; about: string; onAsk: () => void }) {
+function Heading({
+  mark,
+  name,
+  about,
+  aside,
+  onAsk,
+}: {
+  mark: ReactNode;
+  name: ReactNode;
+  about: ReactNode;
+  aside?: ReactNode;
+  onAsk: () => void;
+}) {
   return (
-    <div className="flex items-center gap-x-4.5 gap-y-3.5 max-md:flex-wrap">
+    <div className={`flex items-center gap-x-4.5 gap-y-3.5 ${aside ? "flex-wrap" : "max-md:flex-wrap"}`}>
       {mark}
-      <div className="min-w-0 flex-1 max-md:basis-[calc(100%-6rem)]">
+      <div className={`min-w-0 flex-1 max-md:basis-[calc(100%-6rem)] ${aside ? "basis-[calc(100%-6rem)]" : ""}`}>
         <h2 className="font-serif text-[27px] leading-tight font-semibold tracking-tight wrap-break-word">{name}</h2>
-        {about && <p className="mt-0.5 text-[17px] text-muted">{about}</p>}
+        {about && <div className="mt-0.5 text-[17px] text-muted">{about}</div>}
       </div>
-      <button className="btn-soft shrink-0" onClick={onAsk}>
-        Ask the guide
-      </button>
+      <span className="flex shrink-0 flex-wrap gap-2">
+        {aside}
+        <button className="btn-soft" onClick={onAsk}>
+          Ask the guide
+        </button>
+      </span>
     </div>
+  );
+}
+
+/** Which folder someone or somewhere is in, and a way to change it without dragging. */
+function FolderMenu({
+  entry,
+  folders,
+  onFile,
+  onNew,
+}: {
+  entry: Cast;
+  folders: Folder[];
+  onFile: Props["onFile"];
+  onNew: Props["onNewFolder"];
+}) {
+  const id = useId();
+  const button = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const [naming, setNaming] = useState(false);
+  const mine = folders.find((f) => entry.names.some((n) => f.items.includes(n.text)));
+  const choose = (folder: string | null) => {
+    onFile(entry, folder);
+    menu.current?.hidePopover();
+  };
+  return (
+    <>
+      <button
+        ref={button}
+        type="button"
+        popoverTarget={id}
+        aria-label={mine ? `In the folder ${mine.name}` : "Put in a folder"}
+        className="btn-soft max-w-44 px-3"
+      >
+        <FolderIcon />
+        <span className="truncate">{mine?.name ?? "Folder"}</span>
+        <Chevron />
+      </button>
+      <div
+        ref={menu}
+        id={id}
+        popover="auto"
+        onBeforeToggle={() => {
+          const { bottom, left } = button.current!.getBoundingClientRect();
+          menu.current!.style.top = `${bottom + 8}px`;
+          menu.current!.style.left = `${Math.min(left, window.innerWidth - 256)}px`;
+        }}
+        onToggle={(e) => {
+          if (e.newState === "closed") setNaming(false);
+        }}
+        className="story-menu fixed inset-auto m-0 w-60 rounded-xl border border-line bg-panel p-1.5 text-ink shadow-xl"
+      >
+        {[...folders, null].map((folder) => (
+          <button
+            key={folder?.id ?? "none"}
+            type="button"
+            aria-pressed={folder?.id === mine?.id}
+            className="grid w-full grid-cols-[1.4rem_1fr] rounded-lg px-3 py-2 text-left font-semibold hover:bg-tint"
+            onClick={() => choose(folder?.id ?? null)}
+          >
+            <span aria-hidden className="text-leaf">
+              {folder?.id === mine?.id && "✓"}
+            </span>
+            <span className="truncate">{folder?.name ?? "No folder"}</span>
+          </button>
+        ))}
+        <div className="mt-1 border-t border-line pt-1">
+          {naming ? (
+            <NameForm
+              name="New folder"
+              onSave={(name) => {
+                void onNew(entry, name);
+                menu.current?.hidePopover();
+              }}
+              onCancel={() => setNaming(false)}
+            />
+          ) : (
+            <button
+              type="button"
+              className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left font-semibold text-leaf hover:bg-tint"
+              onClick={() => setNaming(true)}
+            >
+              <PlusIcon />
+              New folder
+            </button>
+          )}
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -236,7 +403,7 @@ const Where = ({ onClick, children }: { onClick: () => void; children: ReactNode
   </button>
 );
 
-/** Every chapter of the book as a bar, tall where someone comes up. */
+/** Every chapter of the story as a bar. Those read so far stand up, and are coloured in where someone comes up. */
 function Life({
   chapters,
   told,
@@ -286,7 +453,13 @@ function Life({
               <span className="h-5 w-full rounded-xs bg-leaf transition-[height] group-hover:h-6.5 motion-reduce:transition-none" />
             </button>
           ) : (
-            <span key={index} className="h-1 min-w-0 flex-1 rounded-xs bg-line" />
+            <span
+              key={index}
+              className="flex h-full min-w-0 flex-1 items-end"
+              onPointerEnter={(e) => e.pointerType === "mouse" && setOver(index)}
+            >
+              <span className="h-5 w-full rounded-xs bg-line" />
+            </span>
           ),
         )}
         {Array.from({ length: told.ahead }, (_, i) => (
@@ -319,7 +492,7 @@ function Faces({
               className="flex w-full items-start gap-3 rounded-[10px] px-2.5 py-2 text-left transition-colors hover:bg-tint"
               onClick={() => onPick({ tab: "people", id: person.id })}
             >
-              <Mark letter={initial(person)} shape="person" state={stateOf(person)} />
+              <Leaf entry={person} />
               <span className="min-w-0">
                 <span className="block font-semibold">{person.name}</span>
                 <span className="block leading-snug">{how || roleOf(person)}</span>
@@ -337,5 +510,3 @@ function Faces({
     </>
   );
 }
-
-const stateOf = (entry: Cast) => (entry.died !== undefined ? "died" : isNamed(entry) ? null : "unknown");

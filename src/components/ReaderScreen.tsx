@@ -7,6 +7,7 @@ import { catchUp } from "@/lib/account";
 import { db } from "@/lib/db";
 import { prepareSample } from "@/lib/sample";
 import type { Book, Chapter, Extras } from "@/lib/types";
+import { BookId } from "@/lib/use-themes";
 import { Backdrop } from "./Backdrop";
 import { Reader } from "./Reader";
 
@@ -44,7 +45,11 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
   const gone = useLiveQuery(async () => !(await db.books.get(bookId)), [bookId]);
   if (state.status === "ready" && gone) return <Message status="missing" />;
   if (state.status === "ready")
-    return <Reader key={state.book.id} book={state.book} chapters={state.chapters} extras={state.extras} />;
+    return (
+      <BookId value={state.book.id}>
+        <Reader key={state.book.id} book={state.book} chapters={state.chapters} extras={state.extras} />
+      </BookId>
+    );
 
   return <Message status={state.status} />;
 }

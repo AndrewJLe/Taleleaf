@@ -24,6 +24,18 @@ it("keeps valid settings and replaces anything else with the default", () => {
     peopleOrder: "az",
     placeOrder: "recent",
     noteOrder: "mine",
+    bookOrder: "title",
+    linkNotes: false,
+    linkChapters: true,
+    knownOpen: true,
+    bookView: "cards",
+    bookGroup: "tag",
+    paper: "dots",
+    noteFont: "hand",
+    noteSize: "large",
+    showPassages: false,
+    showTags: false,
+    showPlaces: false,
   };
   expect(parseSettings(JSON.stringify(all))).toEqual(all);
   const wrong = Object.fromEntries(Object.keys(DEFAULTS).map((key) => [key, "neon"]));

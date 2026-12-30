@@ -5,7 +5,11 @@ import { Pages } from "@/lib/pages";
 import { chapterLength, slice } from "@/lib/text";
 import type { Bookmark, Chapter, Note, Place } from "@/lib/types";
 import { type ChapterExtras, ChapterText, type Highlight } from "./ChapterText";
+import { useSome } from "./More";
 import { Ribbon } from "./Ribbon";
+
+/** How many bookmarks show before the rest are asked for. */
+const MARKS_SHOWN = 5;
 
 const GAP = 64;
 /** How many pages on each side of the middle one are drawn. */
@@ -104,6 +108,7 @@ export function LookAround(props: Props) {
     at.chapter > marker.chapter || (at.chapter === marker.chapter && start >= marker.offset && start > 0);
   const title = starts ? `${props.chapterLabel(at.chapter)}, page ${current + 1} of ${starts.length}` : "";
   const mine = [...bookmarks].sort((a, b) => a.chapter - b.chapter || a.offset - b.offset);
+  const marks = useSome(mine, MARKS_SHOWN, "bookmarks");
 
   return (
     <div
@@ -207,7 +212,7 @@ export function LookAround(props: Props) {
         <div className="relative mx-2 min-w-0 flex-1">
           <div aria-hidden className="pointer-events-none absolute inset-x-[11px] inset-y-0">
             {notes
-              .filter((n) => n.text)
+              .filter((n) => n.text && !n.loose)
               .map((n) => (
                 <i
                   key={n.id}
@@ -245,38 +250,44 @@ export function LookAround(props: Props) {
         </button>
       </div>
 
-      <div className="mx-auto flex max-w-4xl items-center gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:px-7">
+      <div className="mx-auto flex max-h-[30dvh] max-w-4xl flex-wrap items-center gap-2 overflow-y-auto px-4 [scrollbar-width:thin] sm:px-7">
         {mine.length === 0 ? (
           <p className="flex min-h-11 items-center gap-2 text-sm text-muted">
             <Ribbon width={11} on={false} />
             Press the ribbon at the top of a page to bookmark it.
           </p>
         ) : (
-          mine.map((b) => (
-            <span key={b.id} className="flex shrink-0 items-center rounded-full border border-line bg-panel pr-1">
-              <button
-                className="flex min-h-10 max-w-60 items-center gap-2 rounded-full pr-1 pl-3 hover:underline"
-                onClick={() => onGo(b)}
+          <>
+            {marks.shown.map((b) => (
+              <span
+                key={b.id}
+                className="reveal flex shrink-0 items-center rounded-full border border-line bg-panel pr-1"
               >
-                <span className="shrink-0 text-danger">
-                  <Ribbon width={10} on />
-                </span>
-                <span className="truncate text-sm">
-                  <span className="font-semibold">{props.chapterLabel(b.chapter)}</span> {b.quote}
-                </span>
-              </button>
-              <button
-                aria-label="Remove bookmark"
-                title="Remove bookmark"
-                className="grid size-8 place-items-center rounded-full text-muted hover:bg-shell hover:text-ink"
-                onClick={() => props.onRemove(b)}
-              >
-                <svg width="10" height="10" viewBox="0 0 14 14" aria-hidden>
-                  <path d="M2 2l10 10M12 2L2 12" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
-                </svg>
-              </button>
-            </span>
-          ))
+                <button
+                  className="flex min-h-10 max-w-60 items-center gap-2 rounded-full pr-1 pl-3 hover:underline"
+                  onClick={() => onGo(b)}
+                >
+                  <span className="shrink-0 text-danger">
+                    <Ribbon width={10} on />
+                  </span>
+                  <span className="truncate text-sm">
+                    <span className="font-semibold">{props.chapterLabel(b.chapter)}</span> {b.quote}
+                  </span>
+                </button>
+                <button
+                  aria-label="Remove bookmark"
+                  title="Remove bookmark"
+                  className="on-hover grid size-8 place-items-center rounded-full text-muted hover:bg-shell hover:text-ink"
+                  onClick={() => props.onRemove(b)}
+                >
+                  <svg width="10" height="10" viewBox="0 0 14 14" aria-hidden>
+                    <path d="M2 2l10 10M12 2L2 12" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+                  </svg>
+                </button>
+              </span>
+            ))}
+            {marks.more}
+          </>
         )}
       </div>
     </div>

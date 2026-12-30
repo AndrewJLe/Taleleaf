@@ -16,8 +16,13 @@ interface Drag {
  * Dragging the items of a list into another order, or moving them with the arrow keys. Each item needs a
  * `data-item` with its id, right inside the list, which has to be positioned.
  */
-export function useReorder(ids: string[], onMove: (ids: string[], moved: string) => void) {
-  const list = useRef<HTMLUListElement>(null);
+export function useReorder<List extends HTMLElement = HTMLUListElement>(
+  ids: string[],
+  onMove: (ids: string[], moved: string) => void,
+  /** Corrects an order that isn't allowed, such as one with a pinned note below others. */
+  settle: (ids: string[]) => string[] = (ids) => ids,
+) {
+  const list = useRef<List>(null);
   const drag = useRef<Drag | null>(null);
   /** The order while something is being dragged. */
   const [order, setOrder] = useState<string[] | null>(null);
@@ -44,8 +49,9 @@ export function useReorder(ids: string[], onMove: (ids: string[], moved: string)
       const middle = item.offsetTop + item.offsetHeight / 2;
       return item.offsetTop < el.offsetTop ? middle < wanted : middle < wanted + el.offsetHeight;
     }).length;
-    const next = others.map((item) => item.dataset.item!);
-    next.splice(at, 0, held.id);
+    const wish = others.map((item) => item.dataset.item!);
+    wish.splice(at, 0, held.id);
+    const next = settle(wish);
     if (next.some((id, i) => id !== shown[i])) setOrder(next);
   }
 
@@ -156,8 +162,10 @@ export function useReorder(ids: string[], onMove: (ids: string[], moved: string)
         const at = shown.indexOf(id);
         if (!by || at + by < 0 || at + by >= shown.length) return;
         e.preventDefault();
-        const next = shown.filter((other) => other !== id);
-        next.splice(at + by, 0, id);
+        const wish = shown.filter((other) => other !== id);
+        wish.splice(at + by, 0, id);
+        const next = settle(wish);
+        if (next.join() === shown.join()) return;
         focus.current = id;
         setOrder(next);
         onMove(next, id);
@@ -166,9 +174,10 @@ export function useReorder(ids: string[], onMove: (ids: string[], moved: string)
   };
 }
 
-function scrollerOf(el: HTMLElement | null): HTMLElement | null {
+/** What scrolls when something in it is taken to its edge. `page` is for lists that can be right on the page. */
+export function scrollerOf(el: HTMLElement | null, page = false): HTMLElement | null {
   for (let at = el?.parentElement ?? null; at; at = at.parentElement) {
     if (/auto|scroll/.test(getComputedStyle(at).overflowY)) return at;
   }
-  return null;
+  return page ? (document.scrollingElement as HTMLElement | null) : null;
 }

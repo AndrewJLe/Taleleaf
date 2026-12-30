@@ -2,48 +2,144 @@
 
 import { useLiveQuery } from "dexie-react-hooks";
 import Link from "next/link";
-import { type DragEvent, useRef, useState } from "react";
-import { useAccount } from "@/lib/account";
-import { db, removeBook, removeFile } from "@/lib/db";
-import { progress } from "@/lib/text";
+import { type DragEvent, useEffect, useMemo, useRef, useState } from "react";
+import { findBooks, sortBooks, type State, STATE_NAMES, stateOf, titleOf } from "@/lib/books";
+import { db } from "@/lib/db";
+import { BOOKS, byRank, fileBook, ranked } from "@/lib/folders";
+import type { BookOrder } from "@/lib/settings";
 import type { Book } from "@/lib/types";
+import { type Spot, useCarry } from "@/lib/use-carry";
 import { useOpenBook } from "@/lib/use-open-book";
-import { Cover } from "./Cover";
+import { updateSettings, useSettings } from "@/lib/use-settings";
 import { Backdrop } from "./Backdrop";
+import { CarriedName } from "./CarriedName";
+import { BookCard, CurrentCard } from "./library/BookCard";
+import { ALL, FAVORITES, Shelves } from "./library/Shelves";
 import { Logo } from "./Logo";
 import { useOnline } from "./Offline";
+import { ProfileButton } from "./ProfileButton";
+import { LooksMenu } from "./LooksMenu";
+import { UndoNotice } from "./Notices";
 import { SettingsMenu } from "./SettingsMenu";
+import { SortMenu } from "./SortMenu";
+
+const ORDER_NAMES: Record<BookOrder, string> = {
+  recent: "Last read",
+  title: "Title, A to Z",
+  author: "Author, A to Z",
+  mine: "Custom",
+};
+const STATES: (State | null)[] = [null, "reading", "next", "finished"];
+/** The narrowest that a book with a summary beside it can be. */
+const CARD = 390;
+/** The zone for putting books in another order. */
+const GRID = "grid";
 
 export function Library() {
   const books = useLiveQuery(() => db.books.toArray());
   const files = useLiveQuery(async () => new Set(await db.texts.toCollection().primaryKeys()));
+  const saved = useLiveQuery(() => db.folders.where("scope").equals(BOOKS).toArray());
+  const folders = useMemo(() => (saved ?? []).sort(byRank), [saved]);
   const picker = useRef<HTMLInputElement>(null);
   /** The book whose file is being picked, if it came from another device. */
   const wanted = useRef<Book | null>(null);
   const { opening, error, openFile, openSample } = useOpenBook();
   const [dragging, setDragging] = useState(false);
+  const online = useOnline();
+
+  const { bookOrder } = useSettings();
+  const [place, setPlace] = useState(ALL);
+  const [state, setState] = useState<State | null>(null);
+  const [query, setQuery] = useState("");
+  const folder = folders.find((f) => f.id === place);
+  // A folder can be deleted on another device while it's open.
+  const open = folder || place === FAVORITES ? place : ALL;
 
   function pick(book: Book | null = null) {
     wanted.current = book;
     picker.current?.click();
   }
 
+  /** Whether files are being dragged in, rather than something on the page. */
+  const hasFiles = (event: DragEvent) => event.dataTransfer.types.includes("Files");
   function onDrop(event: DragEvent) {
+    if (!hasFiles(event)) return;
     event.preventDefault();
     setDragging(false);
     openFile(event.dataTransfer.files[0]);
   }
 
-  const shelf = [...(books ?? [])].sort((a, b) => (b.lastReadAt ?? b.addedAt) - (a.lastReadAt ?? a.addedAt));
-  // A finished book only comes first if there's nothing else to read.
-  const current = shelf.find((b) => shelfOf(b) !== "finished") ?? shelf[0];
-  const others = shelf.filter((b) => b !== current);
-  const online = useOnline();
+  const all = books ?? [];
+  const inside = (book: Book, id: string) =>
+    id === ALL || (id === FAVORITES ? !!book.favorite : !!folders.find((f) => f.id === id)?.items.includes(book.id));
+  const here = sortBooks(
+    all.filter((b) => inside(b, open)),
+    bookOrder,
+    folder?.items,
+  );
+  const shown = findBooks(here, query).filter((b) => !state || stateOf(b) === state);
+  const counts = new Map(
+    [ALL, FAVORITES, ...folders.map((f) => f.id)].map((id) => [id, all.filter((b) => inside(b, id)).length]),
+  );
+
+  const [room, setRoom] = useState(1);
+  const main = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = main.current;
+    if (!el) return;
+    const watcher = new ResizeObserver(() => setRoom(Math.max(1, Math.min(3, Math.floor(el.clientWidth / CARD)))));
+    watcher.observe(el);
+    return () => watcher.disconnect();
+  }, []);
+  // As many as fit side by side, the latest first. Someone looking for something isn't after a reminder.
+  const current =
+    open === ALL && !query.trim() && !state
+      ? sortBooks(all, "recent")
+          .filter((b) => stateOf(b) === "reading")
+          .slice(0, room)
+      : [];
+  const rest = shown.filter((b) => !current.includes(b));
+
+  /** Keeps books in a new order. */
+  async function arrange(ids: string[]) {
+    if (folder) await db.folders.update(folder.id, { items: ids, changedAt: Date.now() });
+    else await db.books.bulkUpdate(ranked(ids));
+    updateSettings({ bookOrder: "mine" });
+  }
+  // Moving a book in any other order would replace an arrangement that's been made already.
+  const movable = bookOrder === "mine" || !here.some((b) => b.rank !== undefined);
+
+  function put(id: string, { zone, before }: Spot) {
+    if (zone === FAVORITES) return void db.books.update(id, { favorite: true });
+    if (zone !== GRID) return void fileBook(zone, id, true);
+    const ids = here.map((b) => b.id).filter((other) => other !== id);
+    // At the end of what's showing, which might not be the end of everything.
+    const last = rest.filter((b) => b.id !== id).at(-1)?.id;
+    const at = before ? ids.indexOf(before) : last ? ids.indexOf(last) + 1 : ids.length;
+    void arrange([...ids.slice(0, at), id, ...ids.slice(at)]);
+  }
+  const { carried, hold } = useCarry(put);
+
+  function shift(id: string, by: -1 | 1) {
+    const next = rest[rest.findIndex((b) => b.id === id) + by];
+    if (!next) return;
+    const ids = here.map((b) => b.id).filter((other) => other !== id);
+    ids.splice(ids.indexOf(next.id) + (by === 1 ? 1 : 0), 0, id);
+    void arrange(ids);
+  }
+
+  const cardFor = (book: Book) => ({
+    book,
+    folders,
+    hasFile: files?.has(book.id) ?? false,
+    onAddFile: () => pick(book),
+  });
 
   return (
     <div
-      className={`relative isolate min-h-dvh bg-page ${dragging ? "outline-4 -outline-offset-8 outline-leaf outline-dashed" : ""}`}
+      className={`relative isolate flex min-h-dvh flex-col bg-shell ${dragging ? "outline-4 -outline-offset-8 outline-leaf outline-dashed" : ""}`}
       onDragOver={(e) => {
+        if (!hasFiles(e)) return;
         e.preventDefault();
         setDragging(true);
       }}
@@ -52,58 +148,58 @@ export function Library() {
       }}
       onDrop={onDrop}
     >
-      <Backdrop column={1010} corner={shelf.length > 0} />
-      <div className="mx-auto flex min-h-dvh max-w-5xl flex-col px-5 sm:px-8">
-        <header className="flex items-center justify-between gap-4 py-5">
-          <Link href="/" className="inline-flex min-h-11 items-center" aria-label="TaleLeaf home">
-            <Logo />
-          </Link>
-          <input
-            ref={picker}
-            type="file"
-            accept=".epub,application/epub+zip"
-            aria-label="Choose an EPUB file"
-            className="hidden"
-            onChange={(e) => {
-              openFile(e.target.files?.[0], wanted.current);
-              e.target.value = "";
-            }}
-          />
-          <div className="flex items-center gap-2">
-            <nav className="flex items-center max-sm:hidden">
-              <Link href="/" className="btn-quiet">
-                Home
-              </Link>
-              <Link href="/library" aria-current="page" className="btn-quiet text-leaf">
-                Library
-              </Link>
-            </nav>
-            <SettingsMenu />
-            {shelf.length > 0 && (
-              <button className="btn-main" disabled={opening} onClick={() => pick()}>
-                {opening ? "Opening…" : "Add a book"}
-              </button>
-            )}
-          </div>
-        </header>
+      <Backdrop column={1000} sheet={false} />
+      <header className="flex items-center justify-between gap-3 border-b border-line bg-panel px-4 py-2.5 sm:px-7">
+        <Link href="/" className="inline-flex min-h-11 items-center" aria-label="TaleLeaf home">
+          <Logo />
+        </Link>
+        <input
+          ref={picker}
+          type="file"
+          accept=".epub,application/epub+zip"
+          aria-label="Choose an EPUB file"
+          className="hidden"
+          onChange={(e) => {
+            openFile(e.target.files?.[0], wanted.current);
+            e.target.value = "";
+          }}
+        />
+        <div className="flex items-center gap-1 sm:gap-2">
+          <ProfileButton />
+          <LooksMenu />
+          <SettingsMenu />
+          {all.length > 0 && (
+            <button className="btn-main max-sm:px-3.5" disabled={opening} onClick={() => pick()}>
+              {opening ? (
+                "Opening…"
+              ) : (
+                <>
+                  Add<span className="max-sm:sr-only">&nbsp;a book</span>
+                </>
+              )}
+            </button>
+          )}
+        </div>
+      </header>
+      <UndoNotice />
 
-        {!online && (
-          <p role="status" className="mb-6 rounded-xl bg-notice px-5 py-3">
-            You’re offline. You can still read and take notes. Asking questions and new parts of the guide need a
-            connection.
-          </p>
-        )}
-        {error && (
-          <p role="alert" className="mb-8 rounded-xl bg-notice px-5 py-4">
-            {error}
-          </p>
-        )}
+      <div className="mx-auto flex w-full max-w-[1240px] flex-1 flex-col md:px-6 md:py-6">
+        <div className="flex-1 bg-panel px-4.5 pt-4 pb-14 md:rounded-xl md:border md:border-line md:px-7 md:pt-7 md:shadow-[0_18px_44px_-22px_rgb(10_30_20/0.45)]">
+          {!online && (
+            <p role="status" className="mb-6 rounded-xl bg-notice px-5 py-3">
+              You’re offline. You can still read and take notes. Asking questions and new parts of the guide need a
+              connection.
+            </p>
+          )}
+          {error && (
+            <p role="alert" className="mb-6 rounded-xl bg-notice px-5 py-4">
+              {error}
+            </p>
+          )}
 
-        <h1 className="sr-only">Library</h1>
-        <main className="flex-1 pt-8 pb-20 sm:pt-14">
-          {books && !current && (
-            <section className="mx-auto max-w-xl pt-[8vh] text-center">
-              <h2 className="font-serif text-4xl font-medium tracking-tight sm:text-5xl">Add your first book</h2>
+          {books && all.length === 0 && (
+            <main className="mx-auto max-w-xl pt-[12vh] text-center">
+              <h1 className="font-serif text-4xl font-medium tracking-tight sm:text-5xl">Add your first book</h1>
               <p className="mt-4 text-lg text-muted">
                 Drop an EPUB file anywhere on this page, or choose one. It stays on this device, and its text only goes
                 to an AI if you connect one and use it.
@@ -116,40 +212,104 @@ export function Library() {
                   Try a sample book
                 </button>
               </div>
-            </section>
+            </main>
           )}
 
-          {current && files && (
-            <CurrentBook book={current} hasFile={files.has(current.id)} onAddFile={() => pick(current)} />
-          )}
+          <div className={all.length > 0 ? "gap-9 md:grid md:grid-cols-[216px_minmax(0,1fr)]" : "hidden"}>
+            <Shelves
+              folders={folders}
+              open={open}
+              counts={counts}
+              over={carried?.spot?.zone ?? null}
+              onOpen={setPlace}
+            />
+            <main ref={main} className="min-w-0 max-md:mt-5">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
+                <h1 className="mr-auto truncate font-serif text-[32px] leading-[1.35] font-semibold tracking-tight">
+                  {folder?.name ?? (open === FAVORITES ? "Favorites" : "My Library")}
+                </h1>
+                <input
+                  type="search"
+                  aria-label="Find a book"
+                  placeholder="Title or author"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  className="min-h-11 w-56 rounded-[10px] border border-edge bg-page px-3.5 placeholder:text-muted placeholder:opacity-100 max-sm:w-auto max-sm:flex-1"
+                />
+                <SortMenu
+                  names={ORDER_NAMES}
+                  order={bookOrder}
+                  onChange={(bookOrder) => updateSettings({ bookOrder })}
+                />
+              </div>
+              <div role="group" aria-label="Show" className="-ml-2 mt-3 mb-6 flex flex-wrap gap-1">
+                {STATES.map((s) => (
+                  <button
+                    key={s ?? "all"}
+                    aria-pressed={state === s}
+                    onClick={() => setState(s)}
+                    className="min-h-9.5 rounded-full px-3.5 font-semibold whitespace-nowrap text-muted hover:text-leaf aria-pressed:bg-note aria-pressed:text-leaf-strong max-sm:px-2.5 pointer-coarse:min-h-11"
+                  >
+                    {s ? STATE_NAMES[s] : "All"}
+                  </button>
+                ))}
+              </div>
 
-          {files &&
-            SHELVES.map(({ id, name }) => {
-              const books = others.filter((b) => shelfOf(b) === id);
-              return (
-                books.length > 0 && (
-                  <section key={id} className="mt-16 border-t border-line pt-9">
-                    <h2 className="mb-7 font-serif text-2xl font-medium tracking-tight">
-                      {name}
-                      <span className="ml-2.5 font-sans text-base font-normal text-muted">{books.length}</span>
-                    </h2>
-                    <ul className="grid grid-cols-2 gap-x-6 gap-y-10 sm:grid-cols-3 md:grid-cols-4">
-                      {books.map((book) => (
-                        <ShelfBook
-                          key={book.id}
-                          book={book}
-                          hasFile={files.has(book.id)}
-                          onAddFile={() => pick(book)}
-                        />
-                      ))}
-                    </ul>
-                  </section>
-                )
-              );
-            })}
-        </main>
+              {current.length > 0 && files && (
+                <section aria-label="Reading now" className="mb-9">
+                  <h2 className="sr-only">Reading now</h2>
+                  <ul
+                    className="grid gap-5"
+                    style={{ gridTemplateColumns: `repeat(${current.length}, minmax(0, 1fr))` }}
+                  >
+                    {current.map((book) => (
+                      <li
+                        key={book.id}
+                        {...hold(book.id)}
+                        className={`min-w-0 select-none ${carried?.id === book.id ? "opacity-45" : ""}`}
+                      >
+                        <CurrentCard {...cardFor(book)} />
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
 
-        <footer className="flex gap-6 border-t border-line py-3 text-muted">
+              {files && (
+                <ul
+                  data-zone={movable ? GRID : undefined}
+                  data-grid
+                  className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-x-6 gap-y-8"
+                >
+                  {rest.map((book) => (
+                    <li
+                      key={book.id}
+                      data-place={book.id}
+                      {...hold(book.id)}
+                      className={`relative min-w-0 select-none ${carried?.id === book.id ? "opacity-45" : ""} ${
+                        carried?.spot?.zone === GRID && carried.spot.before === book.id
+                          ? "before:absolute before:inset-y-0 before:-left-3.5 before:w-1 before:rounded-full before:bg-leaf"
+                          : ""
+                      }`}
+                    >
+                      <BookCard {...cardFor(book)} onShift={movable ? (by) => shift(book.id, by) : undefined} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {books && rest.length === 0 && current.length === 0 && (
+                <p className="py-4 text-muted">
+                  {query.trim() || state
+                    ? "No books here match that."
+                    : open === FAVORITES
+                      ? "Nothing here yet. Press the heart on a book’s cover to add it."
+                      : "Nothing here yet. Drag a book onto this folder, or open the menu beside any book."}
+                </p>
+              )}
+            </main>
+          </div>
+        </div>
+        <footer className="flex gap-6 px-4.5 py-2 text-muted max-md:bg-panel md:px-7">
           <Link href="/" className="inline-flex min-h-11 items-center hover:text-ink hover:underline">
             About TaleLeaf
           </Link>
@@ -158,159 +318,7 @@ export function Library() {
           </Link>
         </footer>
       </div>
+      {carried && <CarriedName carried={carried} name={titleOf(all.find((b) => b.id === carried.id)!)} />}
     </div>
   );
-}
-
-const SHELVES = [
-  { id: "reading", name: "Reading" },
-  { id: "next", name: "Not started" },
-  { id: "finished", name: "Finished" },
-] as const;
-
-/** Where a book goes, unless the reader has said otherwise. */
-export function shelfOf(book: Book): (typeof SHELVES)[number]["id"] {
-  if (book.finished ?? progress(book.chapterLengths, book.marker) === 1) return "finished";
-  return book.lastReadAt === null ? "next" : "reading";
-}
-
-const COVER = "rounded-md shadow-[0_18px_30px_-16px_rgb(0_0_0/0.45)]";
-
-function CurrentBook({ book, hasFile, onAddFile }: { book: Book; hasFile: boolean; onAddFile: () => void }) {
-  const started = book.lastReadAt !== null;
-  const share = progress(book.chapterLengths, book.marker);
-  return (
-    <section className="flex flex-col gap-8 sm:flex-row sm:items-center sm:gap-14">
-      <Cover book={book} className={`aspect-[2/3] w-44 shrink-0 sm:w-60 ${COVER}`} />
-      <div className="min-w-0 flex-1">
-        <h2 className="max-w-xl font-serif text-4xl leading-[1.08] font-medium tracking-tight text-balance sm:text-5xl">
-          {book.title}
-        </h2>
-        <p className="mt-3 text-lg text-muted">{book.author}</p>
-        <div className="mt-8 flex max-w-sm items-center gap-4">
-          <div className="h-1 flex-1 rounded-full bg-line" aria-hidden>
-            <div className="h-1 rounded-full bg-leaf" style={{ width: `${share * 100}%` }} />
-          </div>
-          <p className="text-muted">{progressLabel(book)}</p>
-        </div>
-        {!hasFile && (
-          <p className="mt-5 max-w-md">
-            You added this on another device. Book files stay where you add them, so add the same file here to carry on
-            from your place.
-          </p>
-        )}
-        <div className="mt-8 flex flex-wrap items-center gap-2">
-          {hasFile ? (
-            <Link href={`/read/${book.id}`} className="btn-main px-6">
-              {started ? "Continue reading" : "Start reading"}
-            </Link>
-          ) : (
-            <button className="btn-main px-6" onClick={onAddFile}>
-              Add its file
-            </button>
-          )}
-          <FinishButton book={book} />
-          <RemoveButton book={book} hasFile={hasFile} />
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function ShelfBook({ book, hasFile, onAddFile }: { book: Book; hasFile: boolean; onAddFile: () => void }) {
-  const cover = <Cover book={book} className={`aspect-[2/3] w-full ${COVER}`} />;
-  return (
-    <li className="flex min-w-0 flex-col">
-      {hasFile ? (
-        <Link href={`/read/${book.id}`} className="group rounded-md">
-          {cover}
-          <span className="mt-4 block leading-snug font-semibold group-hover:underline">{book.title}</span>
-        </Link>
-      ) : (
-        <>
-          <div className="opacity-55">{cover}</div>
-          <span className="mt-4 block leading-snug font-semibold">{book.title}</span>
-        </>
-      )}
-      <span className="text-sm text-muted">{book.author}</span>
-      <span className="mt-1 text-sm text-muted">{progressLabel(book)}</span>
-      {!hasFile && (
-        <button
-          className="min-h-11 self-start text-left font-semibold text-leaf hover:underline"
-          aria-label={`Add the file for ${book.title}`}
-          onClick={onAddFile}
-        >
-          Add its file
-        </button>
-      )}
-      <span className="-ml-3 flex flex-col items-start text-sm">
-        <FinishButton book={book} />
-        <RemoveButton book={book} hasFile={hasFile} />
-      </span>
-    </li>
-  );
-}
-
-function FinishButton({ book }: { book: Book }) {
-  if (book.lastReadAt === null) return null;
-  const finished = shelfOf(book) === "finished";
-  return (
-    <button
-      className="min-h-11 rounded-lg px-3 text-muted hover:text-ink hover:underline"
-      onClick={() => void db.books.update(book.id, { finished: !finished })}
-    >
-      {finished ? "Reading again" : "Mark as finished"}
-    </button>
-  );
-}
-
-function RemoveButton({ book, hasFile }: { book: Book; hasFile: boolean }) {
-  const synced = useAccount().status === "in";
-  const [asking, setAsking] = useState(false);
-  const notes = useLiveQuery(() => db.notes.where("bookId").equals(book.id).count(), [book.id]);
-  if (!asking) {
-    return (
-      <button
-        className="min-h-11 rounded-lg px-3 text-muted hover:text-ink hover:underline"
-        aria-label={`Remove ${book.title}`}
-        onClick={() => setAsking(true)}
-      >
-        Remove
-      </button>
-    );
-  }
-  return (
-    <span className="flex flex-wrap items-center gap-x-1">
-      {synced && hasFile && (
-        <button
-          autoFocus
-          className="min-h-11 rounded-lg px-3 text-left font-semibold hover:underline"
-          onClick={() => {
-            setAsking(false);
-            void removeFile(book.id);
-          }}
-        >
-          Remove from this device
-        </button>
-      )}
-      <button
-        autoFocus={!(synced && hasFile)}
-        className="min-h-11 rounded-lg px-3 text-left font-semibold text-danger hover:underline"
-        onClick={() => void removeBook(book.id)}
-      >
-        {synced ? "Delete everywhere" : "Remove book"}
-        {notes ? (synced ? ", with " : " and ") + (notes === 1 ? "1 note" : `${notes} notes`) : ""}
-      </button>
-      <button className="min-h-11 rounded-lg px-3 hover:underline" onClick={() => setAsking(false)}>
-        Keep
-      </button>
-    </span>
-  );
-}
-
-function progressLabel(book: Book): string {
-  if (book.lastReadAt === null) return "Not started";
-  if (book.finished) return "Finished";
-  const share = progress(book.chapterLengths, book.marker);
-  return share === 1 ? "Finished" : `${Math.min(99, Math.round(share * 100))}% read`;
 }

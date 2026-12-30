@@ -1,7 +1,12 @@
 "use client";
 
+import { withChapter } from "@/lib/note-link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { mentions } from "@/lib/guide";
+import { useLiveQuery } from "dexie-react-hooks";
+import { db } from "@/lib/db";
+import { addFolder, byRank, castScope, moveInto } from "@/lib/folders";
+import { type GuideEntry, mentions, savedName, savedNames } from "@/lib/guide";
+import { saveHeadline, saveLeaf, saveName } from "@/lib/headlines";
 import { arrange, shortName, tell } from "@/lib/story";
 import type { Chapter, Note, Place, Subject } from "@/lib/types";
 import { updateSettings, useSettings } from "@/lib/use-settings";
@@ -9,7 +14,8 @@ import type { GuideState } from "@/lib/use-guide";
 import type { Fact } from "../FactList";
 import { GuideOffer } from "../GuideOffer";
 import { Backdrop } from "../Backdrop";
-import { LooksMenu } from "./LooksMenu";
+import { ModuleBar } from "../ModuleBar";
+import { PeopleIcon } from "../icons";
 import { BackArrow, midway, type Pick, type StoryTab } from "./parts";
 import { StoryDetail } from "./StoryDetail";
 import { StoryList } from "./StoryList";
@@ -39,6 +45,8 @@ interface Props {
   notes: Note[];
   /** What to call each chapter. */
   names: string[];
+  /** What to call the page being read. */
+  hereLabel: string;
   /** What to open with. */
   start: StoryStart;
   /** Told what's showing, and its name, so that leaving from it can lead back to it. */
@@ -47,6 +55,8 @@ interface Props {
   onOpenFact: (fact: Fact) => void;
   onOpenNote: (note: Note) => void;
   onGoToChapter: (chapter: number) => void;
+  /** Goes to where someone or somewhere is first named. */
+  onFirst: (entry: GuideEntry) => void;
   onAsk: (question: string) => void;
 }
 
@@ -64,6 +74,12 @@ export function StoryScreen(props: Props) {
   const [reading, setReading] = useState(start.id !== undefined);
   const told = useMemo(() => tell(guide, chapters, marker, names), [guide, chapters, marker, names]);
   const chapterLabel = (chapter: number) => shortName(names[chapter] ?? "");
+  const scope = castScope(bookId, tab === "places" ? "places" : "people");
+  const saved = useLiveQuery(() => db.folders.where("scope").equals(scope).toArray(), [scope]);
+  // Straight after a change of tab, these are still the other one's.
+  const folders = useMemo(() => (saved ?? []).filter((f) => f.scope === scope).sort(byRank), [saved, scope]);
+  const file = (entry: GuideEntry, folder: string | null, before: GuideEntry | null = null) =>
+    void moveInto(folders, folder, savedNames(entry), before && savedNames(before));
   const order = tab === "places" ? settings.placeOrder : settings.peopleOrder;
 
   // Something chosen can go if the marker moves back, and nothing is chosen to begin with.
@@ -98,6 +114,20 @@ export function StoryScreen(props: Props) {
   const back = useBack(onClose, () => setReading(false), step);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => root.current?.focus(), []);
+  const leaveNow = useRef(onClose);
+  useEffect(() => {
+    leaveNow.current = onClose;
+  });
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      const writing = e.target instanceof Element && e.target.closest("textarea, input");
+      if (e.key !== "Escape" || e.defaultPrevented || writing) return;
+      // Whatever is open on top closes first.
+      if (!document.querySelector("dialog[open], :popover-open")) leaveNow.current();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
   useEffect(() => {
     if (id) onShow({ tab, id, trail }, nameOf({ tab, id }));
   });
@@ -127,84 +157,36 @@ export function StoryScreen(props: Props) {
 
   const about = (subject: Subject) => {
     if (subject.kind === "chapter") {
-      return notes.filter((n) => n.about?.kind === "chapter" && n.about.chapter === subject.chapter);
+      return notes.filter((n) => withChapter(n, subject.chapter));
     }
-    const entry = (subject.kind === "character" ? told.people : told.places).find((e) => e.name === subject.name);
+    const entry = (subject.kind === "character" ? told.people : told.places).find((e) => savedName(e) === subject.name);
     return entry ? notes.filter((n) => mentions(n, entry, "full")) : [];
   };
   const subjectOf = ({ tab, id }: Pick): Subject | null => {
     if (tab === "story") return { kind: "chapter", chapter: Number(id) };
     const entry = (tab === "people" ? told.people : told.places).find((e) => e.id === id);
-    return entry ? { kind: entry.kind, name: entry.name } : null;
+    return entry ? { kind: entry.kind, name: savedName(entry) } : null;
   };
 
   return (
     <div
       ref={root}
-      role="dialog"
-      aria-modal
+      role="region"
       aria-label="Story world"
       tabIndex={-1}
-      className="fixed inset-0 z-30 flex flex-col bg-shell outline-none"
+      className="fixed inset-0 top-15.25 z-30 flex flex-col bg-shell outline-none max-sm:bottom-14"
     >
-      <header className="z-10 grid shrink-0 grid-cols-[1fr_auto] items-center border-b border-line bg-panel px-4 md:h-15 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:px-6">
-        <div className="flex min-w-0 items-center md:pr-4">
-          {before && (
-            <button
-              className="btn-text mr-2.5 inline-flex min-h-11 min-w-0 items-center gap-2.5 max-md:hidden"
-              onClick={step}
-            >
-              <BackArrow />
-              <span className="truncate">Back to {nameOf(before)}</span>
-            </button>
-          )}
+      <ModuleBar icon={<PeopleIcon />} name="Story world" tabs={TABS} tab={tab} onTab={show} onClose={onClose}>
+        {before && (
           <button
-            className={`btn-text inline-flex min-h-11 shrink-0 items-center gap-2.5 ${
-              before
-                ? "md:font-medium md:text-muted md:before:mr-1 md:before:h-5.5 md:before:w-px md:before:bg-line"
-                : ""
-            }`}
-            onClick={onClose}
+            className="btn-text mx-0 inline-flex min-h-10 min-w-0 items-center gap-2 max-lg:hidden"
+            onClick={step}
           >
-            <span className={before ? "md:hidden" : ""}>
-              <BackArrow />
-            </span>
-            {before ? (
-              <>
-                <span className="md:hidden">Back to the page</span>
-                <span className="max-md:hidden">Return to the book</span>
-              </>
-            ) : (
-              "Back to the page"
-            )}
+            <BackArrow />
+            <span className="truncate">{nameOf(before)}</span>
           </button>
-        </div>
-        <nav
-          aria-label="People, places and story"
-          className="flex self-stretch max-md:col-span-2 max-md:row-start-2 max-md:h-11.5 max-md:*:flex-1"
-        >
-          {TABS.map(({ id, label }) => (
-            <button
-              key={id}
-              aria-current={id === tab ? "page" : undefined}
-              onClick={() => show(id)}
-              className={`relative px-5.5 font-semibold whitespace-nowrap max-md:px-2 transition-colors -outline-offset-3 hover:text-leaf ${
-                id === tab
-                  ? "text-leaf after:absolute after:inset-x-3.5 after:bottom-0 after:h-[3px] after:rounded-t-[3px] after:bg-leaf"
-                  : "text-muted"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </nav>
-        <div className="flex items-center gap-3.5 justify-self-end max-md:py-1">
-          <span className="text-[15px] whitespace-nowrap text-muted max-md:hidden">
-            Read to {chapterLabel(marker.chapter)}
-          </span>
-          <LooksMenu />
-        </div>
-      </header>
+        )}
+      </ModuleBar>
       <GuideOffer wide state={state} chapterTitle={chapterLabel} />
       {state.catchingUp && (
         <p role="status" className="border-b border-line bg-notice px-4 py-2.5 md:text-center">
@@ -212,17 +194,19 @@ export function StoryScreen(props: Props) {
         </p>
       )}
 
-      <div className="relative isolate min-h-0 flex-1 md:px-[clamp(2rem,7.8vw,6.25rem)] md:pt-5.5 md:pb-6.5">
+      <div className="relative isolate min-h-0 flex-1 md:px-[clamp(1.5rem,7.8vw,6.25rem)] md:pt-4.5 md:pb-5.5">
         <div className="absolute inset-0 -z-1 max-md:opacity-50">
           <Backdrop column={860} sheet={false} />
         </div>
         <div className="relative mx-auto h-full max-w-[1180px] overflow-hidden md:grid md:grid-cols-[minmax(0,46fr)_minmax(0,54fr)] md:rounded-xl md:border md:border-line md:bg-panel md:shadow-[0_18px_44px_-22px_rgb(10_30_20/0.45)]">
           <StoryList
             key={tab}
+            folders={folders}
+            onNewFolder={() => addFolder(scope, "New folder")}
+            onFile={file}
             tab={tab}
             picked={id ?? ""}
             told={told}
-            guide={guide}
             noted={(p) => {
               const subject = subjectOf(p);
               return subject !== null && about(subject).length > 0;
@@ -256,9 +240,23 @@ export function StoryScreen(props: Props) {
                 </button>
                 {id && (
                   <StoryDetail
+                    bookId={bookId}
                     pick={{ tab, id }}
                     told={told}
                     guide={guide}
+                    chapters={chapters}
+                    marker={marker}
+                    folders={folders}
+                    onFile={file}
+                    onNewFolder={async (entry, name) => {
+                      const folder = await addFolder(scope, name);
+                      file(entry, null);
+                      await moveInto([folder], folder.id, [savedName(entry)]);
+                    }}
+                    onHeadline={(entry, text) => void saveHeadline(bookId, entry, text)}
+                    onRename={(entry, name) => void saveName(bookId, entry, name)}
+                    onLeaf={(entry, look) => void saveLeaf(bookId, entry, look)}
+                    onFirst={props.onFirst}
                     chapterLabel={chapterLabel}
                     onPick={pick}
                     onFollow={(name) => {
@@ -275,6 +273,7 @@ export function StoryScreen(props: Props) {
                         name={name}
                         notes={about(subject)}
                         place={place}
+                        hereLabel={props.hereLabel}
                         chapterLabel={chapterLabel}
                         onOpenNote={props.onOpenNote}
                       />

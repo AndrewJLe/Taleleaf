@@ -3,29 +3,47 @@
 import { useEffect, useRef, useState } from "react";
 import { type Color, PLAIN } from "@/lib/colors";
 import { type Definition, lookupFor } from "@/lib/dictionary";
+import { draftOf, useDrafts } from "@/lib/drafts";
+import type { Card } from "@/lib/headlines";
 import type { Guide, GuideEntry } from "@/lib/guide";
 import type { Note, Source } from "@/lib/types";
 import { MarkAction, MarkMenu, type MenuSpot } from "./MarkMenu";
-import { AssignDrawer, DefineDrawer, type Drawer, NoteDrawer } from "./PassageDrawers";
+import { NoteForm, type Written } from "./NoteForm";
+import { AssignDrawer, DefineDrawer, type Drawer, TagDrawer, WhoDrawer } from "./PassageDrawers";
 
 interface Props {
+  bookId: string;
   passage: Source;
   at: MenuSpot;
   /** The note it's a highlight of, if it is one. */
   note?: Note;
   /** What to open with. */
   start?: Drawer;
+  /** Whose card is being changed, by their id in the guide. */
+  who?: string;
+  /** Who the words are the name of. */
+  named: GuideEntry[];
+  chapterLabel: (chapter: number) => string;
   guide: Guide;
   /** Who and what the page names. */
   here: GuideEntry[];
   onColor: (color: Color) => void;
-  onWrite: (text: string) => void;
+  onWrite: (written: Written) => void;
+  onTag: (id: string) => void;
+  onUntag: (id: string) => void;
+  /** How many notes have a tag. */
+  tagCount: (id: string) => number;
   onAsk: () => void;
   /** Asks what a word means where it is. */
   onExplain: (word: string) => void;
   /** Told what a word means once it's been looked up. */
   onDefined: (definition: Definition) => void;
   onAssign: (entry: GuideEntry) => void;
+  /** Opens the words that have been looked up. */
+  onWords: () => void;
+  onOpenProfile: (entry: GuideEntry) => void;
+  onFirst: (entry: GuideEntry) => void;
+  onCard: (entry: GuideEntry, card: Card) => void;
   onDelete: () => void;
   onClose: () => void;
 }
@@ -34,7 +52,20 @@ interface Props {
  * The menu for a highlight that was just clicked, or for selected words once something has been opened under
  * their menu. It no longer needs them to be selected, and stays until it's done with.
  */
-export function HeldMenu({ passage, at, note, start, guide, here, onClose, ...on }: Props) {
+export function HeldMenu({
+  bookId,
+  passage,
+  at,
+  note,
+  start,
+  who,
+  named,
+  chapterLabel,
+  guide,
+  here,
+  onClose,
+  ...on
+}: Props) {
   const [drawer, setDrawer] = useState(start);
   /** Whether words would be lost by closing it. */
   const unsaved = useRef(false);
@@ -54,7 +85,8 @@ export function HeldMenu({ passage, at, note, start, guide, here, onClose, ...on
       if (outside(e)) away();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !document.querySelector("dialog[open]")) close.current();
+      // Whatever is open on top of it closes first.
+      if (e.key === "Escape" && !document.querySelector("dialog[open], :popover-open")) close.current();
     };
     const { innerWidth } = window;
     // A phone's keyboard changes the height, and moves the page to make room.
@@ -90,6 +122,8 @@ export function HeldMenu({ passage, at, note, start, guide, here, onClose, ...on
     setDrawer(drawer === next ? undefined : next);
   };
   const word = lookupFor(passage.quote);
+  const id = draftOf.passage(bookId, passage);
+  const half = id in useDrafts();
 
   return (
     <MarkMenu
@@ -97,33 +131,63 @@ export function HeldMenu({ passage, at, note, start, guide, here, onClose, ...on
       label={note ? "Highlight" : "Selected text"}
       at={at}
       color={note && (passage.color ?? PLAIN)}
-      // A highlight's colour can be tried out. Anything else is done once it's highlighted.
-      onColor={note ? on.onColor : then(on.onColor)}
+      // A highlight's colour can be tried out, and picking one doesn't interrupt a note. Otherwise that was all.
+      onColor={note || drawer ? on.onColor : then(on.onColor)}
       drawer={
         drawer === "note" ? (
-          <NoteDrawer
-            id={`${passage.chapter}:${passage.start}:${passage.end}:${note?.id ?? passage.quote}`}
-            saved={note?.text ?? ""}
-            onChange={(is) => {
+          <NoteForm
+            bookId={bookId}
+            draft={id}
+            label="Your note"
+            start={note}
+            passage={passage}
+            blank={!!note}
+            onUnsaved={(is) => {
               unsaved.current = is;
             }}
-            onSave={then(on.onWrite)}
-            onCancel={onClose}
+            onSave={(written) => {
+              on.onWrite(written);
+              return true;
+            }}
+            onClose={onClose}
           />
+        ) : drawer === "tag" ? (
+          <TagDrawer bookId={bookId} has={note?.tags} counts={on.tagCount} onTag={on.onTag} onUntag={on.onUntag} />
         ) : drawer === "define" && word ? (
-          <DefineDrawer word={word} onAsk={then(() => on.onExplain(word))} onFound={on.onDefined} />
+          <DefineDrawer
+            word={word}
+            onAsk={then(() => on.onExplain(word))}
+            onFound={on.onDefined}
+            onWords={then(on.onWords)}
+          />
+        ) : drawer === "who" && named.length > 0 ? (
+          <WhoDrawer
+            bookId={bookId}
+            entries={named}
+            start={who}
+            chapterLabel={chapterLabel}
+            onOpen={then(on.onOpenProfile)}
+            onFirst={then(on.onFirst)}
+            onSave={on.onCard}
+            onUnsaved={(is) => {
+              unsaved.current = is;
+            }}
+          />
         ) : drawer === "assign" ? (
           <AssignDrawer guide={guide} here={here} about={note?.about} onPick={then(on.onAssign)} />
         ) : null
       }
     >
+      <MarkAction open={drawer === "tag"} onClick={flip("tag")}>
+        Tag
+      </MarkAction>
       <MarkAction open={drawer === "note"} onClick={flip("note")}>
-        {note?.text ? "Edit note" : "Note"}
+        {half && drawer !== "note" ? "Continue note" : note?.text ? "Edit note" : "Note"}
       </MarkAction>
       <MarkAction open={drawer === "assign"} onClick={flip("assign")}>
         Add to…
       </MarkAction>
-      {word && (
+      {word && named.length === 0 && (
         <MarkAction open={drawer === "define"} onClick={flip("define")}>
           Define
         </MarkAction>

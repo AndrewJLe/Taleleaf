@@ -2,8 +2,8 @@ import { storyStart } from "./chapter-names";
 import { newId } from "./browser";
 import type { GuideAnswer, GuideRequest, SameRequest } from "./guide-schema";
 import { blockStarts, chapterLength, chapterText, wordsOf } from "./text";
-import type { Chapter, GuideFacts, GuidePart, Named, Note, Place, Stamped, Tie, Tokens } from "./types";
-import { capitals, finder, nameWords, namesIn, refersTo, wordsIn } from "./words";
+import type { Chapter, GuideFacts, GuidePart, LeafLook, Named, Note, Place, Stamped, Tie, Tokens } from "./types";
+import { capitals, finder, isPiece, nameWords, namesIn, refersTo, wordsIn } from "./words";
 
 /**
  * The story guide, and the rules that keep it free of spoilers.
@@ -137,9 +137,17 @@ interface Entry {
 }
 
 export interface GuideEntry extends Entry {
-  /** The latest real name the reader knows, or failing that a description. */
+  /** The latest real name the reader knows, or failing that a description. It can be the reader's own. */
   name: string;
+  /** What the guide calls them, if `name` is something else. Whatever is saved about them goes by this. */
+  guideName?: string;
+  /** Whether `name` is what the reader calls them. */
+  renamed?: true;
+  /** How the reader has made their leaf look. */
+  leaf?: LeafLook;
   alsoKnownAs: string[];
+  /** When `role` is what the reader has written, what the guide says instead. See headlines.ts. */
+  headline?: { guide: string };
 }
 
 export interface Guide {
@@ -162,7 +170,11 @@ export function guideAt(parts: GuidePart[], marker: Place): Guide {
   const ties: Guide["ties"] = [];
   const nameNow = (id: string) => {
     const names = entries.get(id)?.names ?? [];
-    return (names.findLast((n) => n.real !== false) ?? names.at(-1))?.text ?? "";
+    const real = names.filter((n) => n.real !== false).map((n) => n.text);
+    // A shorter form of a name, such as "Rake", doesn't replace all of it.
+    return real.length > 0
+      ? real.reduce((name, next) => (isPiece(next, name) ? name : next))
+      : (names.at(-1)?.text ?? "");
   };
 
   for (const part of inOrder(parts)) {
@@ -501,6 +513,15 @@ export function settle(part: GuidePart, proven: Join[]): GuidePart {
   return { ...part, merges, entries };
 }
 
+/** The name that things are saved under, which stays the same whatever the reader calls them. */
+export const savedName = (entry: GuideEntry) => entry.guideName ?? entry.name;
+
+/** Every name something saved about them could be under. */
+export const savedNames = (entry: GuideEntry) => [savedName(entry), ...entry.names.map((n) => n.text)];
+
+/** Other names they go by, without those that are only part of the main one. */
+export const otherNames = (entry: GuideEntry) => entry.alsoKnownAs.filter((name) => !isPiece(name, entry.name));
+
 /** Whether a note is about an entry or uses one of its names in full, or may refer to it at all. */
 export function mentions(note: Note, entry: GuideEntry, match: "full" | "any"): boolean {
   const { about } = note;
@@ -512,7 +533,7 @@ export function mentions(note: Note, entry: GuideEntry, match: "full" | "any"): 
       .toLowerCase()
       .replace(/[^\p{L}\p{N}]+/gu, " ")
       .trim()} `;
-  return [entry.name, ...entry.alsoKnownAs].some((name) => simple(said).includes(simple(name)));
+  return [entry.name, ...entry.names.map((n) => n.text)].some((name) => simple(said).includes(simple(name)));
 }
 
 /** What some requests cost, in US dollars. */

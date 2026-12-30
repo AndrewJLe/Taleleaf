@@ -1,7 +1,7 @@
 "use client";
 
 import { useLiveQuery } from "dexie-react-hooks";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { type Ready, readyQuestions } from "@/lib/sample";
 import { check, prepare } from "@/lib/ask";
 import { askAi } from "@/lib/ai/ask-ai";
@@ -10,15 +10,24 @@ import type { AiErrorCode } from "@/lib/ai/providers";
 import { newId } from "@/lib/browser";
 import { ASK } from "@/lib/prompts/ask";
 import { db } from "@/lib/db";
+import { draftOf, useDraft } from "@/lib/drafts";
 import { problemWith } from "@/lib/storage";
 import type { Guide } from "@/lib/guide";
 import { reached } from "@/lib/marker";
 import type { Passage } from "@/lib/selection";
 import type { Asked, Book, Chapter, Place } from "@/lib/types";
+import { askFirst } from "@/lib/ask-first";
+import { offerUndo } from "@/lib/undo";
+import { shortName } from "@/lib/story";
 import { openAiSettings } from "./AiSettings";
 import { ConnectAi } from "./ConnectAi";
+import { BinIcon, CrossIcon, PencilIcon, TickIcon } from "./icons";
+import { Listener, type Mood } from "./Listener";
 import { Problem } from "./Problem";
 import { Quote } from "./Quote";
+import { useSome } from "./More";
+import { PanelActions } from "./SidePanel";
+import { Chevron } from "./story/parts";
 
 interface Props {
   open: boolean;
@@ -36,6 +45,9 @@ interface Props {
   onSaveNote: (text: string) => Promise<unknown>;
 }
 
+/** How many questions show before the older ones are asked for. */
+const PAST_SHOWN = 8;
+
 interface Asking {
   question: string;
   about: string;
@@ -45,10 +57,17 @@ export function AskPanel(props: Props) {
   const { open, book, chapters, marker, guide, about, onDropAbout, start, chapterTitle, onOpenPlace, onSaveNote } =
     props;
   const ai = useConnection();
-  const [text, setText] = useState("");
+  const draft = useDraft(draftOf.question(book.id));
+  const { text, write: setText } = draft;
   const [waiting, setWaiting] = useState<Asking | null>(null);
   const [failed, setFailed] = useState<{ code: AiErrorCode | "full"; asking: Asking } | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
+  const [focused, setFocused] = useState(false);
+  const [explaining, setExplaining] = useState(false);
+  /** The answer that's open. Until one is picked it's the latest, and null once that's been folded away. */
+  const [picked, setPicked] = useState<string | null | undefined>(undefined);
+  /** The answer that has only just arrived. */
+  const [fresh, setFresh] = useState<string | null>(null);
   const saved = useLiveQuery(() => db.asked.where("bookId").equals(book.id).sortBy("createdAt"), [book.id]);
   // If the marker is moved back, answers from further on would be spoilers.
   const visible = (saved ?? []).filter((a) => reached(marker, a.marker, book.chapterLengths));
@@ -72,9 +91,15 @@ export function AskPanel(props: Props) {
     .slice(-3)
     .reverse();
 
+  const arrived = (id: string) => {
+    setFresh(id);
+    setPicked(undefined);
+  };
+
   async function tryReady({ question, answer, sources, marker }: Ready) {
     if (waiting) return;
     setWaiting({ question, about: "" });
+    setPicked(null);
     setFailed(null);
     // Long enough to see that it's looking back through the book.
     await new Promise((done) => setTimeout(done, 1100));
@@ -91,6 +116,7 @@ export function AskPanel(props: Props) {
       console.error("Could not keep the answer", e);
       setFailed({ code: problemWith(e), asking: { question, about: "" } });
     });
+    arrived(record.id);
     setWaiting(null);
   }
 
@@ -104,6 +130,7 @@ export function AskPanel(props: Props) {
   async function ask(asking: Asking) {
     if (waiting) return;
     setWaiting(asking);
+    setPicked(null);
     setFailed(null);
     try {
       const { request: body, passages } = prepare(asking, chapters, marker, guide, visible, chapterTitle);
@@ -123,6 +150,7 @@ export function AskPanel(props: Props) {
       await db.transaction("rw", db.books, db.asked, async () => {
         if (await db.books.get(book.id)) await db.asked.add(record);
       });
+      arrived(record.id);
     } catch (error) {
       console.error("Could not answer", error);
       setFailed({ code: problemWith(error), asking });
@@ -134,7 +162,7 @@ export function AskPanel(props: Props) {
   function submit(event?: FormEvent) {
     event?.preventDefault();
     const question = text.trim();
-    if (!question || waiting) return;
+    if (!question || waiting) return box.current?.focus();
     setText("");
     onDropAbout();
     void ask({ question, about: about?.quote ?? "" });
@@ -142,195 +170,333 @@ export function AskPanel(props: Props) {
 
   const someone = guide.characters[0]?.name;
   const ideas = [someone && `Who is ${someone}?`, "What just happened?", "Remind me of the story so far"];
+  const past = useSome(visible.toReversed(), PAST_SHOWN, "questions");
+  const mood: Mood = waiting ? "thinking" : focused ? "listening" : "ready";
+  const latest = visible.at(-1)?.id;
+  const shown = picked === undefined ? latest : picked;
+
+  if (!ai && ready.length === 0) {
+    return (
+      <Listener mood="ready" says="Ready when you are">
+        <div className="p-4">
+          <ConnectAi>
+            <p>
+              Forgotten who someone is, or what just happened? Ask, and get an answer from only the pages you’ve read.
+            </p>
+          </ConnectAi>
+        </div>
+      </Listener>
+    );
+  }
 
   return (
     <div>
-      {!ai && ready.length > 0 && (
-        <>
-          <h2 className="text-lg font-semibold">Ask about the story so far</h2>
-          <p className="mt-2">
-            {toTry.length > 0
-              ? "Try one of these. Each answer uses only the pages you’ve read."
-              : visible.length > 0
-                ? "Read on for more questions to try."
-                : "Read a page or two, and some questions to try will show here."}
-          </p>
-          <div className="mt-3.5 flex flex-col items-start gap-2">
-            {toTry.map((r) => (
-              <button
-                key={r.question}
-                className="min-h-11 rounded-lg border border-line px-3.5 py-2 text-left enabled:hover:bg-shell disabled:opacity-60"
-                disabled={waiting !== null}
-                onClick={() => void tryReady(r)}
-              >
-                {r.question}
-              </button>
-            ))}
-          </div>
-          <p className="mt-4 text-sm text-muted">
-            These came with the sample book.{" "}
-            <button className="min-h-8 font-semibold text-leaf hover:underline" onClick={openAiSettings}>
-              Connect an AI
-            </button>{" "}
-            to ask your own.
-          </p>
-        </>
-      )}
-      {!ai && ready.length === 0 && (
-        <ConnectAi>
-          <h2 className="text-lg font-semibold">Ask about the story so far</h2>
-          <p className="mt-2">
-            Forgotten who someone is, or what just happened? Ask, and get an answer from only the pages you’ve read.
-          </p>
-        </ConnectAi>
-      )}
       {ai && (
-        <form onSubmit={submit}>
-          {about && (
-            <div className="mb-3">
-              <Quote text={about.quote} />
-              <button type="button" className="mt-1 min-h-8 text-sm text-muted hover:underline" onClick={onDropAbout}>
-                Don’t ask about this passage
+        <PanelActions>
+          <button
+            aria-label="What’s sent when you ask"
+            title="What’s sent when you ask"
+            aria-expanded={explaining}
+            className="btn-icon"
+            onClick={() => setExplaining(!explaining)}
+          >
+            <span
+              aria-hidden
+              className="grid size-5 place-items-center rounded-full border-[1.7px] border-current text-[13px] font-semibold"
+            >
+              ?
+            </span>
+          </button>
+        </PanelActions>
+      )}
+      <Listener
+        mood={mood}
+        beat={text.length}
+        says={
+          waiting
+            ? "Looking back through the book…"
+            : ai && focused
+              ? text.trim()
+                ? "Go on, I’m listening"
+                : "I’m listening"
+              : "Ready when you are"
+        }
+      >
+        {ai ? (
+          <form onSubmit={submit}>
+            {about && (
+              <div className="flex items-start gap-1 border-b border-line py-2 pr-1.5 pl-3.5">
+                <span className="line-clamp-2 min-w-0 flex-1">
+                  <Quote text={about.quote} />
+                </span>
+                <button
+                  type="button"
+                  aria-label="Don’t ask about this passage"
+                  title="Don’t ask about this passage"
+                  className="btn-icon size-8"
+                  onClick={onDropAbout}
+                >
+                  <CrossIcon size={12} />
+                </button>
+              </div>
+            )}
+            <div className="relative">
+              <textarea
+                ref={box}
+                rows={2}
+                maxLength={2000}
+                aria-label={about ? "Your question about this passage" : "Your question"}
+                placeholder={about ? "What about this passage?" : "Ask about what you’ve read"}
+                value={text}
+                onFocus={() => setFocused(true)}
+                onBlur={() => setFocused(false)}
+                onChange={(e) => setText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    submit();
+                  }
+                }}
+                className="ask-words block max-h-60 w-full resize-none rounded-[13px] bg-transparent py-3 pr-14 pl-3.5 outline-none placeholder:text-muted placeholder:opacity-100"
+              />
+              <button
+                aria-label="Ask"
+                title="Ask"
+                aria-disabled={!text.trim() || waiting !== null}
+                className="absolute right-2 bottom-2 grid size-9.5 place-items-center rounded-[10px] bg-leaf text-on-leaf hover:bg-leaf-strong aria-disabled:cursor-default pointer-coarse:size-11"
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
+                  <path
+                    d="M12 19.5V5M6 11l6-6 6 6"
+                    stroke="currentColor"
+                    strokeWidth="2.3"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
               </button>
             </div>
-          )}
-          <label htmlFor="question" className="mb-1.5 block font-semibold">
-            {about ? "Your question about this passage" : "Ask about the story so far"}
-          </label>
-          <textarea
-            id="question"
-            ref={box}
-            rows={2}
-            maxLength={2000}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                submit();
-              }
-            }}
-            className="block w-full resize-y rounded-lg border border-edge bg-page px-3 py-2.5"
-          />
-          <button className="btn-main mt-2" disabled={!text.trim() || waiting !== null}>
-            Ask
+          </form>
+        ) : (
+          <button
+            className="flex min-h-13 w-full items-center px-3.5 text-left text-muted hover:text-leaf"
+            onClick={openAiSettings}
+          >
+            <span>
+              <span className="font-semibold text-leaf">Connect an AI</span> to ask your own questions
+            </span>
           </button>
-        </form>
+        )}
+      </Listener>
+      {explaining && ai && (
+        <p className="mt-2.5 text-[15px] text-muted">
+          Each question sends {ai.name} a few passages from pages you’ve read, and what your guide knows so far. Nothing
+          after your reading marker is sent. A question usually costs a fraction of a cent.
+        </p>
+      )}
+
+      {!ai && toTry.length > 0 && (
+        <Ideas ideas={toTry.map((r) => r.question)} off={waiting !== null} onPick={(i) => void tryReady(toTry[i]!)} />
+      )}
+      {!ai && toTry.length === 0 && (
+        <p className="mt-4 text-muted">
+          {visible.length > 0
+            ? "Read on for more questions to try."
+            : "Read a page or two, and some questions to try will show here."}
+        </p>
+      )}
+      {ai && saved && visible.length === 0 && !waiting && !failed && (
+        <Ideas
+          ideas={ideas.filter((i) => !!i) as string[]}
+          onPick={(i) => void ask({ question: ideas.filter((i) => !!i)[i] as string, about: "" })}
+        />
       )}
 
       <div role="status">
-        {waiting && (
-          <div className="mt-5">
-            <p className="font-semibold">{waiting.question}</p>
-            <p className="mt-1 animate-pulse text-muted motion-reduce:animate-none">
-              Looking back through what you’ve read…
-            </p>
-          </div>
-        )}
+        {waiting && <p className="mt-4 px-1 font-semibold wrap-break-word">{waiting.question}</p>}
         {failed && (
-          <div className="mt-5">
-            <p className="mb-2 font-semibold">{failed.asking.question}</p>
+          <div className="mt-4 px-1">
+            <p className="mb-2 font-semibold wrap-break-word">{failed.asking.question}</p>
             <Problem code={failed.code} onRetry={() => void ask(failed.asking)} />
           </div>
         )}
       </div>
 
-      {ai && saved && visible.length === 0 && !waiting && !failed && (
-        <div className="mt-5">
-          <div className="flex flex-col items-start gap-2">
-            {ideas.map(
-              (idea) =>
-                idea && (
-                  <button
-                    key={idea}
-                    className="min-h-11 rounded-lg border border-line px-3.5 text-left hover:bg-shell"
-                    onClick={() => void ask({ question: idea, about: "" })}
-                  >
-                    {idea}
-                  </button>
-                ),
-            )}
-          </div>
-          <p className="mt-5 text-sm text-muted">
-            Each question sends {ai?.name} a few passages from pages you’ve read, and what your guide knows so far.
-            Nothing after your reading marker is sent. A question usually costs a fraction of a cent.
-          </p>
-        </div>
-      )}
-
-      <ul className="mt-5">
-        {visible.toReversed().map((item) => (
+      <ul className="-mx-2 mt-3">
+        {past.shown.map((item) => (
           <Answer
             key={item.id}
             item={item}
+            open={item.id === shown}
+            fresh={item.id === fresh}
+            onFlip={() => {
+              setFresh(null);
+              setPicked(item.id === shown ? null : item.id);
+            }}
             chapterTitle={chapterTitle}
             onOpenPlace={onOpenPlace}
             onSaveNote={() => onSaveNote(`${item.question}\n${item.answer}`)}
           />
         ))}
       </ul>
+      {past.more}
     </div>
   );
 }
 
+function Ideas({ ideas, off, onPick }: { ideas: string[]; off?: boolean; onPick: (index: number) => void }) {
+  return (
+    <ul className="-mx-2 mt-3">
+      {ideas.map((idea, i) => (
+        <li key={idea}>
+          <button
+            className="min-h-11 w-full rounded-lg px-3 py-1.5 text-left font-medium text-leaf enabled:hover:bg-shell disabled:opacity-50"
+            disabled={off}
+            onClick={() => onPick(i)}
+          >
+            {idea}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** A question, and its answer once it's opened. */
 function Answer({
   item,
+  open,
+  fresh,
+  onFlip,
   chapterTitle,
   onOpenPlace,
   onSaveNote,
-}: Pick<Props, "chapterTitle" | "onOpenPlace"> & { item: Asked; onSaveNote: () => Promise<unknown> }) {
+}: Pick<Props, "chapterTitle" | "onOpenPlace"> & {
+  item: Asked;
+  open: boolean;
+  /** Whether it has only just arrived, and comes out a word at a time. */
+  fresh: boolean;
+  onFlip: () => void;
+  onSaveNote: () => Promise<unknown>;
+}) {
   const [noted, setNoted] = useState<"saved" | "failed" | null>(null);
+  /** The chapter whose quotes are showing. */
+  const [from, setFrom] = useState<number | null>(null);
+  const chapters = [...new Set(item.sources.map((s) => s.chapter))];
+  const quotes = item.sources.filter((s) => s.chapter === from);
 
   return (
-    <li className="-mx-5 border-t border-line px-5 pt-4 pb-1.5">
-      {item.about && (
-        <div className="mb-1.5">
-          <Quote text={item.about} />
-        </div>
-      )}
-      <h3 className="font-semibold wrap-break-word">{item.question}</h3>
-      {item.answer && <p className="mt-1.5 whitespace-pre-wrap wrap-break-word">{item.answer}</p>}
-      {(item.trimmed || !item.answer) && (
-        <p className="mt-1.5 text-sm text-muted">
-          {!item.trimmed
-            ? "There was no answer to this one. Try asking it another way."
-            : `${item.answer ? "Part of this answer" : "This answer"} was left out because it used a name that hasn’t come up in what you’ve read.`}
-        </p>
-      )}
-      {item.answer && item.sources.length > 0 && (
-        <ul className="mt-2">
-          {item.sources.map((source) => (
-            <li key={`${source.chapter}:${source.start}`}>
+    <li className="reveal">
+      <h3>
+        <button
+          aria-expanded={open}
+          className={`flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left leading-snug hover:bg-shell ${open ? "font-semibold" : ""}`}
+          onClick={onFlip}
+        >
+          <span className="min-w-0 flex-1 wrap-break-word">{item.question}</span>
+          <Chevron className={`shrink-0 text-muted ${open ? "rotate-180" : ""}`} />
+        </button>
+      </h3>
+      {open && (
+        <div className="px-3 pt-0.5 pb-3">
+          {item.about && (
+            <div className="mb-2">
+              <Quote text={item.about} />
+            </div>
+          )}
+          {item.answer && (
+            <p className="leading-normal whitespace-pre-wrap wrap-break-word">
+              {fresh ? <Arriving text={item.answer} /> : item.answer}
+            </p>
+          )}
+          {(item.trimmed || !item.answer) && (
+            <p className="mt-1.5 text-sm text-muted">
+              {!item.trimmed
+                ? "There was no answer to this one. Try asking it another way."
+                : `${item.answer ? "Part of this answer" : "This answer"} was left out because it used a name that hasn’t come up in what you’ve read.`}
+            </p>
+          )}
+          <div className="mt-2 flex items-center gap-1.5">
+            <span className="flex min-w-0 flex-1 flex-wrap gap-1.5">
+              {item.answer &&
+                chapters.map((chapter) => (
+                  <button
+                    key={chapter}
+                    aria-expanded={from === chapter}
+                    title="Where this comes from"
+                    className="min-h-7.5 rounded-full bg-shell px-3 text-sm font-medium text-muted hover:bg-note hover:text-leaf-strong aria-expanded:bg-note aria-expanded:text-leaf-strong pointer-coarse:min-h-9.5"
+                    onClick={() => setFrom(from === chapter ? null : chapter)}
+                  >
+                    {shortName(chapterTitle(chapter))}
+                  </button>
+                ))}
+            </span>
+            {item.answer && (
               <button
-                className="block w-full py-1.5 text-left hover:underline"
+                aria-label={noted === "saved" ? "Saved to notes" : "Save to notes"}
+                title={noted === "saved" ? "Saved to notes" : "Save to notes"}
+                className={`btn-icon size-9 ${noted === "saved" ? "text-leaf" : "on-hover"}`}
+                disabled={noted === "saved"}
+                onClick={() =>
+                  void onSaveNote().then(
+                    () => setNoted("saved"),
+                    () => setNoted("failed"),
+                  )
+                }
+              >
+                {noted === "saved" ? <TickIcon /> : <PencilIcon />}
+              </button>
+            )}
+            <button
+              aria-label="Delete"
+              title="Delete"
+              className="btn-icon on-hover size-9"
+              onClick={async () => {
+                const ok = await askFirst({
+                  title: "Delete this answer?",
+                  body: `“${item.question}” and its answer go for good. You can save it to your notes first.`,
+                  yes: "Delete answer",
+                });
+                if (!ok) return;
+                await db.asked.delete(item.id);
+                offerUndo("Deleted the answer", () => db.asked.put(item));
+              }}
+            >
+              <BinIcon />
+            </button>
+          </div>
+          <p role="status" className="text-sm text-danger empty:hidden">
+            {noted === "failed" && "That didn’t save. Please try again."}
+          </p>
+          {quotes.map((source) => (
+            <Source key={source.start}>
+              <p className="line-clamp-5 font-serif leading-normal">“{source.quote.replace(/^[“"]|[”"]$/g, "")}”</p>
+              <button
+                className="btn-text mr-0 -ml-2 min-h-8 text-[15px]"
                 onClick={() => onOpenPlace({ chapter: source.chapter, offset: source.start, end: source.end })}
               >
-                <span className="line-clamp-2 font-serif">“{source.quote.replace(/^[“"]|[”"]$/g, "")}”</span>
-                <span className="block text-sm text-muted">{chapterTitle(source.chapter)}</span>
+                Go to passage
               </button>
-            </li>
+            </Source>
           ))}
-        </ul>
+        </div>
       )}
-      <div className="flex gap-4 text-sm text-muted">
-        {item.answer && (
-          <button
-            className="min-h-11 enabled:hover:text-ink enabled:hover:underline"
-            disabled={noted === "saved"}
-            onClick={() =>
-              void onSaveNote().then(
-                () => setNoted("saved"),
-                () => setNoted("failed"),
-              )
-            }
-          >
-            {noted === "saved" ? "Saved to notes" : noted === "failed" ? "Didn’t save. Try again" : "Save to notes"}
-          </button>
-        )}
-        <button className="min-h-11 hover:text-ink hover:underline" onClick={() => void db.asked.delete(item.id)}>
-          Delete
-        </button>
-      </div>
     </li>
   );
+}
+
+const Source = ({ children }: { children: ReactNode }) => (
+  <div className="mt-2 rounded-[10px] bg-shell px-3.5 pt-2.5 pb-1">{children}</div>
+);
+
+/** An answer that comes out a word at a time. It takes up its space from the start, so nothing around it moves. */
+function Arriving({ text }: { text: string }) {
+  // However long it is, it's all there within a second or so.
+  const words = text.split(/(?<=\s)/);
+  const pace = Math.min(28, 1100 / words.length);
+  return words.map((word, i) => (
+    <span key={i} className="ask-word" style={{ animationDelay: `${Math.round(i * pace)}ms` }}>
+      {word}
+    </span>
+  ));
 }

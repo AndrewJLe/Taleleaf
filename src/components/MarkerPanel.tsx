@@ -45,15 +45,12 @@ export function MarkerPanel({ children, chapterTitle, percent, onThisPage, onGo,
             ? "You’ve finished this book."
             : `You’ve read ${percent}% of the book, up to “${chapterTitle}”.`}
         </p>
-        <p className="mt-1.5 text-sm text-muted">
-          It moves as you read. Skipping ahead doesn’t move it unless you say you’ve read that far.
-        </p>
         {onThisPage ? (
           <p className="mt-4 font-semibold text-leaf">It’s on this page.</p>
         ) : (
           <div className="mt-4 flex flex-wrap gap-2">
             <button type="button" className="btn-main px-4" onClick={() => choose(onGo)}>
-              Go to marker
+              Continue reading
             </button>
             <button type="button" className="btn-plain px-4" onClick={() => choose(onMoveHere)}>
               Move it here

@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { MODES, type Mode } from "@/lib/settings";
 import { chooseMode, useMode } from "@/lib/use-settings";
 
-export const MODE_NAMES: Record<Mode, string> = { light: "Light", yellow: "Yellow", sunset: "Sunset", dark: "Dark" };
+export const MODE_NAMES: Record<Mode, string> = { light: "Light", yellow: "Sunrise", sunset: "Sunset", dark: "Dark" };
 
 /** A high sun, a low one, a setting one and the moon, each in its mode's own colour. */
 const ICONS: Record<Mode, ReactNode> = {

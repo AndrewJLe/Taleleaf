@@ -9,6 +9,7 @@ import { MarkAction, MarkMenu, type MenuSpot, spotBeside } from "./MarkMenu";
 import { type Drawer, WhoDrawer } from "./PassageDrawers";
 
 interface Props {
+  bookId: string;
   frame: RefObject<HTMLElement | null>;
   /** Reads the current selection, or null when no book text is selected. */
   read: () => PlacedPassage | null;
@@ -19,14 +20,16 @@ interface Props {
   chapterLabel: (chapter: number) => string;
   onOpenProfile: (entry: GuideEntry) => void;
   /** Opens something under the menu, which then no longer needs the words to be selected. */
-  onOpen: (passage: PlacedPassage, at: MenuSpot, drawer: Drawer) => void;
+  onOpen: (passage: PlacedPassage, at: MenuSpot, drawer: Drawer, who?: string) => void;
+  /** Goes to where someone is first named. */
+  onFirst: (entry: GuideEntry) => void;
 }
 
 /**
  * What to do with selected text. With a mouse it's a small menu by the selection. Phones and tablets show
  * their own menu there, which can't be turned off or moved, so on those ours takes the bottom of the screen.
  */
-export function SelectionMenu({ frame, read, onHighlight, onAsk, whoIs, chapterLabel, onOpenProfile, onOpen }: Props) {
+export function SelectionMenu({ bookId, frame, read, onHighlight, onAsk, whoIs, chapterLabel, onOpen, ...on }: Props) {
   const [menu, setMenu] = useState<{ passage: PlacedPassage; at: MenuSpot } | null>(null);
   /** While one of the buttons is being pressed, which on iPhones clears the selection first. */
   const choosing = useRef(false);
@@ -110,14 +113,18 @@ export function SelectionMenu({ frame, read, onHighlight, onAsk, whoIs, chapterL
       drawer={
         who.length > 0 && (
           <WhoDrawer
+            bookId={bookId}
             key={menu.passage.quote}
             entries={who}
             chapterLabel={chapterLabel}
-            onOpen={(entry) => choose(() => onOpenProfile(entry))()}
+            onOpen={(entry) => choose(() => on.onOpenProfile(entry))()}
+            onFirst={(entry) => choose(() => on.onFirst(entry))()}
+            onEdit={(entry) => choose((passage) => onOpen(passage, menu.at, "who", entry.id))()}
           />
         )
       }
     >
+      <MarkAction onClick={open("tag")}>Tag</MarkAction>
       <MarkAction onClick={open("note")}>Note</MarkAction>
       <MarkAction onClick={open("assign")}>Add to…</MarkAction>
       {who.length === 0 && lookupFor(menu.passage.quote) && <MarkAction onClick={open("define")}>Define</MarkAction>}

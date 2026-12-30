@@ -1,21 +1,23 @@
 import JSZip from "jszip";
 import { highlightsOf } from "./text";
-import type { Color } from "./colors";
 import type { Note } from "./types";
 
 export interface Notebook {
   title: string;
   author: string;
   chapters: { name: string; notes: Note[] }[];
-  labelOf: (color: Color) => string;
+  /** The names of a note's tags. */
+  tagsOf: (note: Note) => string[];
 }
 
 /** Characters that take up no space, which some books have between words. */
 const tidy = (text: string) => text.replace(/[\u2060\u00ad\u200b]/g, "").replace(/\u00a0/g, " ");
-const tagsOf = (note: Note, labelOf: Notebook["labelOf"]) =>
-  [...new Set(highlightsOf(note).map((h) => labelOf(h.color ?? "green")))].join(", ");
+const marksOf = (note: Note, { tagsOf }: Pick<Notebook, "tagsOf">) =>
+  tagsOf(note)
+    .map((t) => `#${t}`)
+    .join(" ");
 
-export function toMarkdown({ title, author, chapters, labelOf }: Notebook): string {
+export function toMarkdown({ title, author, chapters, tagsOf }: Notebook): string {
   const lines = [`# ${title}`, ...(author ? ["", `*${author}*`] : [])];
   for (const { name, notes } of chapters) {
     lines.push("", `## ${name}`);
@@ -28,20 +30,22 @@ export function toMarkdown({ title, author, chapters, labelOf }: Notebook): stri
             .map((l) => `> ${l}`),
         );
       if (note.text) lines.push("", tidy(note.text));
-      const tags = tagsOf(note, labelOf);
+      const tags = marksOf(note, { tagsOf });
       if (tags) lines.push("", `*${tags}*`);
     }
   }
   return lines.join("\n") + "\n";
 }
 
-export function toPlain({ title, author, chapters }: Notebook): string {
+export function toPlain({ title, author, chapters, tagsOf }: Notebook): string {
   const lines = [author ? `${title}, by ${author}` : title];
   for (const { name, notes } of chapters) {
     lines.push("", name.toUpperCase());
     for (const note of notes) {
       lines.push("", ...highlightsOf(note).map((h) => `“${tidy(h.quote)}”`));
       if (note.text) lines.push(tidy(note.text));
+      const tags = tagsOf(note).map((t) => `#${t}`);
+      if (tags.length > 0) lines.push(tags.join(" "));
     }
   }
   return lines.join("\n") + "\n";
@@ -57,7 +61,7 @@ const xml = (text: string) =>
     .replace(/>/g, "&gt;");
 
 /** The notes as a Word document. */
-export async function toWord({ title, author, chapters, labelOf }: Notebook): Promise<Blob> {
+export async function toWord({ title, author, chapters, tagsOf }: Notebook): Promise<Blob> {
   const run = (text: string, look = "") =>
     tidy(text)
       .split("\n")
@@ -73,7 +77,7 @@ export async function toWord({ title, author, chapters, labelOf }: Notebook): Pr
     for (const note of notes) {
       for (const { quote } of highlightsOf(note)) body.push(p("Quote", run(quote)));
       if (note.text) body.push(p("Normal", run(note.text)));
-      const tags = tagsOf(note, labelOf);
+      const tags = marksOf(note, { tagsOf });
       if (tags) body.push(p("Normal", run(tags, '<w:color w:val="6B7A73"/><w:sz w:val="18"/>')));
     }
   }

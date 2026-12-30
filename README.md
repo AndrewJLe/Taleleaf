@@ -46,9 +46,17 @@ haven't read far enough to know, TaleLeaf tells you so.
 
 ### Keep your own notes
 
-Highlight a line, or write about a person, a place or a chapter. Name your highlight colors for what you use them for, such as
-clues or favorite lines, and take everything with you as a Word document, Markdown or plain text. When notes pile up, TaleLeaf can suggest which ones belong
+Highlight a line, or write about a person, a place or a chapter. Pick a set of highlight colors or make your own. Tag a
+passage or a note with what it is, such as #clue or #favorite, in a color you choose, then read them all in the Notebook by
+chapter, tag or color, on the paper you like. Put characters and places in folders, pin the notes that matter,
+and take everything with you as a Word document, Markdown or plain text. When notes pile up, TaleLeaf can suggest which ones belong
 together. Nothing changes unless you say so.
+
+### Arrange your library
+
+Put books in folders, mark favorites, search, sort, and give any book its own cover. The books you're reading now come first, with
+a reminder of what happened last. If you'd like to share your shelves, you can make a public profile. It's private until you say
+otherwise.
 
 ### Read the way you like
 
@@ -86,7 +94,7 @@ Before the guide reads each chapter, TaleLeaf asks first and shows roughly what 
 - **Your books are kept in your browser.** They're never uploaded to TaleLeaf.
 - **Your AI key stays in your browser too.** When you use an AI feature, parts of the book go straight to the AI service you
   chose, and to no one else.
-- **If you sign in,** your place, notes and guides are saved to your account so they can sync. You can delete your account and
+- **If you sign in,** your place, notes, tags, folders and guides are saved to your account so they can sync. You can delete your account and
   everything in it whenever you like.
 
 Because books live in your browser, clearing its data removes them. Keep your original files. The
@@ -95,11 +103,6 @@ Because books live in your browser, clearing its data removes them. Keep your or
 ## What we're working on
 
 - **A web of connections:** see how everyone in the story is linked, as a picture
-- **Search:** find any word or passage in your book
-- **"Previously…":** a short recap when you come back after a break
-- **Better-looking books:** pictures and more of each book's own layout
-- **Reading offline**
-- **Exporting your notes**
 
 Found a problem or have an idea? [Open an issue](https://github.com/AndrewJLe/Taleleaf/issues).
 

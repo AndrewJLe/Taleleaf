@@ -1,15 +1,27 @@
 "use client";
 
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { addNote, db } from "@/lib/db";
+import { draftOf, useDrafts } from "@/lib/drafts";
+import { mayDelete } from "@/lib/ask-first";
+import { linkChange, linkOf, linksOf, newLink, unlinked } from "@/lib/note-link";
+import { updateSettings, useSettings } from "@/lib/use-settings";
+import { NoteForm, type Written } from "../NoteForm";
+import { LongText, useSome } from "../More";
+import { NoteTags } from "../Tags";
+import { tagging } from "@/lib/tag-color";
+import { arrange, inMyOrder, pin, pinnedFirst } from "@/lib/note-order";
 import { isFull } from "@/lib/storage";
 import { highlightsOf } from "@/lib/text";
 import { type Change, remove } from "@/lib/tidy";
 import type { Note, Place, Subject } from "@/lib/types";
+import { useReorder } from "@/lib/use-reorder";
+import { GripIcon } from "../icons";
+import { PinButton } from "../PinButton";
+import { Quote } from "../Quote";
 import { Section } from "./parts";
 
-/** Half-written notes, so that looking at something else doesn't lose one. */
-const drafts = new Map<string, string>();
+const NOTES_SHOWN = 8;
 
 interface Props {
   bookId: string;
@@ -19,16 +31,22 @@ interface Props {
   notes: Note[];
   /** The page being read, which a new note is dated with. */
   place: Place;
+  /** What to call that page. */
+  hereLabel: string;
   /** A chapter's number, or its name if it has none. */
   chapterLabel: (chapter: number) => string;
   onOpenNote: (note: Note) => void;
 }
 
 /** The reader's own notes about someone or something. */
-export function StoryNotes({ bookId, about, name, notes, place, chapterLabel, onOpenNote }: Props) {
-  const key = `${bookId}:${JSON.stringify(about)}`;
+export function StoryNotes({ bookId, about, name, notes, place, hereLabel, chapterLabel, onOpenNote }: Props) {
+  const key = draftOf.about(bookId, about);
+  const drafts = useDrafts();
+  const { linkNotes, linkChapters } = useSettings();
   /** "new", or the id of the note being changed. */
-  const [editing, setEditing] = useState<string | null>(() => (drafts.get(key) ? "new" : null));
+  const [editing, setEditing] = useState<string | null>(null);
+  // One that was left half-written is still open.
+  const writing = editing === "new" || (editing === null && key in drafts);
   const [deleted, setDeleted] = useState<Change | null>(null);
   const [fresh, setFresh] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -49,13 +67,28 @@ export function StoryNotes({ bookId, about, name, notes, place, chapterLabel, on
     }
   }
 
-  async function add(text: string) {
+  const arranged = useMemo(() => pinnedFirst(inMyOrder(notes, "storyRank")), [notes]);
+  const pinned = notes.filter((n) => n.pinned).length;
+  const isPinned = (id: string) => !!notes.find((n) => n.id === id)?.pinned;
+  const { list, shown, lifted, grip } = useReorder(
+    arranged.map((n) => n.id),
+    (ids, moved) => {
+      const next = ids.flatMap((id) => notes.find((n) => n.id === id) ?? []);
+      void save(() => arrange(next, moved, "storyRank"));
+    },
+    (ids) => [...ids.filter(isPinned), ...ids.filter((id) => !isPinned(id))],
+  );
+  const some = useSome(shown, NOTES_SHOWN, "notes");
+  // With some hidden there'd be no telling where one was put.
+  const movable = notes.length > 1 && !some.cut;
+
+  async function add({ text, tags, links }: Written) {
     const here = { chapter: place.chapter, start: place.offset, end: place.offset, quote: "" };
-    const saved = await save(async () => setFresh((await addNote({ bookId, ...here, text, about })).id));
-    if (!saved) return;
-    drafts.delete(key);
-    setEditing(null);
-    setDeleted(null);
+    const extras = { ...(tags.length > 0 && { tags }), ...linksOf(links) };
+    return save(async () => {
+      setFresh((await addNote({ bookId, ...here, text, about, ...extras })).id);
+      setDeleted(null);
+    });
   }
 
   return (
@@ -63,7 +96,8 @@ export function StoryNotes({ bookId, about, name, notes, place, chapterLabel, on
       title="Your notes"
       count={notes.length}
       aside={
-        editing === null && (
+        editing === null &&
+        !writing && (
           <button className="btn-soft" onClick={() => setEditing("new")}>
             Add a note
           </button>
@@ -71,60 +105,147 @@ export function StoryNotes({ bookId, about, name, notes, place, chapterLabel, on
       }
     >
       <div className="space-y-2">
-        {editing === "new" && (
-          <NoteForm
-            label={`Write a note about ${name}`}
-            start={drafts.get(key) ?? ""}
-            action="Save note"
-            onChange={(text) => (text ? drafts.set(key, text) : drafts.delete(key))}
-            onSave={(text) => void add(text)}
-            onCancel={() => {
-              drafts.delete(key);
-              setEditing(null);
-            }}
-          />
-        )}
-        {notes.map((note) =>
-          editing === note.id ? (
+        {writing && (
+          <div className="rounded-xl bg-tint p-3.5">
             <NoteForm
-              key={note.id}
-              label="Edit note"
-              start={note.text}
-              action="Save"
-              // A highlight can do without words.
-              blank={note.quote !== ""}
-              onSave={async (text) => {
-                if (await save(() => db.notes.update(note.id, { text }))) setEditing(null);
-              }}
-              onCancel={() => setEditing(null)}
+              bookId={bookId}
+              draft={key}
+              label={`Write a note about ${name}`}
+              link={
+                // Written on a chapter's page, it's that chapter's already.
+                about.kind === "chapter"
+                  ? { page: linkNotes, chapter: false, where: "current page" }
+                  : newLink({ page: linkNotes, chapter: linkChapters }, place.chapter, chapterLabel)
+              }
+              onLink={({ page, chapter }) =>
+                updateSettings({ linkNotes: page, ...(about.kind !== "chapter" && { linkChapters: chapter }) })
+              }
+              onSave={add}
+              onClose={() => setEditing(null)}
             />
-          ) : (
-            <div key={note.id} className={`rounded-xl bg-tint px-4 pt-3 pb-2 ${note.id === fresh ? "story-note" : ""}`}>
-              {highlightsOf(note).map((h) => (
-                <button
-                  key={`${h.chapter}:${h.start}:${h.end}`}
-                  className="mb-1.5 block w-full border-l-3 border-leaf pl-3 text-left font-serif hover:underline"
-                  onClick={() => onOpenNote({ ...note, ...h })}
-                >
-                  <span className="line-clamp-4">{h.quote}</span>
-                </button>
-              ))}
-              {note.text && <p className="whitespace-pre-wrap wrap-break-word">{note.text}</p>}
-              <div className="mt-1 flex items-center gap-5 text-[15px]">
-                <span className="min-w-0 flex-1 truncate text-muted">
-                  {note.quote ? "From" : "Written in"} {chapterLabel(note.chapter)}
-                </span>
-                <button className="btn-text" onClick={() => setEditing(note.id)}>
-                  Edit
-                </button>
-                <button className="btn-text" onClick={() => void save(async () => setDeleted(await remove([note])))}>
-                  Delete
-                </button>
-              </div>
-            </div>
-          ),
+          </div>
         )}
       </div>
+      <ul ref={list} className="relative">
+        {some.shown.map((id, i) => {
+          const note = notes.find((n) => n.id === id);
+          if (!note) return null;
+          const last = notes.find((n) => n.id === shown[i - 1]);
+          const heads = pinned > 0 && !!last?.pinned !== !!note.pinned;
+          return (
+            <Fragment key={id}>
+              {pinned > 0 && (i === 0 || heads) && (
+                <li className="pt-3 pb-1.5 text-[15px] font-semibold text-muted">
+                  {note.pinned ? "Pinned" : "Other notes"}
+                </li>
+              )}
+              <li data-item={id} className={`relative pb-2 ${id === lifted ? "z-1" : ""}`}>
+                {editing === id ? (
+                  <div className="rounded-xl bg-tint p-3.5">
+                    <NoteForm
+                      bookId={bookId}
+                      draft={draftOf.note(bookId, id)}
+                      label="Your note"
+                      start={note}
+                      // A highlight can do without words.
+                      blank={note.quote !== ""}
+                      link={linkOf(note, place.chapter, chapterLabel)}
+                      onSave={({ text, tags, links }) =>
+                        save(() =>
+                          db.notes.update(id, {
+                            text,
+                            ...tagging(note, tags),
+                            ...linkChange(note, links, place),
+                          }),
+                        )
+                      }
+                      onClose={() => setEditing(null)}
+                    />
+                  </div>
+                ) : (
+                  <div
+                    className={`reveal relative rounded-xl py-3 pr-3 ${movable ? "pl-9" : "pl-4"} ${
+                      note.pinned ? "bg-tint inset-ring inset-ring-leaf/35" : "border border-line bg-panel"
+                    } ${id === lifted ? "z-1 shadow-[0_16px_34px_rgb(20_25_20/0.24)] outline-1 outline-leaf select-none" : ""} ${id === fresh ? "story-note" : ""}`}
+                  >
+                    {movable && (
+                      <button
+                        {...grip(id)}
+                        aria-label="Move this note. Use the up and down arrow keys."
+                        title="Drag to move"
+                        className={`absolute top-1.5 left-0.5 grid h-10 w-8 touch-none place-items-center rounded-lg hover:text-ink ${
+                          id === lifted ? "cursor-grabbing text-leaf" : "cursor-grab text-muted"
+                        }`}
+                      >
+                        <GripIcon />
+                      </button>
+                    )}
+                    <PinButton
+                      pinned={!!note.pinned}
+                      className="absolute top-1.5 right-1.5"
+                      onClick={() => void save(() => pin(arranged, note, "storyRank"))}
+                    />
+                    {highlightsOf(note).map((h) => (
+                      <button
+                        key={`${h.chapter}:${h.start}:${h.end}`}
+                        className="mb-1.5 block w-full pr-9 text-left hover:underline"
+                        onClick={() => onOpenNote({ ...note, ...h })}
+                      >
+                        <Quote text={h.quote} color={h.color} />
+                      </button>
+                    ))}
+                    {note.text && <LongText className="pr-9">{note.text}</LongText>}
+                    <NoteTags note={note} className="mt-2" />
+                    <div className="mt-1 flex items-center gap-5 text-[15px]">
+                      <span className="min-w-0 flex-1 truncate text-muted">
+                        {note.quote || (note.loose && !note.inChapter) ? (
+                          `${note.quote ? "From" : "Written in"} ${chapterLabel(note.chapter)}`
+                        ) : (
+                          <button
+                            className="min-h-8 hover:text-ink hover:underline"
+                            title="Go to this page"
+                            onClick={() => onOpenNote(note)}
+                          >
+                            Linked to {chapterLabel(note.chapter)}
+                          </button>
+                        )}
+                      </span>
+                      {unlinked(note) && (
+                        <button
+                          className="btn-text on-hover"
+                          title={`Link to ${hereLabel}`}
+                          onClick={() =>
+                            void save(() =>
+                              db.notes.update(id, linkChange(note, { page: true, chapter: false }, place)),
+                            )
+                          }
+                        >
+                          Link to page
+                        </button>
+                      )}
+                      <button
+                        className={`btn-text ${draftOf.note(bookId, id) in drafts ? "" : "on-hover"}`}
+                        onClick={() => setEditing(id)}
+                      >
+                        {draftOf.note(bookId, id) in drafts ? "Continue editing" : "Edit"}
+                      </button>
+                      <button
+                        className="btn-text on-hover mr-0"
+                        onClick={async () => {
+                          if (await mayDelete([note])) void save(async () => setDeleted(await remove([note])));
+                        }}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </li>
+            </Fragment>
+          );
+        })}
+      </ul>
+      {some.more}
       <div role="status">
         {failed && <p className="mt-2 rounded-lg bg-notice px-4 py-3">{failed}</p>}
         {deleted && (
@@ -142,61 +263,5 @@ export function StoryNotes({ bookId, about, name, notes, place, chapterLabel, on
         )}
       </div>
     </Section>
-  );
-}
-
-function NoteForm({
-  label,
-  start,
-  action,
-  blank = false,
-  onChange,
-  onSave,
-  onCancel,
-}: {
-  label: string;
-  start: string;
-  action: string;
-  blank?: boolean;
-  onChange?: (text: string) => void;
-  onSave: (text: string) => void;
-  onCancel: () => void;
-}) {
-  const [text, setText] = useState(start);
-  const box = useRef<HTMLTextAreaElement>(null);
-  const ready = blank || text.trim() !== "";
-  useEffect(() => box.current?.focus(), []);
-  return (
-    <form
-      className="rounded-xl bg-tint p-3.5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (ready) onSave(text.trim());
-      }}
-    >
-      <textarea
-        ref={box}
-        aria-label={label}
-        placeholder={label}
-        rows={3}
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          onChange?.(e.target.value);
-        }}
-        onKeyDown={(e: KeyboardEvent<HTMLTextAreaElement>) => {
-          if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) e.currentTarget.form?.requestSubmit();
-        }}
-        className="block w-full resize-y rounded-lg border border-edge bg-panel px-3.5 py-2.5 placeholder:text-muted placeholder:opacity-100"
-      />
-      <div className="mt-2.5 flex gap-2">
-        <button className="btn-main" disabled={!ready}>
-          {action}
-        </button>
-        <button type="button" className="btn-soft" onClick={onCancel}>
-          Cancel
-        </button>
-      </div>
-    </form>
   );
 }

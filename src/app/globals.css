@@ -142,6 +142,11 @@
 }
 
 @layer components {
+  /* A tag's own colour comes from themes.ts. This is for when it's been deleted. */
+  [data-color^="tag."] {
+    --mark: var(--green);
+    --mark-line: var(--green-line);
+  }
   [data-color="yellow"] {
     --mark: var(--yellow);
     --mark-line: var(--yellow-line);
@@ -192,12 +197,15 @@
   }
   .marked {
     background: var(--mark);
-    color: var(--color-ink);
-    box-shadow: inset 0 -2px var(--mark-line);
+    color: var(--mark-ink, var(--color-ink));
+    box-shadow:
+      inset 0 -2px var(--mark-line),
+      var(--mark-ring, 0 0 transparent);
   }
   .mark-dot {
     border-color: var(--mark-line);
     background: var(--mark);
+    color: var(--mark-ink, var(--color-ink));
   }
 }
 
@@ -392,23 +400,103 @@
   &:hover {
     background: var(--color-shell);
   }
-  &[aria-expanded="true"] {
-    background: var(--color-shell);
-    color: var(--color-leaf);
+  &[aria-expanded="true"],
+  &[aria-pressed="true"] {
+    background: var(--color-note);
+    color: var(--color-leaf-strong);
   }
 }
 
-/* The way in to characters, places and the story, which people have to be able to find. */
-@utility btn-world {
-  @apply btn;
-  gap: 8px;
-  border: 1.5px solid var(--color-leaf);
-  padding-inline: 12px 14px;
-  color: var(--color-leaf);
-  &:hover {
-    background: var(--color-leaf);
-    color: var(--color-on-leaf);
+/* Buttons for changing something, which stay out of the way until whatever they belong to is pointed at or reached
+   with the keyboard. What they belong to has the class `reveal`. Touch screens can't point, so there they always show. */
+@utility on-hover {
+  @media (hover: hover) {
+    opacity: 0;
+    transition: opacity 0.12s;
+    .reveal:hover > &,
+    .reveal:hover > :not(.reveal) &,
+    .reveal:has(:focus-visible) > &,
+    .reveal:has(:focus-visible) > :not(.reveal) &,
+    &:focus-visible,
+    &[aria-expanded="true"] {
+      opacity: 1;
+    }
   }
+}
+
+/* A square button with only an icon in it. */
+@utility btn-icon {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--color-muted);
+  &:hover {
+    background: var(--color-shell);
+    color: var(--color-ink);
+  }
+  @media (pointer: coarse) {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+.carrying,
+.carrying * {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* What something does, said when it's pointed at. */
+.tip {
+  position: absolute;
+  z-index: 20;
+  width: max-content;
+  max-width: 17rem;
+  border-radius: 10px;
+  padding: 9px 13px;
+  background: var(--color-ink);
+  color: var(--color-page);
+  font-size: 14.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-align: left;
+  white-space: normal;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 0.12s,
+    visibility 0.12s;
+}
+@media (hover: hover) {
+  .has-tip:hover > .tip {
+    opacity: 1;
+    visibility: visible;
+    transition-delay: 0.35s;
+  }
+}
+.has-tip:has(:focus-visible) > .tip {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* Every hue round the edge, fading to white in the middle. */
+.color-wheel {
+  background:
+    radial-gradient(circle closest-side, #fff, transparent),
+    conic-gradient(
+      from 90deg,
+      hsl(0 90% 60%),
+      hsl(60 90% 60%),
+      hsl(120 90% 60%),
+      hsl(180 90% 60%),
+      hsl(240 90% 60%),
+      hsl(300 90% 60%),
+      hsl(360 90% 60%)
+    );
 }
 
 /* A bar that fills up to its handle. Browsers each need their own names for the parts. */

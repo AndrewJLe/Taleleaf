@@ -2,9 +2,9 @@
 
 import { useEffect, useRef } from "react";
 import type { Guide, GuideEntry } from "@/lib/guide";
-import { initial, roleOf } from "@/lib/story";
+import { roleOf } from "@/lib/story";
 import type { Note } from "@/lib/types";
-import { Mark } from "./story/parts";
+import { Leaf } from "./Leaf";
 
 /** Less than this and the chapter before is needed too. */
 const ENOUGH = 260;
@@ -83,7 +83,7 @@ export function StorySoFar({ guide, days, where, here, note, chapterTitle, onMor
                     className="flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:bg-tint"
                     onClick={() => onOpenEntry(entry)}
                   >
-                    <Mark letter={initial(entry)} shape="person" state={entry.died !== undefined ? "died" : null} />
+                    <Leaf entry={entry} />
                     <span className="min-w-0">
                       <span className="block font-serif text-[17px] leading-snug font-semibold">{entry.name}</span>
                       <span className="line-clamp-2 leading-snug text-muted">{roleOf(entry)}</span>

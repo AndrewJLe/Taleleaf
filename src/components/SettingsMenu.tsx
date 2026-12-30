@@ -1,19 +1,20 @@
 "use client";
 
+import { useId } from "react";
 import { useAccount } from "@/lib/account";
 import { useConnection } from "@/lib/ai/connection";
 import { openAccount, SyncStatus } from "./AccountSettings";
 import { openAiSettings } from "./AiSettings";
-import { ThemeField, ModeField } from "./settings/fields";
 
-/** The cog and its panel. While reading, how things look is in ReadingSettings instead. */
-export function SettingsMenu({ reading = false }: { reading?: boolean }) {
+/** The cog and its panel. How things look is beside it, in LooksMenu, and how a book's text looks is in ReadingSettings. */
+export function SettingsMenu() {
+  const id = useId();
   const ai = useConnection();
   const account = useAccount();
 
   return (
     <>
-      <button type="button" popoverTarget="settings" aria-label="Settings" className="btn-quiet w-11 shrink-0 px-0">
+      <button type="button" popoverTarget={id} aria-label="Settings" className="btn-quiet w-11 shrink-0 px-0">
         <svg
           width="22"
           height="22"
@@ -32,17 +33,11 @@ export function SettingsMenu({ reading = false }: { reading?: boolean }) {
         </svg>
       </button>
       <div
-        id="settings"
+        id={id}
         popover="auto"
         className="fixed inset-auto top-16 right-4 m-0 max-h-[calc(100dvh-5rem)] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl border border-line bg-panel p-5 text-ink shadow-xl sm:right-6"
       >
-        {!reading && (
-          <div className="mb-5 space-y-5 border-b border-line pb-4">
-            <ModeField />
-            <ThemeField />
-          </div>
-        )}
-
+        <h2 className="mb-3 text-lg font-semibold">Settings</h2>
         <div className="flex items-center justify-between gap-3">
           <span>
             <span className="block font-semibold">AI</span>
@@ -50,7 +45,7 @@ export function SettingsMenu({ reading = false }: { reading?: boolean }) {
           </span>
           <button
             type="button"
-            popoverTarget="settings"
+            popoverTarget={id}
             popoverTargetAction="hide"
             className="btn-plain px-4"
             onClick={openAiSettings}
@@ -69,7 +64,7 @@ export function SettingsMenu({ reading = false }: { reading?: boolean }) {
             </span>
             <button
               type="button"
-              popoverTarget="settings"
+              popoverTarget={id}
               popoverTargetAction="hide"
               className="btn-plain shrink-0 px-4"
               onClick={openAccount}

@@ -2,16 +2,17 @@
 
 import { Fragment, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { useConnection } from "@/lib/ai/connection";
-import { type GuideEntry, isNamed, mentions } from "@/lib/guide";
+import { type GuideEntry, mentions, otherNames } from "@/lib/guide";
 import type { Note, Place } from "@/lib/types";
-import { initial, roleOf, shortName } from "@/lib/story";
+import { roleOf, shortName } from "@/lib/story";
 import type { GuideState } from "@/lib/use-guide";
 import { openAiSettings } from "./AiSettings";
 import { ConnectAi } from "./ConnectAi";
 import { dollars, GuideOffer } from "./GuideOffer";
 import { Problem } from "./Problem";
 import { type Fact, FactList, keyOf } from "./FactList";
-import { Mark, type StoryTab } from "./story/parts";
+import type { StoryTab } from "./story/parts";
+import { Leaf } from "./Leaf";
 import { Learned, writingTime } from "./Typed";
 
 interface Props {
@@ -297,11 +298,7 @@ function Entry({
     <li>
       <details className="group rounded-xl open:my-1 open:bg-shell/60">
         <summary className="flex min-h-13 cursor-pointer list-none items-center gap-3 rounded-xl px-2.5 py-1.5 hover:bg-shell [&::-webkit-details-marker]:hidden">
-          <Mark
-            letter={initial(entry)}
-            shape={entry.kind === "character" ? "person" : "place"}
-            state={entry.died !== undefined ? "died" : isNamed(entry) ? null : "unknown"}
-          />
+          <Leaf entry={entry} />
           <span className="min-w-0 flex-1">
             <span className="block font-serif text-[17px] leading-snug font-semibold">{entry.name}</span>
             {roleOf(entry) && <span className="block leading-snug text-muted">{roleOf(entry)}</span>}
@@ -320,10 +317,12 @@ function Entry({
           </svg>
         </summary>
         <div className="px-3 pb-2">
-          {entry.alsoKnownAs.length > 0 && (
+          {otherNames(entry).length > 0 && (
             <p className="mb-2 text-sm text-muted">
               Also called{" "}
-              {entry.alsoKnownAs.map((name) => name.replace(/^(The|An?) /, (word) => word.toLowerCase())).join(", ")}
+              {otherNames(entry)
+                .map((name) => name.replace(/^(The|An?) /, (word) => word.toLowerCase()))
+                .join(", ")}
             </p>
           )}
           {entry.facts.length > 0 && (

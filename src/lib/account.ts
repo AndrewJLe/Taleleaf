@@ -6,6 +6,9 @@ import { useSyncExternalStore } from "react";
 import { setConnection } from "./ai/connection";
 import { alone } from "./browser";
 import { db } from "./db";
+import { canonical, fingerprint } from "./hash";
+import { saveProfile } from "./profile";
+import { nameOf, newHandle, type PublicProfile, publicProfile, readPublic } from "./public-profile";
 import { KINDS, type Remote, type Row, scan, sync, tableOf } from "./sync";
 
 /** Signing in, and keeping this browser in step with the account. sync.ts does the actual syncing. */
@@ -22,13 +25,15 @@ export interface Account {
   /** "off" when this copy of TaleLeaf has no accounts. "other" when the books here belong to someone else's account. */
   status: "off" | "loading" | "out" | "in" | "other";
   email: string | null;
+  /** Their first name, as Google gives it. */
+  name: string | null;
   syncing: boolean;
   problem: SyncProblem | null;
   /** Whether the last try at signing in didn't work. */
   signInFailed: boolean;
 }
 
-const OFF: Account = { status: "off", email: null, syncing: false, problem: null, signInFailed: false };
+const OFF: Account = { status: "off", email: null, name: null, syncing: false, problem: null, signInFailed: false };
 const LOADING: Account = { ...OFF, status: "loading" };
 let account: Account = url && key ? LOADING : OFF;
 const listeners = new Set<() => void>();
@@ -105,12 +110,14 @@ async function onSession(session: Session | null) {
   if (next === userId && account.status !== "loading") return;
   userId = next;
   const email = session?.user.email ?? null;
-  if (!next) return update({ status: "out", email: null, problem: null });
+  const full: unknown = session?.user.user_metadata.full_name;
+  const name = (typeof full === "string" && full.trim().split(/\s+/)[0]) || null;
+  if (!next) return update({ status: "out", email: null, name: null, problem: null });
   const before = await owner();
   if (userId !== next) return;
-  if (before !== null && before !== next) return update({ status: "other", email });
+  if (before !== null && before !== next) return update({ status: "other", email, name });
   if (before === null) await join(next);
-  update({ status: "in", email, signInFailed: false });
+  update({ status: "in", email, name, signInFailed: false });
   await syncNow();
 }
 
@@ -144,7 +151,9 @@ async function run() {
   try {
     await syncAlone(async () => {
       // Another tab may have signed out or changed account.
-      if ((await owner()) === id) await sync(db, remote(id));
+      if ((await owner()) !== id) return;
+      await sync(db, remote(id));
+      await publish(id);
     });
     syncedAt = Date.now();
     update({ syncing: false, problem: null });
@@ -153,6 +162,58 @@ async function run() {
     if (problem !== "offline") console.error("Syncing didn’t work", error);
     update({ syncing: false, problem });
   }
+}
+
+/** Brings the public page up to date with what the reader shows, or takes it down. */
+async function publish(id: string) {
+  const [profile, books, last] = await Promise.all([
+    db.profile.get("me"),
+    db.books.toArray(),
+    db.meta.get("published"),
+  ]);
+  const handle = profile?.handle;
+  if (!handle && !last) return;
+  const data = handle ? publicProfile(nameOf(profile, account.name), books, profile.hidden) : null;
+  const hash = fingerprint(canonical([handle ?? null, data]));
+  if (last?.value === hash) return;
+  if (handle) await supabase!.from("profiles").upsert({ user_id: id, handle, data }).throwOnError();
+  else await supabase!.from("profiles").delete().eq("user_id", id).throwOnError();
+  if (handle) await db.meta.put({ key: "published", value: hash });
+  else await db.meta.delete("published");
+}
+
+/** Makes the profile public, at an address nobody could guess. Fails if the account can't be reached. */
+export async function goPublic(): Promise<void> {
+  const id = userId;
+  if (!id || account.status !== "in") throw new Error("Not signed in");
+  await syncAlone(async () => {
+    const profile = await db.profile.get("me");
+    const name = nameOf(profile, account.name);
+    const handle = newHandle(name);
+    const data = publicProfile(name, await db.books.toArray(), profile?.hidden);
+    await supabase!.from("profiles").upsert({ user_id: id, handle, data }).throwOnError();
+    await saveProfile({ handle });
+  });
+  void syncNow();
+}
+
+/** Takes the public page down. If that fails it's still up, so nothing says otherwise. */
+export async function goPrivate(): Promise<void> {
+  const id = userId;
+  if (!id || account.status !== "in") throw new Error("Not signed in");
+  await syncAlone(async () => {
+    await supabase!.from("profiles").delete().eq("user_id", id).throwOnError();
+    await saveProfile({ handle: undefined });
+    await db.meta.delete("published");
+  });
+  void syncNow();
+}
+
+/** Someone's public page, or null if there isn't one. */
+export async function fetchPublic(handle: string): Promise<PublicProfile | null> {
+  if (!supabase) return null;
+  const { data } = await supabase.rpc("public_profile", { wanted: handle }).throwOnError();
+  return readPublic(data);
 }
 
 /** Gets anything new before a book opens, but never keeps a reader waiting long. */

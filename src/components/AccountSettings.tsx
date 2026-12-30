@@ -1,5 +1,6 @@
 "use client";
 
+import { askFirst } from "@/lib/ask-first";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   type Account,
@@ -140,7 +141,18 @@ export function AccountSettings() {
               browser belong to a different account.
             </p>
             <div className="mt-5 flex flex-col items-start gap-2">
-              <button className="btn-main" disabled={busy} onClick={() => void act(() => resolveOther("clear"))}>
+              <button
+                className="btn-main"
+                disabled={busy}
+                onClick={async () => {
+                  const ok = await askFirst({
+                    title: "Remove these books and notes?",
+                    body: "They go from this browser. Anything the other account hasn’t synced yet is lost for good.",
+                    yes: "Remove them",
+                  });
+                  if (ok) void act(() => resolveOther("clear"));
+                }}
+              >
                 Remove them from this browser
               </button>
               <button className="btn-plain" disabled={busy} onClick={() => void act(() => resolveOther("add"))}>

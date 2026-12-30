@@ -94,6 +94,18 @@ export function nameWords(name: string): string[] {
     .filter((word) => !FILLER.has(word) && !TITLES.has(word));
 }
 
+/** Whether one name is only part of another, such as "Mortimer" of "Dr. James Mortimer". */
+export function isPiece(short: string, full: string): boolean {
+  const words = (name: string) =>
+    name
+      .toLowerCase()
+      .replace(/’/g, "'")
+      .split(/[\s-]+/)
+      .filter(Boolean);
+  const [some, all] = [words(short), words(full)];
+  return some.length < all.length && some.every((word) => all.includes(word));
+}
+
 /** The titles in a name, such as "dr". */
 export const titlesIn = (name: string): string[] => [...wordsIn(name)].filter((word) => TITLES.has(word));
 

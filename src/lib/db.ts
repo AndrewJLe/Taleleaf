@@ -1,5 +1,7 @@
 import Dexie, { type EntityTable } from "dexie";
 import { newId } from "./browser";
+import { namedColors, namesToTags } from "./color-names";
+import { dropDraftsOf } from "./drafts";
 import { fingerprint } from "./hash";
 import type { SyncState } from "./sync";
 import { chapterLength } from "./text";
@@ -9,11 +11,16 @@ import type {
   BookCover,
   Bookmark,
   BookText,
+  Folder,
   GuidePart,
+  Headline,
+  NoteTag,
+  HighlightTheme,
   Note,
   ParsedBook,
   PictureFile,
   Place,
+  Profile,
   Tag,
   Tidy,
   Word,
@@ -40,6 +47,11 @@ export class TaleLeafDB extends Dexie {
   words!: EntityTable<Word, "id">;
   tags!: EntityTable<Tag, "id">;
   pictures!: EntityTable<PictureFile, "id">;
+  themes!: EntityTable<HighlightTheme, "id">;
+  folders!: EntityTable<Folder, "id">;
+  headlines!: EntityTable<Headline, "id">;
+  labels!: EntityTable<NoteTag, "id">;
+  profile!: EntityTable<Profile, "id">;
   synced!: EntityTable<SyncState, "key">;
   meta!: EntityTable<{ key: string; value: string | number }, "key">;
 
@@ -93,20 +105,55 @@ export class TaleLeafDB extends Dexie {
       tags: "id",
       pictures: "id, bookId",
     });
+    this.version(10).stores({ themes: "id", folders: "id, scope", headlines: "id, bookId", profile: "id" });
+    this.version(11).stores({ labels: "id, bookId" });
+    this.version(12).upgrade(async (tx) => {
+      // Names that readers gave to highlight colours are tags now.
+      const [themes, tags, labels] = await Promise.all([
+        tx.table<HighlightTheme>("themes").toArray(),
+        tx.table<Tag>("tags").toArray(),
+        tx.table<NoteTag>("labels").toArray(),
+      ]);
+      const colors = namedColors(themes, tags);
+      if (colors.length === 0) return;
+      const now = Date.now();
+      const made = namesToTags(colors, await tx.table<Note>("notes").toArray(), labels, now);
+      await tx.table("labels").bulkPut(made.tags);
+      await tx.table("notes").bulkPut(made.notes);
+      // Another device that still has to do this then won't find them, and can't bring back a deleted tag.
+      const named = (id: string) => colors.some((c) => c.id === id);
+      for (const theme of themes) {
+        if (!theme.inks.some((i) => named(i.id))) continue;
+        const inks = theme.inks.map((i) => (named(i.id) ? { ...i, name: "" } : i));
+        await tx.table("themes").put({ ...theme, inks, changedAt: now });
+      }
+      for (const tag of tags) if (named(tag.id)) await tx.table("tags").put({ ...tag, name: "", changedAt: now });
+    });
   }
 
   /** The tables that hold anything about a book. */
   get aboutBooks() {
-    const { books, texts, covers, notes, guide, asked, tidy, bookmarks, words, pictures } = this;
-    return [books, texts, covers, notes, guide, asked, tidy, bookmarks, words, pictures];
+    const { books, texts, covers, notes, guide, asked, tidy, bookmarks, words, pictures, folders, headlines, labels } =
+      this;
+    return [books, texts, covers, notes, guide, asked, tidy, bookmarks, words, pictures, folders, headlines, labels];
   }
 
   /** Removes a book and everything about it. Call it inside a transaction. */
   async forget(bookId: string) {
     await this.books.delete(bookId);
     for (const table of [this.texts, this.covers, this.tidy]) await table.delete(bookId);
-    for (const table of [this.notes, this.guide, this.asked, this.bookmarks, this.words, this.pictures])
+    for (const table of [
+      this.notes,
+      this.guide,
+      this.asked,
+      this.bookmarks,
+      this.words,
+      this.pictures,
+      this.headlines,
+      this.labels,
+    ])
       await table.where("bookId").equals(bookId).delete();
+    await this.folders.where("scope").anyOf(`${bookId}:people`, `${bookId}:places`).delete();
   }
 }
 
@@ -169,6 +216,7 @@ export async function saveReading(
 
 /** Removes a book, with its notes and guide. Someone with an account loses them on every device. */
 export async function removeBook(bookId: string): Promise<void> {
+  dropDraftsOf(bookId);
   await db.transaction("rw", db.aboutBooks, () => db.forget(bookId));
 }
 

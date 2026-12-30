@@ -1,0 +1,79 @@
+/* The notebook's notes, as a list, as cards or close together, on the paper the reader likes. */
+.note-paper {
+  background-attachment: local;
+}
+.note-paper[data-paper="lined"] {
+  background-image: linear-gradient(transparent 33px, color-mix(in srgb, var(--color-leaf) 15%, transparent) 33px);
+  background-size: 100% 34px;
+}
+.note-paper[data-paper="dots"] {
+  background-image: radial-gradient(color-mix(in srgb, var(--color-leaf) 32%, transparent) 1.1px, transparent 1.3px);
+  background-size: 22px 22px;
+}
+.note-card {
+  position: relative;
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+  padding: 13px 16px;
+  background: var(--color-panel);
+}
+.note-card[data-pinned="true"] {
+  border-color: color-mix(in srgb, var(--color-leaf) 38%, var(--color-line));
+  background: color-mix(in srgb, var(--color-note) 32%, var(--color-panel));
+}
+.note-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.note-list[data-view="cards"] {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  align-items: start;
+}
+.note-list[data-view="compact"] {
+  gap: 0;
+}
+.note-list[data-view="compact"] .note-card {
+  border-width: 0 0 1px;
+  border-radius: 0;
+  padding: 10px 6px;
+}
+@media print {
+  .note-paper {
+    background: none !important;
+  }
+}
+
+/* What can be done with a note. With a mouse they're over its corner. */
+.note-actions {
+  display: flex;
+  align-items: center;
+  font-family: var(--font-sans);
+  font-size: 15px;
+}
+@media (hover: hover) {
+  .note-actions {
+    position: absolute;
+    top: 6px;
+    right: 8px;
+    border-radius: 9px;
+  }
+  .note-card:is(:hover, :focus-within) .note-actions {
+    background: inherit;
+  }
+  /* The pin always shows, so words keep clear of it. */
+  .note-card[data-pinned="true"] {
+    padding-right: 46px;
+  }
+}
+@media (hover: none) {
+  .note-actions {
+    justify-content: flex-end;
+    margin: 4px -6px -6px 0;
+  }
+}
+@media print {
+  .note-actions {
+    display: none;
+  }
+}

@@ -6,7 +6,10 @@ import { stack, whichFit } from "@/lib/beside";
 import { PLAIN } from "@/lib/colors";
 import { boxAt } from "@/lib/pages";
 import type { Note, Source } from "@/lib/types";
+import { PageIcon } from "./icons";
 import { useKeyboardSpace } from "./MarkMenu";
+import { TagChip } from "./Tags";
+import { tagsOf, useTags } from "@/lib/note-tags";
 import "./side-notes.css";
 
 /** A card's widest and narrowest, and the space on each side of it. */
@@ -183,7 +186,7 @@ export function SideNotes({ items, column, paged, layout, onTuck, onTuckAll, onE
             );
           }
           return (
-            <article key={key} data-card={key} {...point} className="side-note" style={{ ...at, width }}>
+            <article key={key} data-card={key} {...point} className="side-note reveal" style={{ ...at, width }}>
               <Words item={item} whole={whole.includes(key)}>
                 <button
                   aria-label="Minimize note"
@@ -207,8 +210,12 @@ export function SideNotes({ items, column, paged, layout, onTuck, onTuckAll, onE
                     {whole.includes(key) ? "Show less" : "Show more"}
                   </button>
                 )}
-                <button onClick={() => onEdit(item)}>Edit</button>
-                <button onClick={() => onDelete(item)}>Delete</button>
+                <button className="on-hover" onClick={() => onEdit(item)}>
+                  Edit
+                </button>
+                <button className="on-hover" onClick={() => onDelete(item)}>
+                  Delete
+                </button>
               </p>
             </article>
           );
@@ -258,15 +265,30 @@ export function SideNotes({ items, column, paged, layout, onTuck, onTuckAll, onE
 
 /** A note's words, with the colour of the highlight they belong to. */
 function Words({ item, whole, children }: { item: Beside; whole: boolean; children: ReactNode }) {
+  const tags = tagsOf(item.note.tags, useTags(item.note.bookId));
   return (
     <div className="flex items-start gap-2">
-      <span
-        aria-hidden
-        data-color={item.source.color ?? PLAIN}
-        className="mark-dot mt-1.5 size-3 shrink-0 rounded-full border-2"
-      />
+      {item.source.quote ? (
+        <span
+          aria-hidden
+          data-color={item.source.color ?? PLAIN}
+          className="mark-dot mt-1.5 size-3 shrink-0 rounded-full border-2"
+        />
+      ) : (
+        // It goes with the page rather than any words on it.
+        <span role="img" aria-label="About this page" className="mt-1 text-muted">
+          <PageIcon />
+        </span>
+      )}
       <p className={`min-w-0 flex-1 whitespace-pre-wrap wrap-break-word ${whole ? "" : "line-clamp-6"}`}>
         {item.note.text}
+        {tags.length > 0 && (
+          <span className="mt-1.5 flex flex-wrap gap-1">
+            {tags.map((tag) => (
+              <TagChip key={tag.id} tag={tag} />
+            ))}
+          </span>
+        )}
       </p>
       {children}
     </div>

@@ -18,7 +18,8 @@ import type { ReactNode } from "react";
 import { AccountSettings } from "@/components/AccountSettings";
 import { AiSettings } from "@/components/AiSettings";
 import { Offline } from "@/components/Offline";
-import { TagEditorHost } from "@/components/TagEditor";
+import { AskFirstHost } from "@/components/AskFirst";
+import { ThemeEditorHost } from "@/components/ThemeEditor";
 import { DEFAULTS, SETTINGS_SCRIPT } from "@/lib/settings";
 import "./globals.css";
 
@@ -40,7 +41,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <body className="font-sans antialiased">
         {children}
         <Offline />
-        <TagEditorHost />
+        <ThemeEditorHost />
+        <AskFirstHost />
         <AiSettings />
         <AccountSettings />
       </body>

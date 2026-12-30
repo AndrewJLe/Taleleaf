@@ -4,9 +4,9 @@ import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
 import { NUMBERS, type Numbers } from "@/lib/chapter-names";
 import { DEFAULTS, type Font, FONTS, type Settings } from "@/lib/settings";
 import { updateSettings, useSettings } from "@/lib/use-settings";
-import { ThemeField, Choices, ModeField, Slider, Switch } from "./fields";
+import { Choices, Slider, Switch } from "./fields";
 
-const TABS = ["Text", "Spacing", "Page", "Theme"] as const;
+const TABS = ["Text", "Spacing", "Page"] as const;
 type Tab = (typeof TABS)[number];
 
 const NUMBER_SAMPLES: Record<Numbers, string> = { roman: "I, II, III", digits: "1, 2, 3", words: "One, two" };
@@ -37,7 +37,8 @@ export function ReadingSettings() {
       <button
         type="button"
         popoverTarget="reading-settings"
-        aria-label="Reading settings"
+        aria-label="Text and page"
+        title="Text and page"
         className="btn-quiet w-11 shrink-0 px-0 font-serif text-xl"
       >
         Aa
@@ -46,9 +47,10 @@ export function ReadingSettings() {
         id="reading-settings"
         popover="auto"
         role="dialog"
-        aria-label="Reading settings"
+        aria-label="Text and page"
         className="fixed inset-auto top-16 right-6 m-0 w-88 rounded-xl border border-line bg-panel text-ink shadow-xl max-sm:inset-x-0 max-sm:top-auto max-sm:bottom-0 max-sm:w-full max-sm:max-w-none max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0"
       >
+        <h2 className="px-5 pt-3.5 text-lg font-semibold">Text and page</h2>
         <div ref={tabs} role="tablist" onKeyDown={onKeyDown} className="flex border-b border-line px-3">
           {TABS.map((name) => (
             <button
@@ -85,12 +87,6 @@ const PANELS: Record<Tab, () => ReactNode> = {
   Text: () => <TextPanel />,
   Spacing: () => <SpacingPanel />,
   Page: () => <PagePanel />,
-  Theme: () => (
-    <div className="space-y-5">
-      <ModeField />
-      <ThemeField />
-    </div>
-  ),
 };
 
 function TextPanel() {

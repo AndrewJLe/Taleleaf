@@ -2,7 +2,8 @@
 -- Running it again is safe, and keeps everyone's data.
 --
 -- One table holds everything that syncs: a book's details and place, a note, a bookmark, a
--- word that was looked up, the name of a highlight colour, or a part of a story guide. Book files and AI keys are never stored here.
+-- word that was looked up, a highlight theme, a folder, a headline, a profile, a tag for notes, or a part of a story guide. Book files and
+-- AI keys are never stored here.
 
 create table if not exists public.items (
   user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
@@ -20,7 +21,10 @@ create table if not exists public.items (
 -- Kept apart from the table, so that running this again brings an older one up to date.
 alter table public.items drop constraint if exists items_kind_check;
 alter table public.items add constraint items_kind_check
-  check (kind in ('book', 'note', 'guide', 'bookmark', 'word', 'tag'));
+  check (kind in (
+    'book', 'note', 'guide', 'bookmark', 'word', 'tag', 'theme', 'folder', 'headline', 'profile',
+    'label'
+  ));
 
 create index if not exists items_by_seq on public.items (user_id, seq);
 create sequence if not exists public.items_seq;
@@ -91,3 +95,45 @@ $$;
 
 revoke all on function public.delete_account() from public, anon;
 grant execute on function public.delete_account() to authenticated;
+
+-- Public profiles. Each row is a copy of only what its reader has chosen to show, and it's deleted when they make
+-- their profile private again.
+create table if not exists public.profiles (
+  user_id uuid primary key default auth.uid() references auth.users (id) on delete cascade,
+  -- The end of its address, part of which is random.
+  handle text not null unique check (handle ~ '^[a-z0-9-]{8,60}$'),
+  data jsonb not null check (octet_length(data::text) <= 200000)
+);
+
+alter table public.profiles enable row level security;
+
+drop policy if exists "See your own profile" on public.profiles;
+create policy "See your own profile" on public.profiles for select to authenticated
+  using (user_id = (select auth.uid()));
+
+drop policy if exists "Add your own profile" on public.profiles;
+create policy "Add your own profile" on public.profiles for insert to authenticated
+  with check (user_id = (select auth.uid()));
+
+drop policy if exists "Change your own profile" on public.profiles;
+create policy "Change your own profile" on public.profiles for update to authenticated
+  using (user_id = (select auth.uid()))
+  with check (user_id = (select auth.uid()));
+
+drop policy if exists "Delete your own profile" on public.profiles;
+create policy "Delete your own profile" on public.profiles for delete to authenticated
+  using (user_id = (select auth.uid()));
+
+revoke all on public.profiles from anon, authenticated;
+grant select, insert, update, delete on public.profiles to authenticated;
+
+-- The only way for anyone else to see a profile. It takes the whole address, so nobody can list them, and it gives
+-- away nothing about whose account it is.
+create or replace function public.public_profile(wanted text) returns jsonb
+  language sql stable security definer set search_path = ''
+as $$
+  select data from public.profiles where handle = wanted;
+$$;
+
+revoke all on function public.public_profile(text) from public;
+grant execute on function public.public_profile(text) to anon, authenticated;

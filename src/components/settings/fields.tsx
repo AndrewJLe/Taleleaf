@@ -236,7 +236,7 @@ export function ThemeField() {
       </div>
       <div className="mt-1.5">
         <Switch
-          label="Moving background"
+          label="Animation"
           on={theme !== "plain" && themeMotion}
           disabled={theme === "plain"}
           onChange={(on) => updateSettings({ themeMotion: on })}

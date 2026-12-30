@@ -1,7 +1,8 @@
+import { storyChapters } from "./chapter-names";
 import type { Guide, GuideEntry } from "./guide";
-import { isNamed } from "./guide";
-import { chapterText } from "./text";
-import type { Chapter, Place } from "./types";
+import { isNamed, proofOf } from "./guide";
+import { chapterLength, chapterText } from "./text";
+import type { Chapter, Folder, Place } from "./types";
 import { namesIn, nameWords, plain, WORD, wordsIn } from "./words";
 
 /**
@@ -12,7 +13,8 @@ import { namesIn, nameWords, plain, WORD, wordsIn } from "./words";
 /** How many people it takes before those barely mentioned are folded away. */
 const MANY = 20;
 
-export type Order = "mentioned" | "recent" | "az" | "met";
+/** "mine" is the reader's own folders. See folders.ts. */
+export type Order = "mentioned" | "recent" | "az" | "met" | "mine";
 
 export interface Cast extends GuideEntry {
   /** Where they were last seen, if that's somewhere the guide knows. */
@@ -48,13 +50,12 @@ export function tell(guide: Guide, chapters: Chapter[], marker: Place, names: st
   const people = cast(guide.characters);
   const places = cast(guide.places);
 
-  const busy = new Set([...people, ...places].flatMap((e) => e.facts.map((f) => f.chapter)));
-  for (const { chapter } of guide.story) busy.add(chapter);
   const split = names.map(splitName);
-  // Title pages and dedications are left out. If nothing is numbered there's no telling, so all of it counts.
-  const numbered = split.some((s) => s.number);
-  const counts = (i: number) => !numbered || !!split[i]!.number || busy.has(i);
-  const read = names.map((_, i) => i).filter((i) => i <= marker.chapter && counts(i));
+  const counts = storyChapters(
+    chapters.map((c) => c.title),
+    chapters.map(chapterLength),
+  );
+  const read = names.map((_, i) => i).filter((i) => i <= marker.chapter && counts[i]);
   return {
     people,
     places,
@@ -63,7 +64,7 @@ export function tell(guide: Guide, chapters: Chapter[], marker: Place, names: st
       ...split[index]!,
       summary: guide.story.find((s) => s.chapter === index)?.text ?? "",
     })),
-    ahead: names.filter((_, i) => i > marker.chapter && counts(i)).length,
+    ahead: names.filter((_, i) => i > marker.chapter && counts[i]).length,
     now: marker.chapter,
   };
 }
@@ -163,7 +164,8 @@ export function sortName(name: string): string {
 }
 
 export function initial(entry: GuideEntry): string {
-  return isNamed(entry) ? sortName(entry.name)[0]!.toUpperCase() : "?";
+  if (entry.leaf?.letters) return entry.leaf.letters;
+  return isNamed(entry) || entry.renamed ? sortName(entry.name)[0]!.toUpperCase() : "?";
 }
 
 /** The last chapter someone was seen in: somewhere the guide knows, or doing something. Null if they never were. */
@@ -182,6 +184,7 @@ const COMPARE: Record<Order, (a: Cast, b: Cast) => number> = {
   recent: (a, b) => b.weight - a.weight,
   az: (a, b) => sortName(a.name).localeCompare(sortName(b.name)),
   met: (a, b) => first(a) - first(b),
+  mine: (a, b) => sortName(a.name).localeCompare(sortName(b.name)),
 };
 
 /** Named once or twice, with next to nothing said about them. */
@@ -221,6 +224,23 @@ export function arrange(items: Cast[], order: Order): Group[] {
     ]);
   }
   return [{ name: "", items: sorted }];
+}
+
+/** Who's in which folder, in the order the reader put them, and who isn't in any. */
+export function inFolders(items: Cast[], folders: Folder[]): { filed: Map<string, Cast[]>; loose: Cast[] } {
+  const left = new Set(items);
+  const filed = new Map<string, Cast[]>();
+  for (const folder of folders) {
+    const inside: Cast[] = [];
+    for (const name of folder.items) {
+      const entry = [...left].find((e) => e.names.some((n) => n.text === name));
+      if (!entry) continue;
+      left.delete(entry);
+      inside.push(entry);
+    }
+    filed.set(folder.id, inside);
+  }
+  return { filed, loose: [...left] };
 }
 
 export interface Link {
@@ -263,9 +283,27 @@ export function placesIn(told: Told, chapter: number): { places: Cast[]; main: C
 export const crowdAt = (told: Told, place: string) =>
   told.people.filter((p) => p.last?.place === place && p.died === undefined);
 
-/** Who or what an entry is. Guides that don't keep that say the first thing the reader learned instead. */
-export const roleOf = (entry: GuideEntry) => entry.role ?? entry.facts[0]?.text ?? "";
+/** Their headline: who or what they are. Empty if neither the guide nor the reader has written one. */
+export const roleOf = (entry: GuideEntry) => entry.role ?? "";
 
 /** What someone does in a chapter. */
 export const deedOf = (entry: GuideEntry, chapter: number) =>
   entry.deeds.get(chapter) ?? entry.facts.findLast((f) => f.chapter === chapter)?.text ?? "";
+
+/** Where someone or somewhere is first named, in what's been read. */
+export function firstMention(
+  entry: GuideEntry,
+  chapters: Chapter[],
+  marker: Place,
+): { chapter: number; start: number; end: number } {
+  // Before the chapter where the guide first has the name, it could belong to someone else.
+  const chapter = Math.min(...entry.names.map((n) => n.chapter));
+  const names = entry.names.filter((n) => n.chapter === chapter);
+  const all = chapterText(chapters[chapter]!);
+  const text = chapter === marker.chapter ? all.slice(0, marker.offset) : all;
+  const spots = names
+    .map((n) => ({ start: text.indexOf(n.text), end: text.indexOf(n.text) + n.text.length }))
+    .filter((s) => s.start >= 0)
+    .sort((a, b) => a.start - b.start || b.end - a.end);
+  return { chapter, ...(spots[0] ?? proofOf(names[0]!, all)) };
+}

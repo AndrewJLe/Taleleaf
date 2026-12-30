@@ -361,7 +361,94 @@ it("gives existing books their new id, with everything attached", async () => {
   }
 });
 
+it("turns named highlight colours into tags when TaleLeaf is updated", async () => {
+  const old = new Dexie("named");
+  old.version(11).stores({ books: "id", notes: "id, bookId", tags: "id", themes: "id", labels: "id, bookId" });
+  await old.table("notes").add({ ...note("a"), quote: "words", color: "yellow" });
+  await old.table("tags").add({ id: "yellow", name: "Clues", on: true, changedAt: 0 });
+  old.close();
+
+  const db = new TaleLeafDB("named");
+  const [tag] = await db.labels.toArray();
+  expect(tag).toMatchObject({ name: "Clues", bookId: note("a").bookId });
+  expect((await db.notes.toArray())[0]).toMatchObject({ color: "yellow", tags: [tag!.id] });
+  expect((await db.tags.get("yellow"))!.name).toBe("");
+});
+
 it("compares values whatever order their keys are in", () => {
   expect(canonical({ b: 1, a: { d: undefined, c: [2, 1] } })).toBe(canonical({ a: { c: [2, 1] }, b: 1 }));
   expect(canonical([1, 2])).not.toBe(canonical([2, 1]));
+});
+
+describe("what readers make and arrange", () => {
+  it("reaches their other devices", async () => {
+    await phone.themes.add({ id: "t1", name: "Mine", inks: [], changedAt: 5 });
+    await phone.folders.add({ id: "f1", scope: "books", name: "Mysteries", rank: 1, items: [id], changedAt: 5 });
+    await phone.headlines.add({ id: "h1", bookId: id, kind: "character", name: "Holmes", text: "Hm", changedAt: 5 });
+    await phone.labels.add({ id: "l1", bookId: id, name: "clue", shade: [43, 88, 76], changedAt: 5 });
+    await phone.profile.put({ id: "me", name: "Ada", changedAt: 5 });
+    await laptop.profile.put({ id: "me", name: "Older", changedAt: 4 });
+    await both();
+    expect((await laptop.themes.toArray()).map((t) => t.name)).toEqual(["Mine"]);
+    expect((await laptop.folders.get("f1"))?.items).toEqual([id]);
+    expect(await laptop.headlines.count()).toBe(1);
+    expect((await laptop.labels.get("l1"))?.name).toBe("clue");
+    expect((await laptop.profile.get("me"))?.name).toBe("Ada");
+    await laptop.folders.delete("f1");
+    await both();
+    expect(await phone.folders.count()).toBe(0);
+  });
+
+  it("arrive on a device that skipped them while it had an older version", async () => {
+    await both();
+    await phone.folders.add({ id: "f2", scope: "books", name: "Classics", rank: 1, items: [], changedAt: 5 });
+    await sync(phone, account(ADA));
+    // What an older version leaves behind: it has read everything, and kept what it knew.
+    await laptop.meta.put({ key: "cursor", value: 1_000_000 });
+    await laptop.meta.delete("kinds");
+    await both();
+    expect((await laptop.folders.get("f2"))?.name).toBe("Classics");
+    const again = account(ADA);
+    await sync(laptop, again);
+    expect(again.pushed).toBe(0);
+  });
+});
+
+describe("public profiles", () => {
+  const add = (user: string, handle: string) =>
+    as(user, (tx) =>
+      tx.query(`insert into profiles (user_id, handle, data) values ($1, $2, '{"name":"x"}')`, [user, handle]),
+    );
+  const seen = (handle: string) => pg.query(`select public_profile($1) as data`, [handle]);
+
+  it("can be seen by anyone with the address, and changed only by their owner", async () => {
+    await add(ADA, "ada-0123456789");
+    await pg.transaction(async (tx) => {
+      await tx.exec("set local role anon");
+      expect((await tx.query(`select public_profile('ada-0123456789') as data`)).rows).toEqual([
+        { data: { name: "x" } },
+      ]);
+      expect((await tx.query(`select public_profile('ada') as data`)).rows).toEqual([{ data: null }]);
+    });
+    await expect(
+      pg.transaction(async (tx) => {
+        await tx.exec("set local role anon");
+        await tx.query("select * from profiles");
+      }),
+    ).rejects.toThrow(/permission denied/);
+    await as(BOB, async (tx) => {
+      expect((await tx.query("select * from profiles")).rows).toEqual([]);
+      await tx.query(`update profiles set data = '{}'`);
+      await tx.query("delete from profiles");
+    });
+    await expect(add(BOB, "ada-0123456789")).rejects.toThrow(/unique/);
+    await expect(
+      as(BOB, (tx) =>
+        tx.query(`insert into profiles (user_id, handle, data) values ($1, 'bob-0123456789', '{}')`, [ADA]),
+      ),
+    ).rejects.toThrow(/row-level security/);
+    expect((await seen("ada-0123456789")).rows).toEqual([{ data: { name: "x" } }]);
+    await as(ADA, (tx) => tx.query("delete from profiles where user_id = $1", [ADA]));
+    expect((await seen("ada-0123456789")).rows).toEqual([{ data: null }]);
+  });
 });

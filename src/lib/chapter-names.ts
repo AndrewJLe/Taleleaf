@@ -114,6 +114,41 @@ export function storyStart(titles: string[], lengths: number[]): number {
   return Math.max(0, first);
 }
 
+/** Pages after a story, by name. */
+const AFTER =
+  /^((the )?(end ?notes?|foot ?notes?|notes|glossary|appendix|appendices|index|bibliography|further reading|works cited|references|afterword|postscript|credits|uncopyright|(full )?project gutenberg.*|newsletter|landmarks|navigation)\b|(a |an )?((reading|readers?[’']?s?|book club|discussion|study) (group )?(guide|questions)|(sneak )?(peek|preview)|excerpt|extract|extras?|bonus|teaser|more (from|by)|now read|read on|coming soon|if you (liked|enjoyed))\b)/i;
+/** What a story can end with, after its last numbered chapter. */
+const CLOSING = /^(the )?(epilogue|coda|postlude|finale)\b/i;
+/** A page that only says "Part One" is this much shorter than a usual chapter, or less. */
+const DIVIDER = 0.25;
+
+/**
+ * Which chapters are the story itself: from its prologue or Chapter 1 to its epilogue, without title pages for parts
+ * or anything about the book.
+ */
+export function storyChapters(titles: string[], lengths: number[]): boolean[] {
+  const start = storyStart(titles, lengths);
+  let last = 0;
+  const units = titles.map((raw) => {
+    const found = parse(raw.trim(), last + 1);
+    if (found?.unit === "Chapter") last = found.number;
+    return found?.unit;
+  });
+  const isMatter = (title: string) => BEFORE.test(title) || AFTER.test(title);
+  const usual = lengths.filter((_, i) => i >= start && !isMatter(titles[i]!.trim())).sort((a, b) => a - b);
+  const short = (usual[Math.floor(usual.length / 2)] ?? 0) * DIVIDER;
+  const end = units.lastIndexOf("Chapter");
+  return titles.map((raw, i) => {
+    const title = raw.trim();
+    if (i < start) return false;
+    if (units[i] === "Chapter" || OPENING.test(title) || CLOSING.test(title)) return true;
+    if (isMatter(title)) return false;
+    // After the last chapter of a book that numbers them, only an ending belongs to it.
+    if (end >= 0 && i > end && !units[i]) return false;
+    return lengths[i]! > short;
+  });
+}
+
 /** What to call each chapter, for a reader whose marker is in the given chapter. */
 export function chapterNames(titles: string[], bookTitle: string, reached: number, as: Numbers): string[] {
   let last = 0;

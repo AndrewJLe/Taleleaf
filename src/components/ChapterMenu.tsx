@@ -1,5 +1,6 @@
 "use client";
 
+import { shortName } from "@/lib/story";
 import { type KeyboardEvent, useRef } from "react";
 import { Bookmark } from "./Bookmark";
 
@@ -30,10 +31,11 @@ export function ChapterMenu({ titles, current, position, marked, onPick }: Props
       <button
         type="button"
         popoverTarget="chapters"
-        className="btn-quiet min-w-0 flex-1 justify-between gap-2 font-normal sm:max-w-xs"
+        title={titles[current]}
+        className="btn-quiet min-w-0 flex-1 justify-between gap-2 font-normal max-sm:px-2 sm:max-w-44"
       >
         <span className="sr-only">Chapters. Now on</span>
-        <span className="truncate">{titles[current]}</span>
+        <span className="truncate">{shortName(titles[current] ?? "")}</span>
         <svg width="12" height="8" viewBox="0 0 12 8" aria-hidden className="shrink-0">
           <path d="M1 1.5l5 5 5-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
         </svg>

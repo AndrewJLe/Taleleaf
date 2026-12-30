@@ -305,17 +305,20 @@ export async function combine(notes: { id: string; text: string }[], text: strin
     const highlights = allHighlights(before);
     const kept = keep === "all" ? highlights : highlights.slice(keep, keep + 1);
     // The combined note takes the place of the first one.
-    const base = inBookOrder(before).find((n) => n.quote) ?? inBookOrder(before)[0]!;
+    const ordered = inBookOrder(before);
+    const base = ordered.find((n) => n.quote) ?? ordered.find((n) => !n.loose) ?? ordered[0]!;
 
     // Links to and from the notes that go away move to the one that stays.
     const linked = await db.notes
       .filter((n) => n.bookId === base.bookId && !!n.related?.some((id) => ids.includes(id)))
       .toArray();
     const links = new Set([...before.flatMap((n) => n.related ?? []), ...linked.map((n) => n.id)]);
+    const tags = [...new Set(before.flatMap((n) => n.tags ?? []))];
     const after: Note = {
       ...withHighlights(base, kept),
       text,
       related: [...links].filter((id) => !ids.includes(id)),
+      ...(tags.length > 0 && { tags }),
     };
 
     await db.notes.bulkDelete(ids);

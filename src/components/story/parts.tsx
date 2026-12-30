@@ -8,45 +8,14 @@ export interface Pick {
   id: string;
 }
 
-type Shape = "person" | "place" | "chapter";
-const SHAPES: Record<Shape, string> = {
-  person: "rounded-tl-[11%] rounded-tr-[50%] rounded-br-[11%] rounded-bl-[50%]",
-  place: "rounded-[50%] rounded-bl-[11%]",
-  chapter: "rounded-[16%]",
-};
-
-/** A letter or number on a leaf, a map pin or a tile. An outline means they've died, and grey that nobody knows who it is. */
-export function Mark({
-  letter,
-  shape,
-  state,
-  size = "small",
-}: {
-  letter: string;
-  shape: Shape;
-  state?: "died" | "unknown" | null;
-  size?: "small" | "medium" | "large";
-}) {
-  const colors =
-    state === "died"
-      ? "border-[1.5px] border-edge text-muted"
-      : state === "unknown"
-        ? "bg-shell text-muted"
-        : "bg-note text-leaf-strong";
+/** A chapter's number on a tile. */
+export function ChapterMark({ number }: { number: string }) {
   return (
     <span
       aria-hidden
-      className={`grid shrink-0 place-items-center font-serif font-semibold ${SHAPES[shape]} ${colors} ${
-        size === "large"
-          ? letter.length > 3
-            ? "size-16 text-lg"
-            : "size-16 text-[1.7rem]"
-          : size === "medium"
-            ? "size-13 text-[1.4rem]"
-            : "size-9.5 text-base"
-      }`}
+      className={`grid size-16 shrink-0 place-items-center rounded-[16%] bg-note font-serif font-semibold text-leaf-strong ${number.length > 3 ? "text-lg" : "text-[1.7rem]"}`}
     >
-      {letter}
+      {number}
     </span>
   );
 }

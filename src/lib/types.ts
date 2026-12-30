@@ -48,9 +48,27 @@ export interface Book {
   guideSpent?: Tokens;
   /** Set by the reader, for a book that they're done with before its last page, or reading again. */
   finished?: boolean;
+  favorite?: true;
+  /** Where it goes in the library, once the reader has arranged it. */
+  rank?: number;
+  /** The highlight theme chosen for this book, if it isn't the usual one. See themes.ts. */
+  theme?: string;
+  look?: Look;
   addedAt: number;
   lastReadAt: number | null;
 }
+
+/** What the reader has changed about how a book looks in the library. The book itself, and its id, stay the same. */
+export interface Look {
+  title?: string;
+  author?: string;
+  color?: Shade;
+  /** Whether to show a plain cover in place of the book's own picture. */
+  plain?: true;
+}
+
+/** A colour as hue, saturation and lightness: 0 to 360, 0 to 100, and 0 to 100. */
+export type Shade = [number, number, number];
 
 /** Kept apart from Book because a record is always written whole, and Book is saved on every page turn. */
 export interface BookCover {
@@ -124,13 +142,98 @@ export interface Word {
   createdAt: number;
 }
 
-/** What the reader has made of a highlight colour. */
+/** What the reader made of a highlight colour, from before there were themes. Classic starts from these. */
 export interface Tag {
   id: Color;
   /** Empty to go by the colour's own name. */
   name: string;
   /** Whether it's among those offered. */
   on: boolean;
+  changedAt: number;
+}
+
+/** One of a theme's colours. */
+export interface Ink {
+  /** Never changes, since highlights go by it. */
+  id: Color;
+  name: string;
+  /** Missing for the colours that TaleLeaf came with, whose looks are in globals.css. */
+  shade?: Shade;
+  /** Taken away. Highlights made in it keep it. */
+  gone?: true;
+}
+
+/** A set of highlight colours, each with a name for what it's used for. */
+export interface HighlightTheme {
+  id: string;
+  name: string;
+  inks: Ink[];
+  /** Deleted, but kept so that highlights made with it still have a colour. */
+  gone?: true;
+  changedAt: number;
+}
+
+/** A folder of books, or of a book's characters or places. */
+export interface Folder {
+  id: string;
+  /** "books", or a book's id with ":people" or ":places" after it. */
+  scope: string;
+  name: string;
+  /** Where it goes among the others. */
+  rank: number;
+  /** Ids of books, or names of people or places, whose ids change whenever a guide is remade. */
+  items: string[];
+  changedAt: number;
+}
+
+/** What the reader has written under someone's or somewhere's name, in place of what the guide says. */
+/** A word that the reader puts on notes to find them by. Each book has its own. */
+export interface NoteTag {
+  id: string;
+  bookId: string;
+  name: string;
+  shade: Shade;
+  changedAt: number;
+}
+
+/** The shapes a character's or place's leaf can have. */
+export const LEAVES = ["leaf", "pin", "beech", "linden", "oak", "maple", "ginkgo", "clover"] as const;
+export type LeafShape = (typeof LEAVES)[number];
+
+export interface LeafLook {
+  shape?: LeafShape;
+  color?: Shade;
+  letters?: string;
+}
+
+export interface Headline {
+  id: string;
+  bookId: string;
+  kind: "character" | "place";
+  /** The guide's name for them. */
+  name: string;
+  /** Empty if the guide's own is shown. */
+  text: string;
+  /** What the reader calls them instead. */
+  called?: string;
+  leaf?: LeafLook;
+  changedAt: number;
+}
+
+/** What a public profile can show. */
+export const SHOWS = ["reading", "favorites", "finished", "next"] as const;
+export type Show = (typeof SHOWS)[number];
+
+/** There's only ever one. */
+export interface Profile {
+  id: "me";
+  name?: string;
+  /** The highlight theme for books without one of their own. */
+  theme?: string;
+  /** The end of the public page's address. Only there while the page is public. */
+  handle?: string;
+  /** What's left off the public page. */
+  hidden?: Show[];
   changedAt: number;
 }
 
@@ -154,10 +257,20 @@ export interface Note {
   /** Notes this one is linked to. A link counts from both sides. */
   related?: string[];
   about?: Subject;
+  /** Ids of the book's tags. One that's been deleted is left here, and isn't shown. */
+  tags?: string[];
+  /** Without a passage, whether it's only dated with a place in the book and isn't linked to that page. */
+  loose?: true;
+  /** Without a passage, whether it goes with its whole chapter, and so shows on that chapter's page. */
+  inChapter?: true;
   /** Whether it's only a small tab beside the text. */
   tucked?: true;
   /** Where it goes among the others, once the reader has arranged them. */
   rank?: number;
+  /** Kept above the others. */
+  pinned?: true;
+  /** Where it goes among the notes about the same person, place or chapter. */
+  storyRank?: number;
 }
 
 /**

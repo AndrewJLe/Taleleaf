@@ -1,5 +1,6 @@
 "use client";
 
+import { askFirst } from "@/lib/ask-first";
 import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
 import { tryConnection } from "@/lib/ai/ask-ai";
 import { setConnection, useConnection } from "@/lib/ai/connection";
@@ -143,7 +144,17 @@ export function AiSettings() {
               <p>
                 <b>{connection.name} is connected.</b> Key ending in {connection.key.slice(-4)}
               </p>
-              <button className="min-h-11 font-semibold hover:underline" onClick={() => setConnection(null)}>
+              <button
+                className="min-h-11 font-semibold hover:underline"
+                onClick={async () => {
+                  const ok = await askFirst({
+                    title: `Remove your ${connection.name} key?`,
+                    body: "TaleLeaf keeps no other copy, so you’ll need the key again to use the guide and Ask. Your guides and answers stay.",
+                    yes: "Remove key",
+                  });
+                  if (ok) setConnection(null);
+                }}
+              >
                 Remove key
               </button>
             </div>

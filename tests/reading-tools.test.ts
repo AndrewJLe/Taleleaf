@@ -5,7 +5,7 @@ import { toMarkdown, toPlain, toWord } from "@/lib/export-notes";
 import { search } from "@/lib/search";
 import { sentencesFrom } from "@/lib/sentences";
 import { learn, timeLeft, USUAL } from "@/lib/speed";
-import { tagged } from "@/lib/tags";
+import { allThemes, inksOf } from "@/lib/themes";
 import { chapterText, slice } from "@/lib/text";
 import type { Chapter, Note } from "@/lib/types";
 
@@ -65,13 +65,17 @@ it("reads aloud in sentences, from the one a place is in", () => {
   for (const [i, { end }] of all.entries()) expect(sentencesFrom(text, end)[0]).toEqual(all[i + 1]);
 });
 
-it("starts with five highlight colours, and lets them be named, added and removed", () => {
-  const tags = tagged([
-    { id: "yellow", name: "Clues", on: true, changedAt: 1 },
-    { id: "purple", name: "", on: true, changedAt: 1 },
-    { id: "red", name: "", on: false, changedAt: 1 },
-  ]);
-  expect(tags.filter((t) => t.on).map((t) => t.label)).toEqual(["Clues", "Green", "Blue", "Pink", "Purple"]);
+it("keeps what readers did with their colours before there were themes", () => {
+  const themes = allThemes(
+    [],
+    [
+      { id: "yellow", name: "Clues", on: true, changedAt: 1 },
+      { id: "purple", name: "", on: true, changedAt: 1 },
+      { id: "red", name: "", on: false, changedAt: 1 },
+    ],
+  );
+  const classic = themes.find((t) => t.id === "classic")!;
+  expect(inksOf(classic).map((i) => i.name)).toEqual(["Yellow", "Green", "Blue", "Pink", "Purple"]);
 });
 
 it("exports notes", async () => {
@@ -79,13 +83,14 @@ it("exports notes", async () => {
   const notebook = {
     title: "A Book",
     author: "Ann",
-    labelOf: (c: string) => (c === "yellow" ? "Clues" : c),
+    tagsOf: () => ["fish"],
     chapters: [
       { name: "One", notes: [{ ...note, quote: "Fish & <chips>", color: "yellow", text: "Mine\nstill" } as Note] },
     ],
   };
-  expect(toMarkdown(notebook)).toBe("# A Book\n\n*Ann*\n\n## One\n\n> Fish & <chips>\n\nMine\nstill\n\n*Clues*\n");
+  expect(toMarkdown(notebook)).toBe("# A Book\n\n*Ann*\n\n## One\n\n> Fish & <chips>\n\nMine\nstill\n\n*#fish*\n");
   expect(toPlain(notebook)).toContain("“Fish & <chips>”\nMine");
+  expect(toPlain(notebook)).toContain("#fish");
   const zip = await JSZip.loadAsync(await (await toWord(notebook)).arrayBuffer());
   const xml = await zip.file("word/document.xml")!.async("string");
   expect(xml).toContain("Fish &amp; &lt;chips&gt;");

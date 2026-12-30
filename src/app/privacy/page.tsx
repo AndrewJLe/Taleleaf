@@ -37,8 +37,9 @@ export default function PrivacyPage() {
 
         <Part title="What stays in your browser">
           <p>
-            Your book files, covers, reading settings, AI key and the questions you’ve asked. TaleLeaf can’t see any of
-            these. Clearing this site’s data in your browser deletes them.
+            Your book files, pictures of covers, reading settings, AI key, the questions you’ve asked and anything
+            you’ve written but not saved. TaleLeaf can’t see any of these. Clearing this site’s data in your browser
+            deletes them.
           </p>
         </Part>
 
@@ -50,13 +51,24 @@ export default function PrivacyPage() {
           <ul className="list-disc space-y-1 pl-6">
             <li>each book’s title, author and chapter lengths, and the place you’ve reached</li>
             <li>your notes, and the passages you’ve highlighted for them</li>
-            <li>your bookmarks, the words you’ve looked up, and your names for highlight colors</li>
+            <li>your bookmarks, your tags, the words you’ve looked up, and your highlight themes</li>
+            <li>your folders and favorites, the names, headlines and leaves you’ve changed, and your profile</li>
             <li>your story guides</li>
           </ul>
           <p>
-            It’s used only to sync your devices, and other readers can’t see it. It’s stored in the United States by{" "}
-            {link("https://supabase.com/privacy", "Supabase")}, which runs TaleLeaf’s database. It isn’t encrypted in a
-            way that hides it from whoever runs TaleLeaf, so please don’t keep secrets in your notes.
+            It’s used only to sync your devices, and other people can’t see it, except what you put on a public profile.
+            It’s stored in the United States by {link("https://supabase.com/privacy", "Supabase")}, which runs
+            TaleLeaf’s database. It isn’t encrypted in a way that hides it from whoever runs TaleLeaf, so please don’t
+            keep secrets in your notes.
+          </p>
+        </Part>
+
+        <Part title="If you share your profile">
+          <p>
+            Your profile is private unless you make it public. Then anyone with its link can see your name and the
+            titles, authors and cover colors of the books on the shelves you choose to show. They never see your email,
+            notes, highlights, guides, questions, or the page you’re on. Making it private again deletes the public
+            copy.
           </p>
         </Part>
 
@@ -104,7 +116,7 @@ export default function PrivacyPage() {
             Ask on {link("https://github.com/AndrewJLe/taleleaf/issues", "TaleLeaf’s GitHub page")}. It’s public, so
             leave out anything personal. If this page changes in a way that matters, the date below will too.
           </p>
-          <p className="text-base text-muted">Last changed 27 December 2026</p>
+          <p className="text-base text-muted">Last changed 29 December 2026</p>
         </Part>
       </main>
     </div>

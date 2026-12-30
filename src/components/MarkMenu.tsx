@@ -1,9 +1,18 @@
 "use client";
 
-import { type ReactNode, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type Ref,
+  useContext,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { Color } from "@/lib/colors";
-import { useTags } from "@/lib/tags";
-import { openTagEditor } from "./TagEditor";
+import { BookId, useThemes } from "@/lib/use-themes";
+import { openThemeEditor } from "./ThemeEditor";
 
 /** The words a menu belongs to: their middle, top and bottom. Null puts it at the bottom of the screen. */
 export type MenuSpot = { middle: number; top: number; bottom: number } | null;
@@ -43,9 +52,11 @@ interface Props {
 export function MarkMenu({ ref, label, at, color, onColor, onPress, children, drawer }: Props) {
   const menu = useRef<HTMLDivElement>(null);
   const space = useKeyboardSpace(at === null);
-  const { all, offered } = useTags();
-  // A highlight can have a colour that's no longer offered.
-  const colors = all.filter((t) => t.on || t.id === color);
+  const { inks, labelOf } = useThemes();
+  const bookId = useContext(BookId);
+  const ids = inks.map((i) => i.id);
+  // A highlight can have a colour from another theme, or one that's been taken away.
+  const colors = color === undefined || ids.includes(color) ? ids : [...ids, color];
   useImperativeHandle(ref, () => menu.current!);
 
   // Below the words, or above when there's no room, and never off the screen. It's as wide as what's in it, so it
@@ -94,13 +105,13 @@ export function MarkMenu({ ref, label, at, color, onColor, onPress, children, dr
         <div
           role="group"
           aria-label="Highlight color"
-          className={`flex ${at ? "" : `w-full flex-wrap pb-1.5 ${offered.length > 6 ? "" : "justify-around"}`}`}
+          className={`flex ${at ? "" : `w-full flex-wrap pb-1.5 ${colors.length > 6 ? "" : "justify-around"}`}`}
         >
-          {colors.map(({ id: c, label }) => (
+          {colors.map((c) => (
             <button
               key={c}
-              title={label}
-              aria-label={`Highlight ${label.toLowerCase()}`}
+              title={labelOf(c)}
+              aria-label={`Highlight ${labelOf(c).toLowerCase()}`}
               aria-pressed={c === color}
               className={`group flex items-center justify-center ${at ? "h-11 w-9" : "h-12 w-13"}`}
               onClick={() => onColor(c)}
@@ -124,14 +135,15 @@ export function MarkMenu({ ref, label, at, color, onColor, onPress, children, dr
             </button>
           ))}
           <button
-            title="Name or add colors"
-            aria-label="Name or add highlight colors"
+            title="Highlight themes and colors"
+            aria-label="Highlight themes and colors"
             className={`flex items-center justify-center text-muted hover:text-ink ${at ? "h-11 w-8" : "h-12 w-13"}`}
-            onClick={openTagEditor}
+            onClick={() => openThemeEditor(bookId)}
           >
-            <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden>
-              <path d="M7 1.5v11M1.5 7h11" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-            </svg>
+            <span
+              aria-hidden
+              className={`color-wheel rounded-full ring-1 ring-edge ${at ? "size-[23px]" : "size-7.5"}`}
+            />
           </button>
         </div>
         {at && <span className="mr-[7px] ml-1.5 h-[26px] w-px shrink-0 bg-line" />}

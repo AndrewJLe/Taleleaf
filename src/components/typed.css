@@ -1,15 +1,17 @@
 /* Typing, one letter at a time, with the cursor after the newest. */
 .typed-letter {
   opacity: 0;
-  animation: typed-letter steps(1) forwards;
+  animation: typed-letter linear forwards;
 }
 @keyframes typed-letter {
-  0% {
+  0%,
+  90% {
     opacity: 1;
     box-shadow: 2px 0 0 var(--color-leaf);
   }
   100% {
     opacity: 1;
+    box-shadow: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {

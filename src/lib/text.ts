@@ -104,3 +104,20 @@ export function noteAt<T extends { start: number; end: number }>(highlights: T[]
     .filter((note) => note.start <= offset && offset < note.end)
     .sort((a, b) => a.end - a.start - (b.end - b.start))[0];
 }
+
+/** Part of a chapter, as a chapter of its own. */
+export function slice(chapter: Chapter, from: number, to: number): Chapter {
+  const starts = blockStarts(chapter.blocks);
+  return {
+    title: chapter.title,
+    blocks: chapter.blocks.flatMap((block, i) => {
+      const start = Math.max(0, from - starts[i]!);
+      const end = Math.min(block.text.length, to - starts[i]!);
+      if (end <= start) return [];
+      const marks = block.marks
+        .map((m) => ({ ...m, start: Math.max(0, m.start - start), end: Math.min(end, m.end) - start }))
+        .filter((m) => m.end > m.start);
+      return [{ ...block, text: block.text.slice(start, end), marks }];
+    }),
+  };
+}

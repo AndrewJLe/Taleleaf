@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { type Color, PLAIN } from "@/lib/colors";
-import { lookupFor } from "@/lib/dictionary";
+import { type Definition, lookupFor } from "@/lib/dictionary";
 import type { Guide, GuideEntry } from "@/lib/guide";
 import type { Note, Source } from "@/lib/types";
 import { MarkAction, MarkMenu, type MenuSpot } from "./MarkMenu";
@@ -23,6 +23,8 @@ interface Props {
   onAsk: () => void;
   /** Asks what a word means where it is. */
   onExplain: (word: string) => void;
+  /** Told what a word means once it's been looked up. */
+  onDefined: (definition: Definition) => void;
   onAssign: (entry: GuideEntry) => void;
   onDelete: () => void;
   onClose: () => void;
@@ -46,12 +48,13 @@ export function HeldMenu({ passage, at, note, start, guide, here, onClose, ...on
     const away = () => {
       if (!unsaved.current) close.current();
     };
-    const outside = (e: Event) => !(e.target instanceof Node && menu.current?.contains(e.target));
+    const outside = (e: Event) =>
+      !(e.target instanceof Element && (menu.current?.contains(e.target) || e.target.closest("dialog")));
     const onDown = (e: Event) => {
       if (outside(e)) away();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close.current();
+      if (e.key === "Escape" && !document.querySelector("dialog[open]")) close.current();
     };
     const { innerWidth } = window;
     // A phone's keyboard changes the height, and moves the page to make room.
@@ -108,7 +111,7 @@ export function HeldMenu({ passage, at, note, start, guide, here, onClose, ...on
             onCancel={onClose}
           />
         ) : drawer === "define" && word ? (
-          <DefineDrawer word={word} onAsk={then(() => on.onExplain(word))} />
+          <DefineDrawer word={word} onAsk={then(() => on.onExplain(word))} onFound={on.onDefined} />
         ) : drawer === "assign" ? (
           <AssignDrawer guide={guide} here={here} about={note?.about} onPick={then(on.onAssign)} />
         ) : null

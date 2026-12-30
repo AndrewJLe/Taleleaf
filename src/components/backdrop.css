@@ -1,0 +1,28 @@
+/* A picture behind the page. On a long page it stays put while the page scrolls over it. */
+.backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: clip;
+  pointer-events: none;
+}
+.backdrop-view {
+  position: sticky;
+  top: 0;
+  height: min(100dvh, 100%);
+}
+/* The page the words are on. Where it fills the screen, a little of the picture shows through. */
+.backdrop-sheet {
+  position: absolute;
+  inset: 0;
+  margin-inline: auto;
+  background: var(--color-page);
+  box-shadow:
+    0 0 0 1px rgb(10 30 20 / 0.06),
+    0 0 44px rgb(10 30 20 / 0.24);
+}
+@media (max-width: 639.98px) {
+  .backdrop-sheet {
+    opacity: 0.9;
+  }
+}

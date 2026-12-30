@@ -36,17 +36,28 @@ import {
 } from "@/lib/text";
 import { shortName } from "@/lib/story";
 import { assign, type Change, recolor, removeHighlight, tuck } from "@/lib/tidy";
-import type { Book, Chapter, Note, Place, Source, Stamped } from "@/lib/types";
+import type { Book, Chapter, Extras, Footnote, Note, Place, Source, Stamped } from "@/lib/types";
 import { useBackStep } from "@/lib/use-back-step";
+import type { Definition } from "@/lib/dictionary";
+import { useExtras } from "@/lib/use-extras";
+import { canListen, useListening } from "@/lib/use-listening";
 import { useGuide } from "@/lib/use-guide";
+import { newId } from "@/lib/browser";
+import { timeLeft, useReadingSpeed } from "@/lib/speed";
 import { updateSettings, useSettings } from "@/lib/use-settings";
 import { AskPanel } from "./AskPanel";
+import { FootnoteBox, PictureDialog } from "./BookExtras";
+import { ListenBar } from "./ListenBar";
+import { NotebookScreen } from "./NotebookScreen";
 import { ChapterMenu } from "./ChapterMenu";
-import { ChapterText, type Highlight } from "./ChapterText";
+import { type ChapterExtras, ChapterText, type Highlight } from "./ChapterText";
 import { GoToPassage } from "./GoToPassage";
 import { GuidePanel } from "./GuidePanel";
 import { HeldMenu } from "./HeldMenu";
-import { Leaves } from "./Leaves";
+import type { Fact } from "./FactList";
+import { Backdrop } from "./Backdrop";
+import { LookAround } from "./LookAround";
+import { Ribbon } from "./Ribbon";
 import { type MenuSpot, spotBeside } from "./MarkMenu";
 import { MarkerPanel } from "./MarkerPanel";
 import { PhoneTabs } from "./PhoneTabs";
@@ -57,7 +68,9 @@ import { SelectionMenu } from "./SelectionMenu";
 import { ReadingSettings } from "./settings/ReadingSettings";
 import { SettingsMenu } from "./SettingsMenu";
 import { type Beside, SideNotes } from "./SideNotes";
+import { SearchPanel } from "./SearchPanel";
 import { SidePanel, type Tab } from "./SidePanel";
+import { AWAY, daysSince, StorySoFar } from "./StorySoFar";
 import { BackArrow } from "./story/parts";
 import { StoryScreen, type StoryStart } from "./story/StoryScreen";
 import { UndoBar } from "./UndoBar";
@@ -74,7 +87,8 @@ const EASE = "cubic-bezier(0.25, 0.7, 0.25, 1)";
 const BAR = "transition-[translate,opacity,visibility] duration-200 motion-reduce:transition-none";
 const NO_HIGHLIGHTS: Highlight[] = [];
 
-export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) {
+export function Reader({ book, chapters, extras: found }: { book: Book; chapters: Chapter[]; extras?: Extras }) {
+  const extras = useExtras(book.id, found);
   const [place, setPlace] = useState<Place>(() => ({
     chapter: Math.min(book.place.chapter, chapters.length - 1),
     offset: book.place.offset,
@@ -123,7 +137,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
   /** A note to point out in the panel for a moment. */
   const [activeId, setActiveId] = useState<string | null>(null);
   /** Words that light up for a moment, after going to them. */
-  const [flash, setFlash] = useState<{ chapter: number; start: number; end: number } | null>(null);
+  const [flash, setFlash] = useState<{ chapter: number; start: number; end: number; id: number } | null>(null);
   /** The highlight whose menu is open, or the words that something was opened for. */
   const [held, setHeld] = useState<{ noteId?: string; passage: Source; at: MenuSpot; drawer?: Drawer } | null>(null);
   /** The last change made to a passage that can be undone, numbered so that each one starts afresh. */
@@ -185,6 +199,19 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
   /** Only its number, if it has one. */
   const chapterLabel = (index: number) => shortName(chapterTitle(index));
   const guide = useGuide(book, chapters, marker);
+  const [notebook, setNotebook] = useState(false);
+  /** A picture being looked at closely, and a footnote being read. */
+  const [picture, setPicture] = useState<ChapterExtras["pictures"][number] | null>(null);
+  const [footnote, setFootnote] = useState<{ foot: Footnote; at: MenuSpot } | null>(null);
+  const bookmarks = useLiveQuery(() => db.bookmarks.where("bookId").equals(book.id).toArray(), [book.id]);
+  /** The size of a page, while other pages are being looked through. */
+  const [looking, setLooking] = useState<{ width: number; height: number } | null>(null);
+  /** How many days someone has been away. */
+  const [away] = useState(() => daysSince(book.lastReadAt));
+  /** Whether the story so far is showing, and whether that's because someone has come back. */
+  const [recap, setRecap] = useState<"asked" | "back" | "done" | null>(null);
+  const known = guide.opened !== null && guide.guide.story.length > 0;
+  if (recap === null && away >= AWAY && known) setRecap("back");
   const { font, size: textSize, align, lineSpacing, paragraphSpacing, wordSpacing, letterSpacing, width } = settings;
   const textStyle = useMemo<CSSProperties>(
     () =>
@@ -200,8 +227,10 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
         WebkitHyphens: align === "justify" ? "auto" : "manual",
         "--paragraph-gap": `${paragraphSpacing}em`,
         "--column": `${width}px`,
+        // Leaves room on the page for a few lines beside a picture.
+        "--picture": size.height ? `${Math.round(size.height * 0.72)}px` : undefined,
       }) as CSSProperties,
-    [align, font, letterSpacing, lineSpacing, paragraphSpacing, textSize, width, wordSpacing],
+    [align, font, letterSpacing, lineSpacing, paragraphSpacing, size.height, textSize, width, wordSpacing],
   );
 
   useLayoutEffect(() => {
@@ -352,7 +381,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
     if (returnTo && !elsewhere && samePlace(stop.place, returnTo)) setReturnTo(null);
     else if (!returnTo) save({ place: stop.place });
   }
-  useBackStep(trail.length > 0, story !== null, goBack);
+  useBackStep(trail.length > 0, story !== null || notebook, goBack);
 
   /** Makes this page the one you're reading, wherever you came from. */
   function readFrom(next: Place, newMarker?: Place) {
@@ -364,6 +393,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
   }
 
   const back = trail.at(-1);
+  const ahead = !reached(marker, place, book.chapterLengths);
   const page = pages?.pageOf(place.offset) ?? 0;
   // The chapter's first page is shown as it should be, without the space that lined up a later one.
   useLayoutEffect(() => {
@@ -371,7 +401,6 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
     startPageAt(flow.current, size.width + GAP);
     setLaidOut(new Pages(flow.current, size.width + GAP, chapter));
   }, [chapter, page, pages, size.width]);
-  const ahead = !reached(marker, place, book.chapterLengths);
   const view = useMemo<View | null>(() => {
     if (scrolling) return scrolled;
     if (!pages) return null;
@@ -382,6 +411,37 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
   useLayoutEffect(() => {
     onScreen.current = { place, view };
   });
+  const starts = useMemo(() => {
+    let sum = 0;
+    return book.chapterLengths.map((length) => (sum += length) - length);
+  }, [book.chapterLengths]);
+  // Only reading counts, and not going back over something or skipping ahead.
+  const speed = useReadingSpeed(view && !ahead && !returnTo ? starts[view.from.chapter]! + view.from.offset : null);
+  const left = view && timeLeft(book.chapterLengths[view.from.chapter]! - view.from.offset, speed);
+  const bookmark = view && bookmarks?.find((b) => inView(view, b));
+
+  /** Adds a bookmark to the page, or takes it away. */
+  async function flipBookmark() {
+    if (bookmark) return db.bookmarks.delete(bookmark.id);
+    if (!view) return;
+    const { chapter, offset } = view.from;
+    const quote = chapterText(chapters[chapter]!)
+      .slice(offset, offset + 60)
+      .replace(/\s+/g, " ")
+      .trim();
+    await db.bookmarks.add({ id: newId(), bookId: book.id, chapter, offset, quote, createdAt: Date.now() });
+  }
+
+  const listen = () => (listening.at ? listening.stop() : listening.start(view?.from ?? place));
+
+  /** Shows the pages around this one in small. */
+  function lookAround() {
+    const el = frame.current;
+    if (!el) return;
+    // A scroll has no pages, so there it's what fits on the screen.
+    const wide = Math.min(width, el.clientWidth - (scrolling ? 48 : 0));
+    setLooking({ width: wide, height: el.clientHeight - (scrolling ? 24 : 0) });
+  }
   // A page holds a little less than the scroll did. Say where the rest went.
   const cutOff = !scrolling && lastSeen !== null && view !== null && later(lastSeen, view.to) !== view.to;
   useEffect(() => {
@@ -514,10 +574,13 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
       setTraced(fact && { chapter: fact.chapter, ...proofOf(fact, chapterText(chapters[fact.chapter]!)) }),
     [chapters],
   );
+  const listening = useListening(chapters, (at) => {
+    const start = { chapter: at.chapter, offset: at.start };
+    // The page turns as soon as the voice gets to the next one.
+    if (!view || !inView(view, start)) go(start);
+  });
   /** Words that something was opened for stand out too, as they're no longer selected. */
-  const pointed = held && !held.noteId ? held.passage : traced;
-  /** Set for a moment after one is chosen, so that it stays while the panel closes on a phone. */
-  const pinned = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const pointed = held && !held.noteId ? held.passage : (traced ?? listening.at);
   // Reading on is enough to be done with it, even if nothing says the pointer has left.
   useEffect(() => {
     setTraced(null);
@@ -574,6 +637,27 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
     setAskAbout({ ...span, quote: text.slice(span.start, span.end) });
     setQuestion({ text: `What does “${word}” mean here?` });
     setTab("ask");
+  }
+
+  /** Keeps a word that was looked up, unless it's been kept already. */
+  async function keepWord(definition: Definition, { chapter, start, end }: Source) {
+    const known = await db.words.where("bookId").equals(book.id).toArray();
+    const word = definition.form?.of ?? definition.word;
+    if (known.some((w) => w.word === word)) return;
+    const text = chapterText(chapters[chapter]!);
+    const limit = view?.to.chapter === chapter ? view.to.offset : text.length;
+    const span = sentenceAround(text, start, end, limit);
+    await db.words.add({
+      id: newId(),
+      bookId: book.id,
+      word,
+      meaning: definition.senses[0]?.meanings[0] ?? "",
+      sentence: text.slice(span.start, span.end),
+      chapter,
+      start,
+      end,
+      createdAt: Date.now(),
+    });
   }
 
   const openProfile = (entry: GuideEntry) =>
@@ -633,13 +717,20 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
 
   /** Lights up the words that were asked for, and their note in the panel. */
   function pointOut({ chapter, offset, end = offset, noteId }: Target) {
-    if (end > offset) setFlash({ chapter, start: offset, end });
+    if (end > offset) setFlash((old) => ({ chapter, start: offset, end, id: (old?.id ?? 0) + 1 }));
     if (noteId) setActiveId(noteId);
+  }
+
+  /** Shows the words behind something the guide knows. */
+  function openFact(fact: Fact) {
+    const { start, end } = proofOf(fact, chapterText(chapters[fact.chapter]!));
+    openPlace({ chapter: fact.chapter, offset: start, end });
   }
 
   /** Shows a passage, asking first if it's on another page. */
   function openPlace(target: Target) {
     if (!view || !inView(view, target)) return setGoing(target);
+    setNotebook(false);
     pointOut(target);
     if (story) closeStory();
     showPage();
@@ -655,6 +746,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
   function goToPlace(target: Target) {
     jump({ chapter: target.chapter, offset: target.offset });
     setGoing(null);
+    setNotebook(false);
     setStory(null);
     pointOut(target);
     showPage();
@@ -684,6 +776,17 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
 
   function onTextClick(event: MouseEvent) {
     if (!(event.target instanceof Element) || isBeside(event) || !window.getSelection()?.isCollapsed) return;
+    const pressed = event.target.closest<HTMLElement>("[data-picture], [data-foot]");
+    const around = pressed && chapterAround(pressed);
+    if (around && frame.current) {
+      const beside = extras.get(Number(around.dataset.chapter));
+      const { picture, foot } = pressed.dataset;
+      if (picture) return setPicture(beside?.pictures.find((p) => p.id === picture) ?? null);
+      const note = beside?.footnotes.find((f) => `${f.start}:${f.end}` === foot);
+      const at = spotBeside([...pressed.getClientRects()], frame.current.getBoundingClientRect());
+      if (note && at !== undefined) setFootnote({ foot: note, at });
+      return;
+    }
     if (!event.target.closest("mark")) return onTap(event);
     const el = chapterAround(event.target);
     if (!el) return;
@@ -746,9 +849,9 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
   return (
     <>
       <div
-        inert={story !== null}
+        inert={story !== null || notebook}
         // Exactly one screen. A scrollbar on the window would change the width that everything here is fitted to.
-        className={`relative flex h-dvh flex-col overflow-clip bg-page ${story ? "invisible" : ""}`}
+        className={`relative flex h-dvh flex-col overflow-clip bg-page ${story || notebook ? "invisible" : ""}`}
       >
         <header
           className={`flex items-center justify-between gap-3 border-b border-line bg-panel px-4 py-2 sm:gap-4 sm:px-6 ${
@@ -784,6 +887,27 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
               }}
             />
             <button
+              aria-label="Story world"
+              title="Characters, places and the story so far"
+              className="btn-world shrink-0 max-sm:hidden"
+              onClick={() => setStory({ tab: "people" })}
+            >
+              <svg
+                width="21"
+                height="21"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                aria-hidden
+              >
+                <circle cx="9" cy="8.5" r="3.3" />
+                <path d="M3.5 19c0-3.3 2.4-5.3 5.5-5.3s5.5 2 5.5 5.3M15.5 5.6a3.2 3.2 0 0 1 0 5.8M17 14.2c2.2.6 3.5 2.3 3.5 4.8" />
+              </svg>
+              <span className="max-lg:hidden">Story world</span>
+            </button>
+            <button
               className="btn-quiet shrink-0 max-sm:hidden"
               aria-expanded={tab === "guide"}
               onClick={() => setTab(tab === "guide" ? null : "guide")}
@@ -805,6 +929,23 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
               Notes
               {notes.length > 0 && <span className="ml-1.5 font-normal text-muted">{notes.length}</span>}
             </button>
+            <button
+              className="btn-quiet w-11 shrink-0 px-0"
+              aria-label="Search this book"
+              title="Search this book"
+              aria-expanded={tab === "search"}
+              onClick={() => setTab(tab === "search" ? null : "search")}
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden>
+                <path
+                  d="M16.5 10.5a6 6 0 1 1-12 0 6 6 0 0 1 12 0zM15 15l5 5"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </button>
+            <ListenButton className="max-sm:hidden" on={listening.at !== null} onClick={listen} />
             <ReadingSettings />
             <SettingsMenu reading />
           </div>
@@ -816,7 +957,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
             onWheel={scrolling ? hideBars : undefined}
             onTouchMove={scrolling ? hideBars : undefined}
           >
-            <Leaves column={width + 50} quiet />
+            <Backdrop column={width + 50} quiet />
             {(returnTo || back) && (
               <div
                 data-strip
@@ -877,12 +1018,26 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
                 )}
               </div>
             )}
+            {view && (
+              <button
+                aria-label={bookmark ? "Remove the bookmark from this page" : "Bookmark this page"}
+                title={bookmark ? "Remove bookmark" : "Bookmark this page"}
+                aria-pressed={!!bookmark}
+                className={`absolute top-0 right-3 z-9 px-2.5 pb-3 transition-[color,translate] motion-reduce:transition-none sm:right-6 ${
+                  bookmark ? "text-danger" : "text-muted hover:text-danger"
+                } ${returnTo || back ? "translate-y-12 sm:translate-y-11" : ""} ${focus && !hidden ? "translate-y-[61px]" : ""}`}
+                onClick={() => void keep(flipBookmark)}
+              >
+                <Ribbon width={20} on={!!bookmark} />
+              </button>
+            )}
             {scrolling ? (
               <ScrollText
                 frame={frame}
                 chapters={chapters}
                 place={place}
                 highlights={highlights}
+                extras={extras}
                 flash={flash}
                 traced={pointed}
                 style={textStyle}
@@ -932,6 +1087,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
                       notes={highlights.get(place.chapter) ?? NO_HIGHLIGHTS}
                       flash={flash?.chapter === place.chapter ? flash : null}
                       traced={pointed?.chapter === place.chapter ? pointed : null}
+                      extras={extras.get(place.chapter)}
                     />
                   </div>
                 </div>
@@ -953,6 +1109,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
                 />
               </div>
             )}
+            {listening.at && <ListenBar listening={listening} where={chapterLabel(listening.at.chapter)} />}
             {cutOff && (
               <p
                 role="status"
@@ -963,7 +1120,9 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
             )}
             <nav
               aria-label="Pages"
-              className={`mx-auto flex w-full items-center gap-3 px-3 py-1 sm:px-6 sm:py-3 ${scrolling ? "justify-center" : "justify-between"} ${
+              // The controls for listening take its place.
+              hidden={listening.at !== null}
+              className={`mx-auto flex w-full items-center gap-3 px-3 py-1 [[hidden]]:hidden sm:px-6 sm:py-3 ${scrolling ? "justify-center" : "justify-between"} ${
                 focus
                   ? `absolute inset-x-0 bottom-0 z-10 border-t border-line bg-panel max-sm:bottom-14 sm:px-[max(1.5rem,calc(50%-20rem))] ${BAR} ${hidden ? "invisible translate-y-3 opacity-0" : ""}`
                   : "max-w-[688px]"
@@ -981,7 +1140,8 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
               >
                 {scrolling && scrolled && (
                   <>
-                    {percent(scrolled.to.offset / Math.max(1, book.chapterLengths[scrolled.to.chapter]!))}% of chapter
+                    <span className="first-letter:capitalize">{left}</span>
+                    <span className="hidden sm:inline"> in this chapter</span>
                     <span className="mx-1.5" aria-hidden>
                       ·
                     </span>
@@ -990,16 +1150,40 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
                 )}
                 {pages && !scrolling && (
                   <>
-                    Page {page + 1} of {pages.count}
-                    <span className="hidden sm:inline"> in this chapter</span>
+                    <span className="max-sm:hidden">
+                      Page {page + 1} of {pages.count}
+                      <span className="mx-1.5" aria-hidden>
+                        ·
+                      </span>
+                    </span>
+                    {left}
+                    <span className="hidden sm:inline"> in chapter</span>
                     <span className="mx-1.5" aria-hidden>
                       ·
                     </span>
-                    {percent(progress(book.chapterLengths, { chapter: place.chapter, offset: pages.endOf(page) }))}%
-                    <span className="hidden sm:inline"> of book</span>
+                    <span title="How far through the book you are">
+                      {percent(progress(book.chapterLengths, { chapter: place.chapter, offset: pages.endOf(page) }))}%
+                    </span>
                   </>
                 )}
               </MarkerPanel>
+              <button
+                className="btn-soft min-h-10 shrink-0 px-3 text-[15px]"
+                aria-label="Look around the book"
+                title="Look through other pages and your bookmarks"
+                onClick={lookAround}
+              >
+                <svg width="17" height="17" viewBox="0 0 18 18" fill="none" aria-hidden>
+                  <path
+                    d="M1.5 3h4v12h-4zM7 3h4v12H7zM12.5 3h4v12h-4z"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+                <span className="max-sm:hidden">Look around</span>
+              </button>
+              <ListenButton className="sm:hidden" on={listening.at !== null} onClick={listen} />
               {!scrolling && <TurnButton label="Next" disabled={atEnd} onClick={() => turn(1)} />}
             </nav>
           </div>
@@ -1020,21 +1204,12 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
                 }
                 notes={notes}
                 chapterTitle={chapterTitle}
-                onOpenPlace={openPlace}
+                here={view ? namesHere(view.from.chapter) : []}
                 onOpenNote={openNote}
-                onTrace={(fact) => {
-                  if (!pinned.current) trace(fact);
-                }}
+                onOpenFact={openFact}
+                onTrace={trace}
                 onOpenStory={(tab, id) => setStory({ tab, id })}
-                onShowTrace={(fact) => {
-                  trace(fact);
-                  clearTimeout(pinned.current);
-                  pinned.current = setTimeout(() => {
-                    pinned.current = undefined;
-                    setTraced(null);
-                  }, 3000);
-                  showPage();
-                }}
+                onRecap={() => setRecap("asked")}
               />
             }
             ask={
@@ -1074,6 +1249,23 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
                 onAdd={addFromPanel}
                 onOpenNote={openNote}
                 activeId={activeId}
+                onNotebook={() => setNotebook(true)}
+              />
+            }
+            search={
+              <SearchPanel
+                open={tab === "search"}
+                chapters={chapters}
+                marker={marker}
+                notes={notes}
+                chapterTitle={chapterTitle}
+                onOpen={({ chapter, start, end }) => {
+                  // Choosing a match already says to go there.
+                  const target = { chapter, offset: start, end };
+                  if (view && inView(view, target)) openPlace(target);
+                  else goToPlace(target);
+                }}
+                onOpenNote={openNote}
               />
             }
           />
@@ -1090,6 +1282,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
           <PhoneTabs
             tab={tab}
             onTab={setTab}
+            onWorld={() => setStory({ tab: "people" })}
             className={focus ? `${BAR} ${hidden ? "invisible translate-y-3 opacity-0" : ""}` : ""}
           />
           <SelectionMenu
@@ -1123,6 +1316,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
                 setTab("ask");
               }}
               onExplain={(word) => explain(word, heldSource)}
+              onDefined={(definition) => void keep(() => keepWord(definition, heldSource))}
               onAssign={(entry) => void keep(() => assignTo(entry, heldSource))}
               onDelete={() => {
                 if (heldNote) void keep(async () => say(await removeHighlight(heldNote, heldSource)));
@@ -1155,7 +1349,7 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
             storyAt.current = { showing, name };
           }}
           onClose={() => setStory(null)}
-          onOpenPlace={openPlace}
+          onOpenFact={openFact}
           onOpenNote={openNote}
           onGoToChapter={(index) => goToPlace({ chapter: index, offset: 0 })}
           onAsk={(text) => {
@@ -1163,6 +1357,59 @@ export function Reader({ book, chapters }: { book: Book; chapters: Chapter[] }) 
             setQuestion({ text });
             setTab("ask");
           }}
+        />
+      )}
+      {picture && <PictureDialog picture={picture} onClose={() => setPicture(null)} />}
+      {footnote && <FootnoteBox {...footnote} onClose={() => setFootnote(null)} />}
+      {notebook && (
+        <NotebookScreen
+          book={book}
+          notes={notes}
+          chapterTitle={chapterTitle}
+          onOpenNote={openNote}
+          onOpenWord={({ chapter, start, end }) => openPlace({ chapter, offset: start, end })}
+          onClose={() => setNotebook(false)}
+        />
+      )}
+      {looking && (
+        <LookAround
+          chapters={chapters}
+          lengths={book.chapterLengths}
+          place={view?.from ?? place}
+          marker={marker}
+          highlights={highlights}
+          extras={extras}
+          notes={notes}
+          bookmarks={bookmarks ?? []}
+          size={looking}
+          style={textStyle}
+          chapterTitle={chapterTitle}
+          chapterLabel={chapterLabel}
+          onGo={(next) => {
+            setLooking(null);
+            if (!view || !inView(view, next)) goToPlace({ chapter: next.chapter, offset: next.offset });
+          }}
+          onRemove={(b) => void keep(() => db.bookmarks.delete(b.id))}
+          onClose={() => setLooking(null)}
+        />
+      )}
+      {(recap === "asked" || recap === "back") && known && (
+        <StorySoFar
+          guide={guide.guide}
+          days={recap === "back" ? away : 0}
+          where={`${pages && !scrolling ? `on page ${page + 1} of ` : "in "}${chapterTitle(place.chapter)}`}
+          here={view ? namesHere(view.from.chapter) : []}
+          note={notes.filter((n) => n.text).sort((a, b) => b.createdAt - a.createdAt)[0]}
+          chapterTitle={chapterTitle}
+          onMore={() => {
+            setRecap("done");
+            setStory({ tab: "story" });
+          }}
+          onOpenEntry={(entry) => {
+            setRecap("done");
+            openProfile(entry);
+          }}
+          onClose={() => setRecap("done")}
         />
       )}
       {going && (
@@ -1203,6 +1450,29 @@ const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches
 function chapterAround(node: Node): HTMLElement | null {
   const el = node instanceof Element ? node : node.parentElement;
   return el?.closest<HTMLElement>("[data-chapter]") ?? null;
+}
+
+function ListenButton({ on, className, onClick }: { on: boolean; className: string; onClick: () => void }) {
+  if (!canListen()) return null;
+  return (
+    <button
+      className={`btn-quiet w-11 shrink-0 px-0 ${className}`}
+      aria-label="Listen"
+      title="Listen from this page"
+      aria-expanded={on}
+      onClick={onClick}
+    >
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" aria-hidden>
+        <path
+          d="M4 14v-2a8 8 0 0 1 16 0v2M4 14.5a2 2 0 0 1 4 0v3a2 2 0 0 1-4 0zM16 14.5a2 2 0 0 1 4 0v3a2 2 0 0 1-4 0z"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </button>
+  );
 }
 
 /** Turns the page. Just an arrow on phones, where swiping does the same. */

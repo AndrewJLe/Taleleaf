@@ -5,13 +5,15 @@ import { BRANCH_LEFT, BRANCH_RIGHT, SHAPES } from "@/art/leaves";
 import { useSettings } from "@/lib/use-settings";
 import "./leaves.css";
 
-interface Props {
+export interface LeavesProps {
   /** How wide the page's own column is. Leaves stay out of it, except on narrow screens. */
   column: number;
   /** Fainter, beside a book, so the words stay the brightest thing there. */
   quiet?: boolean;
   /** Shows the branch in the top corner in full on narrow screens, for pages with room there. */
   corner?: boolean;
+  /** Shows them whichever theme has been chosen. */
+  always?: boolean;
 }
 
 /** Where each falls, as a share of the free space on that side. */
@@ -22,13 +24,15 @@ const FALLING = [
 ];
 
 /** Branches at both sides of a page. The parent needs `relative isolate`. */
-export function Leaves({ column, quiet = false, corner = false }: Props) {
+export function Leaves({ column, quiet = false, corner = false, always = false }: LeavesProps) {
   // The page also hides them before this runs. See SETTINGS_SCRIPT.
-  if (!useSettings().leaves) return null;
+  const { theme } = useSettings();
+  if (theme !== "leaves" && !always) return null;
   return (
     <div
       className="leaves"
       aria-hidden
+      data-always={always || undefined}
       data-corner={corner || undefined}
       data-quiet={quiet || undefined}
       style={{ "--leaf-column": `${column}px` } as CSSProperties}
@@ -41,7 +45,7 @@ export function Leaves({ column, quiet = false, corner = false }: Props) {
       </div>
       <div className="leaf-spray leaf-right">
         <div className="leaf-sway">
-          <svg viewBox="0 0 470 470" dangerouslySetInnerHTML={{ __html: BRANCH_RIGHT }} />
+          <svg id="leaf-branch" viewBox="0 0 470 470" dangerouslySetInnerHTML={{ __html: BRANCH_RIGHT }} />
         </div>
       </div>
       {FALLING.map(({ side, at, size, shape, tone, delay }) => (

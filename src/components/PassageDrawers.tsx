@@ -91,15 +91,32 @@ const FIELD =
 const LINK = "min-h-9 font-semibold text-leaf hover:underline";
 
 /** What a word means. */
-export function DefineDrawer({ word, onAsk }: { word: string; onAsk: () => void }) {
+export function DefineDrawer({
+  word,
+  onAsk,
+  onFound,
+}: {
+  word: string;
+  onAsk: () => void;
+  /** Told what it means, so that it can be kept. */
+  onFound?: (definition: Definition) => void;
+}) {
   // Only an AI can say what it means in the story.
   const connected = useConnection() !== null;
   const [answer, setAnswer] = useState<Definition | "none" | "failed" | null>(null);
   const [tries, setTries] = useState(0);
+  const tell = useRef(onFound);
+  useEffect(() => {
+    tell.current = onFound;
+  });
   useEffect(() => {
     let live = true;
     define(word).then(
-      (found) => live && setAnswer(found ?? "none"),
+      (found) => {
+        if (!live) return;
+        setAnswer(found ?? "none");
+        if (found) tell.current?.(found);
+      },
       (e) => {
         console.error("Could not look up a word", e);
         if (live) setAnswer("failed");

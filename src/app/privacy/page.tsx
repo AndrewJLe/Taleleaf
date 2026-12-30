@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Leaves } from "@/components/Leaves";
+import { Backdrop } from "@/components/Backdrop";
 import { Logo } from "@/components/Logo";
 
 export const metadata: Metadata = { title: "Privacy · TaleLeaf" };
@@ -24,7 +24,7 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
 export default function PrivacyPage() {
   return (
     <div className="relative isolate min-h-dvh bg-page">
-      <Leaves column={700} />
+      <Backdrop column={700} />
       <main className="mx-auto max-w-2xl px-5 pt-6 pb-20 text-lg leading-relaxed sm:px-8">
         <Link href="/" className="inline-flex min-h-11 items-center">
           <Logo />
@@ -50,6 +50,7 @@ export default function PrivacyPage() {
           <ul className="list-disc space-y-1 pl-6">
             <li>each book’s title, author and chapter lengths, and the place you’ve reached</li>
             <li>your notes, and the passages you’ve highlighted for them</li>
+            <li>your bookmarks, the words you’ve looked up, and your names for highlight colors</li>
             <li>your story guides</li>
           </ul>
           <p>

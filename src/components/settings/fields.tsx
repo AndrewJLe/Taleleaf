@@ -1,7 +1,9 @@
 import { type ReactNode, useId } from "react";
-import { MODES, SCALES, type Scale } from "@/lib/settings";
+import { MODES, SCALES, type Scale, type Theme, THEMES } from "@/lib/settings";
 import { chooseMode, updateSettings, useMode, useSettings } from "@/lib/use-settings";
 import { MODE_NAMES } from "../ModePicker";
+import "../leaves.css";
+import "./themes.css";
 
 const FOCUS = "has-focus-visible:outline-3 has-focus-visible:outline-offset-4 has-focus-visible:outline-[#e0a100]";
 
@@ -154,18 +156,92 @@ export function ModeField() {
   );
 }
 
-export function BackgroundField() {
-  const { leaves, leafMotion } = useSettings();
+/** A little picture of each theme, in the colours of the reading mode. */
+const THEME_LOOKS: Record<Theme, { name: string; picture: ReactNode }> = {
+  leaves: {
+    name: "Leaves",
+    picture: (
+      <g fill="var(--leaf-pa0)">
+        <path
+          d="M0 13C16 12 28 18 37 31M96 13C80 12 68 18 59 31"
+          fill="none"
+          stroke="var(--leaf-wood)"
+          strokeWidth="1.4"
+        />
+        {[
+          [11, 13, 62],
+          [20, 16, 8],
+          [27, 21, 70],
+          [34, 28, 24],
+          [6, 13, 100],
+          [16, 15, -52],
+        ].flatMap(([x, y, turn], i) =>
+          [1, -1].map((side) => (
+            <path
+              key={`${i}${side}`}
+              transform={`translate(${side > 0 ? x : 96 - x!} ${y}) scale(${side} 1) rotate(${turn})`}
+              d="M0 0C3-6 10-6 15 0C10 5 4 5 0 0Z"
+              opacity={i % 2 ? 0.75 : 1}
+            />
+          )),
+        )}
+      </g>
+    ),
+  },
+  village: {
+    name: "Village",
+    picture: (
+      <>
+        <rect width="96" height="56" className="theme-sky" />
+        <circle cx="17" cy="14" r="6" className="theme-sun" />
+        <path d="M0 30C18 20 34 24 50 27S82 18 96 24V42H0Z" className="theme-hill" />
+        <rect y="38" width="96" height="10" className="theme-lake" />
+        <path d="M8 38v-7l5-4 5 4v7zM22 38v-6l4-3 4 3v6zM70 38v-6l5-4 5 4v6z" className="theme-house" />
+        <path d="M58 38V24l4-10 4 10v14z" className="theme-house" />
+        <path d="M7 31l6-5 6 5zM21 32l5-4 5 4zM69 32l6-5 6 5zM57 24l5-13 5 13z" className="theme-roof" />
+        <path d="M0 47C24 42 40 49 58 47S84 43 96 46V56H0Z" className="theme-bank" />
+      </>
+    ),
+  },
+  plain: { name: "Plain", picture: null },
+};
+
+/** What's behind the page. */
+export function ThemeField() {
+  const { theme, themeMotion } = useSettings();
+  const name = useId();
   return (
     <fieldset>
-      <legend className="mb-1 font-semibold">Background</legend>
-      <Switch label="Leaves" on={leaves} onChange={(on) => updateSettings({ leaves: on })} />
-      <Switch
-        label="Leaf animation"
-        on={leaves && leafMotion}
-        disabled={!leaves}
-        onChange={(on) => updateSettings({ leafMotion: on })}
-      />
+      <legend className="mb-2 font-semibold">Theme</legend>
+      <div className="grid grid-cols-3 gap-2">
+        {THEMES.map((id) => (
+          <label
+            key={id}
+            className={`cursor-pointer overflow-hidden rounded-lg border-2 border-edge bg-page text-center has-checked:border-leaf has-checked:ring-2 has-checked:ring-leaf ${FOCUS}`}
+          >
+            <input
+              type="radio"
+              name={name}
+              value={id}
+              checked={theme === id}
+              onChange={() => updateSettings({ theme: id })}
+              className="sr-only"
+            />
+            <svg viewBox="0 0 96 56" className="block w-full border-b border-line" aria-hidden>
+              {THEME_LOOKS[id].picture}
+            </svg>
+            <span className="block py-1.5 text-sm">{THEME_LOOKS[id].name}</span>
+          </label>
+        ))}
+      </div>
+      <div className="mt-1.5">
+        <Switch
+          label="Moving background"
+          on={theme !== "plain" && themeMotion}
+          disabled={theme === "plain"}
+          onChange={(on) => updateSettings({ themeMotion: on })}
+        />
+      </div>
     </fieldset>
   );
 }

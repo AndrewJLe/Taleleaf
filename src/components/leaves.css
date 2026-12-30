@@ -13,7 +13,7 @@
 .leaves[data-quiet] {
   opacity: 0.72;
 }
-html[data-leaves="off"] .leaves {
+html:not([data-theme="leaves"]) .leaves:not([data-always]) {
   display: none;
 }
 .leaf-spray,
@@ -178,10 +178,10 @@ html[data-leaves="off"] .leaves {
   }
 }
 /* Turned off in the settings. Branches stay where they are. */
-html[data-leaf-motion="off"] .leaf-sway {
+html[data-theme-motion="off"] .leaf-sway {
   animation-play-state: paused;
 }
-html[data-leaf-motion="off"] .leaf-fall {
+html[data-theme-motion="off"] .leaf-fall {
   display: none;
 }
 @media (prefers-reduced-motion: reduce) {

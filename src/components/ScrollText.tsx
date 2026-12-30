@@ -15,7 +15,7 @@ import type { View } from "@/lib/marker";
 import { boxAt } from "@/lib/pages";
 import { chapterLength } from "@/lib/text";
 import type { Chapter, Place } from "@/lib/types";
-import { ChapterText, type Highlight } from "./ChapterText";
+import { type ChapterExtras, ChapterText, type Highlight } from "./ChapterText";
 
 /** How far down a line has to be to count as the first one on screen. */
 const TOP = 28;
@@ -35,6 +35,7 @@ interface Props {
   /** Where to be. It scrolls there when this isn't a place it reported itself. */
   place: Place;
   highlights: Map<number, Highlight[]>;
+  extras: Map<number, ChapterExtras>;
   flash: { chapter: number; start: number; end: number } | null;
   /** Words to point out. */
   traced: { chapter: number; start: number; end: number } | null;
@@ -61,6 +62,7 @@ export function ScrollText({
   chapters,
   place,
   highlights,
+  extras,
   flash,
   traced,
   style,
@@ -269,6 +271,7 @@ export function ScrollText({
           return (
             <section key={index} data-chapter={index} className="mb-[4em] last:mb-0">
               <ChapterText
+                extras={extras.get(index)}
                 chapter={chapter}
                 notes={highlights.get(index) ?? NONE}
                 flash={flash?.chapter === index ? flash : null}

@@ -1,50 +1,20 @@
 /*
- * The lakeside scene on the front page. Colours come from src/scene/colours.ts, and src/scene/lake-scene.ts
- * moves everything that isn't animated here.
+ * The village theme. Colours come from src/scene/colours.ts, and src/scene/lake-scene.ts moves everything that isn't
+ * animated here.
  */
 .lk {
-  position: relative;
-  container-type: inline-size;
+  position: absolute;
+  inset: 0;
+  container-type: size;
 }
 .lk-front {
-  /* One unit of the drawing, which always fills the width. */
-  --lk-u: max(1px, 100cqw / 1440);
-  /* Extra sky at the top, for narrow screens, where the words need more room. */
-  --lk-extra: 0px;
-  /* The first screen, down to the near bank. A wide, short window crops the sky so that the bank still fits. */
-  --lk-first: max(884px + var(--lk-extra), min(884 * var(--lk-u), 100svh));
-  /* How much is cropped off the top. Less than nothing when there's extra. */
-  --lk-lift: calc(884 * var(--lk-u) - var(--lk-first));
-  position: relative;
+  /* One unit of the drawing, which always fills the width, and the height down to the near bank. */
+  --lk-u: max(100cqw / 1440, 100cqh / 884);
+  /* How much sky is cropped off the top to fit. */
+  --lk-lift: calc(884 * var(--lk-u) - 100cqh);
+  position: absolute;
+  inset: 0;
   overflow: hidden;
-}
-@container (max-width: 639.98px) {
-  .lk-front {
-    --lk-extra: 84px;
-  }
-}
-
-/* The page's own colours, taken from the scene so that they change with it. */
-.lk,
-.lk-live {
-  --color-ink: var(--lk-ink);
-  --color-muted: var(--lk-panelMuted);
-  --color-page: var(--lk-page);
-  --color-panel: var(--lk-panel);
-  --color-shell: var(--lk-side);
-  --color-line: var(--lk-line);
-  --color-edge: var(--lk-panelMuted);
-  --color-leaf: var(--lk-button);
-  --color-leaf-strong: color-mix(in srgb, var(--lk-button) 82%, var(--lk-ink));
-  --color-on-leaf: var(--lk-onButton);
-  --color-note: var(--lk-note);
-}
-.lk {
-  background: var(--lk-page);
-}
-/* Otherwise words would take the new mode's colour at once, from the page around them. */
-.lk-live {
-  color: var(--lk-ink);
 }
 
 .lk-stage {
@@ -77,13 +47,13 @@
 /* The sky, and what the setting and rising sun do to it. */
 .lk-sky {
   position: absolute;
-  inset: calc(-1 * var(--lk-extra)) 0 auto;
-  height: calc(var(--lk-extra) + 1240 * var(--lk-u));
+  inset: 0 0 auto;
+  height: calc(1240 * var(--lk-u));
   background: var(--lk-sky);
 }
 .lk-dusk,
 .lk-dawn {
-  height: calc(var(--lk-extra) + 700 * var(--lk-u));
+  height: calc(700 * var(--lk-u));
   opacity: 0;
 }
 .lk-dusk {
@@ -139,19 +109,7 @@
   width: calc(var(--width) * min(1px, 100cqw / 1280));
   fill: var(--lk-cloud);
   animation: lk-hover 48s ease-in-out infinite alternate;
-}
-@container (max-width: 639.98px) {
-  .lk-cloud {
-    display: none;
-  }
-  /* One, below the words. */
-  .lk-cloud:first-child {
-    display: block;
-    top: calc(var(--lk-lift) + 474px);
-    right: 5%;
-    left: auto !important;
-    width: 92px;
-  }
+  will-change: transform;
 }
 @keyframes lk-hover {
   from {
@@ -285,25 +243,6 @@
   top: calc(600 * var(--lk-u));
   height: calc(260 * var(--lk-u));
 }
-.lk-ground {
-  position: absolute;
-  inset: calc(1290 * var(--lk-u)) 0 0;
-  background: var(--lk-h6b);
-}
-.lk-edge {
-  position: absolute;
-  bottom: 0;
-  left: -2px;
-  width: calc(100% + 4px);
-  height: 41px;
-  fill: var(--lk-page);
-}
-@media (min-width: 640px) {
-  .lk-edge {
-    height: 71px;
-  }
-}
-
 /* The lake. */
 .lk-water {
   position: absolute;
@@ -369,8 +308,8 @@
   }
 }
 
-/* Nothing moves while it's out of sight, or for people who'd rather it didn't. */
-.lk-front[data-still] .lk-stage * {
+/* Nothing moves for people who'd rather it didn't. */
+.lk[data-still] .lk-stage * {
   animation-play-state: paused;
 }
 @media (prefers-reduced-motion: reduce) {

@@ -1,7 +1,6 @@
 "use client";
 
 import { type ReactNode, useRef } from "react";
-import { Bookmark } from "./Bookmark";
 
 interface Props {
   /** The line under the page, which opens the panel. */
@@ -31,7 +30,6 @@ export function MarkerPanel({ children, chapterTitle, percent, onThisPage, onGo,
         popoverTarget="reading-marker"
         className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm text-muted hover:text-ink hover:underline"
       >
-        <Bookmark filled={onThisPage} />
         <span aria-live="polite">{children}</span>
         <span className="sr-only">Reading marker</span>
       </button>

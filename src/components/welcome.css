@@ -1,0 +1,28 @@
+/* The front page. It's white in the light, and the reader's own page colour otherwise. */
+.welcome {
+  --welcome: var(--color-panel);
+}
+[data-mode="dark"] .welcome {
+  --welcome: var(--color-page);
+}
+.welcome-word {
+  opacity: 0.14;
+  animation: welcome-word 0.5s ease-out forwards;
+}
+@keyframes welcome-word {
+  to {
+    opacity: 1;
+  }
+}
+/* Clear of the logo and links. */
+@media (min-width: 861px) {
+  .welcome .leaf-spray {
+    top: 86px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .welcome-word {
+    opacity: 1;
+    animation: none;
+  }
+}

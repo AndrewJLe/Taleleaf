@@ -63,7 +63,7 @@ export function GuideDemo() {
       ref={stage}
       aria-label="How the guide works"
       data-paused={!running || undefined}
-      className="demo relative grid overflow-hidden rounded-[22px] bg-panel shadow-[0_40px_70px_-30px_rgb(0_0_0/0.5)] md:grid-cols-[1.35fr_1fr]"
+      className="demo relative grid overflow-hidden rounded-[22px] border border-line bg-panel shadow-[0_24px_48px_-28px_rgb(0_0_0/0.35)] md:grid-cols-[1.35fr_1fr]"
     >
       <p className="sr-only">
         As you read three pages of The Hound of the Baskervilles, a guide learns one thing about Dr. James Mortimer from

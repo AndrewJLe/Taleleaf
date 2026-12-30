@@ -1,10 +1,10 @@
 import type { TaleLeafDB } from "./db";
 import { rivals } from "./chain";
 import { canonical, fingerprint } from "./hash";
-import type { Book, GuidePart, Note } from "./types";
+import type { Book, Bookmark, GuidePart, Note, Tag, Word } from "./types";
 
 /**
- * Keeps books' details and places, notes and guides the same on every device.
+ * Keeps books' details and places, notes, bookmarks, words, tags and guides the same on every device.
  *
  * Nothing else in the app has to know about it. A scan compares what's on this
  * device with a fingerprint of what was last synced, which shows what has been
@@ -12,9 +12,9 @@ import type { Book, GuidePart, Note } from "./types";
  * offline, and if two devices changed the same thing, the later change wins.
  */
 
-export const KINDS = ["book", "note", "guide"] as const;
+export const KINDS = ["book", "note", "guide", "bookmark", "word", "tag"] as const;
 export type Kind = (typeof KINDS)[number];
-type Item = Book | Note | GuidePart;
+type Item = Book | Note | GuidePart | Bookmark | Word | Tag;
 
 export interface Row {
   kind: Kind;
@@ -48,8 +48,17 @@ const keyOf = (kind: Kind, id: string) => `${kind}:${id}`;
 /** A part of a guide never changes once it's made, so there's no need to look inside. */
 const hashOf = (kind: Kind, item: Item) => (kind === "guide" ? "made" : fingerprint(canonical(item)));
 
-function tableOf(db: TaleLeafDB, kind: Kind) {
-  return { book: db.books, note: db.notes, guide: db.guide }[kind] as unknown as {
+const tables = (db: TaleLeafDB) => ({
+  book: db.books,
+  note: db.notes,
+  guide: db.guide,
+  bookmark: db.bookmarks,
+  word: db.words,
+  tag: db.tags,
+});
+
+export function tableOf(db: TaleLeafDB, kind: Kind) {
+  return tables(db)[kind] as unknown as {
     toArray(): Promise<Item[]>;
     get(id: string): Promise<Item | undefined>;
     put(item: Item): Promise<unknown>;
@@ -59,7 +68,8 @@ function tableOf(db: TaleLeafDB, kind: Kind) {
 
 /** When something first seen by a scan was last changed, as far as can be told. */
 function ageOf(kind: Kind, item: Item): number {
-  if (kind === "note") return (item as Note).createdAt;
+  if (kind === "note" || kind === "bookmark" || kind === "word") return (item as Note).createdAt;
+  if (kind === "tag") return (item as Tag).changedAt;
   // A book that was only just added says nothing about where you'd got to elsewhere.
   if (kind === "book") return (item as Book).lastReadAt ?? 0;
   return 0;
@@ -68,7 +78,7 @@ function ageOf(kind: Kind, item: Item): number {
 /** Notes what has changed on this device since last time. */
 export async function scan(db: TaleLeafDB, kinds: readonly Kind[] = KINDS, now = Date.now()): Promise<void> {
   for (const kind of kinds) {
-    await db.transaction("rw", [db.books, db.notes, db.guide, db.synced], async () => {
+    await db.transaction("rw", [...Object.values(tables(db)), db.synced], async () => {
       const items =
         kind === "guide"
           ? (await db.guide.toCollection().primaryKeys()).map((id) => ({ id }) as GuidePart)
@@ -106,16 +116,12 @@ async function receive(db: TaleLeafDB, remote: Remote) {
     const rows = await remote.pull(Number(after));
     if (rows.length === 0) break;
     guides ||= rows.some((r) => r.kind === "guide");
-    await db.transaction(
-      "rw",
-      [db.books, db.texts, db.covers, db.notes, db.guide, db.asked, db.tidy, db.synced, db.meta],
-      async () => {
-        // Something may have changed here while that was on its way.
-        await scan(db);
-        for (const row of rows) await take(db, row, joined);
-        await db.meta.put({ key: "cursor", value: rows.at(-1)!.seq });
-      },
-    );
+    await db.transaction("rw", [...db.aboutBooks, db.tags, db.synced, db.meta], async () => {
+      // Something may have changed here while that was on its way.
+      await scan(db);
+      for (const row of rows) await take(db, row, joined);
+      await db.meta.put({ key: "cursor", value: rows.at(-1)!.seq });
+    });
   }
   await db.meta.put({ key: "joined", value: 1 });
   if (!guides) return;
@@ -132,6 +138,8 @@ async function receive(db: TaleLeafDB, remote: Remote) {
 }
 
 async function take(db: TaleLeafDB, { kind, id, data, changed_at }: Row, joined: boolean) {
+  // From a newer version of the app, open on another device.
+  if (!KINDS.includes(kind)) return;
   const key = keyOf(kind, id);
   const state = await db.synced.get(key);
   const hash = data ? hashOf(kind, data) : "";
@@ -170,7 +178,7 @@ function clean(item: Item | undefined): Item | null {
 
 async function send(db: TaleLeafDB, remote: Remote) {
   for (;;) {
-    const { states, rows } = await db.transaction("r", [db.books, db.notes, db.guide, db.synced], async () => {
+    const { states, rows } = await db.transaction("r", [...Object.values(tables(db)), db.synced], async () => {
       const states = await db.synced.where("dirty").equals(1).limit(BATCH).toArray();
       const rows = await Promise.all(
         states.map(async ({ kind, id, hash, changedAt }) => ({

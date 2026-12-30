@@ -6,7 +6,7 @@
 
 [**Open TaleLeaf**](https://taleleaf-20.vercel.app)
 
-<img src="docs/images/front.webp" alt="TaleLeaf's front page: a lakeside village under the words 'It only knows what you've read'" width="820">
+<img src="docs/images/front.webp" alt="TaleLeaf's front page: an open book under the words 'Reads along with you. Never ahead.'" width="820">
 
 </div>
 
@@ -32,7 +32,7 @@ the words in the book that it came from.
 
 ### Look up anyone, anywhere
 
-Every person and place has a page: who they are, where they were last seen, which chapters they're in and who they're
+Open **Story world**. Every person and place has a page: who they are, where they were last seen, which chapters they're in and who they're
 connected to. You can also follow one person through the whole story so far.
 
 <img src="docs/images/people.webp" alt="The People page, showing what you know about Dr. Mortimer" width="820">
@@ -46,15 +46,21 @@ haven't read far enough to know, TaleLeaf tells you so.
 
 ### Keep your own notes
 
-Highlight a line, or write about a person, a place or a chapter. When notes pile up, TaleLeaf can suggest which ones belong
+Highlight a line, or write about a person, a place or a chapter. Name your highlight colors for what you use them for, such as
+clues or favorite lines, and take everything with you as a Word document, Markdown or plain text. When notes pile up, TaleLeaf can suggest which ones belong
 together. Nothing changes unless you say so.
 
 ### Read the way you like
 
 - Light, Yellow, Sunset and Dark modes
+- Themes for what's behind the page: leaves that drift down, a village by a lake where the sun sets as you change modes,
+  or nothing at all
 - Six fonts, including one designed for readers with dyslexia
 - Your choice of text size, spacing and page width
 - Pages or continuous scrolling, and a focus mode that hides everything but the book
+- Search, bookmarks, time left in the chapter, and a way to look through other pages without losing yours
+- Listen to the book in one of your device's own voices
+- Opens without the internet, once you've used it
 - Works on phones and computers
 
 ## How it avoids spoilers

@@ -46,6 +46,8 @@ export interface Book {
   guideTo?: { version: number; count: number };
   /** Tokens spent on guides that have since been replaced. */
   guideSpent?: Tokens;
+  /** Set by the reader, for a book that they're done with before its last page, or reading again. */
+  finished?: boolean;
   addedAt: number;
   lastReadAt: number | null;
 }
@@ -60,6 +62,76 @@ export interface BookCover {
 export interface BookText {
   bookId: string;
   chapters: Chapter[];
+  /** Missing from books added before pictures and footnotes were kept. */
+  extras?: Extras;
+}
+
+/**
+ * What a book has besides its words. It's kept apart from them because every place in a book is counted in
+ * characters, and those counts can't change once there are notes.
+ */
+export interface Extras {
+  pictures: Picture[];
+  footnotes: Footnote[];
+}
+
+/** A picture, shown just before the paragraph that starts at `at`, or after the last one. */
+export interface Picture {
+  /** Its file, in the pictures table. */
+  id: string;
+  chapter: number;
+  at: number;
+  width: number;
+  height: number;
+  alt: string;
+}
+
+export interface PictureFile {
+  id: string;
+  bookId: string;
+  image: Blob;
+}
+
+/** A footnote. Its mark is either words in the book, or left out of them, in which case `start` is `end`. */
+export interface Footnote {
+  chapter: number;
+  start: number;
+  end: number;
+  mark: string;
+  text: string;
+}
+
+/** A page to come back to. */
+export interface Bookmark extends Place {
+  id: string;
+  bookId: string;
+  /** The words it starts with, to know it by. */
+  quote: string;
+  createdAt: number;
+}
+
+/** A word that was looked up, with where it was met. */
+export interface Word {
+  id: string;
+  bookId: string;
+  word: string;
+  meaning: string;
+  /** The sentence it was in. */
+  sentence: string;
+  chapter: number;
+  start: number;
+  end: number;
+  createdAt: number;
+}
+
+/** What the reader has made of a highlight colour. */
+export interface Tag {
+  id: Color;
+  /** Empty to go by the colour's own name. */
+  name: string;
+  /** Whether it's among those offered. */
+  on: boolean;
+  changedAt: number;
 }
 
 /**
@@ -216,4 +288,7 @@ export interface ParsedBook {
   author: string;
   cover: Blob | null;
   chapters: Chapter[];
+  extras?: Extras;
+  /** The files of its pictures, by id. */
+  images?: Map<string, Blob>;
 }

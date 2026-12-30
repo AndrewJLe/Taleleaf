@@ -47,6 +47,20 @@
   --pink-line: #b03a7c;
   --red: #fbc3b8;
   --red-line: #bb3a2a;
+  --orange: #ffd9b0;
+  --orange-line: #b45309;
+  --lime: #dcefa6;
+  --lime-line: #5f7a12;
+  --teal: #b5e8e6;
+  --teal-line: #0f766e;
+  --indigo: #d6d8fb;
+  --indigo-line: #4f46b5;
+  --purple: #e9d3f8;
+  --purple-line: #8034b0;
+  --brown: #e6d3bd;
+  --brown-line: #85562a;
+  --gray: #dfe3e1;
+  --gray-line: #5f6b66;
 }
 
 [data-mode="light"] {
@@ -111,6 +125,20 @@
   --pink-line: #ef9ac6;
   --red: #6b2d25;
   --red-line: #f49b8d;
+  --orange: #623a14;
+  --orange-line: #fbb274;
+  --lime: #3f4c17;
+  --lime-line: #bfdc6a;
+  --teal: #14504f;
+  --teal-line: #6cd3cd;
+  --indigo: #36397a;
+  --indigo-line: #aab0fb;
+  --purple: #512e68;
+  --purple-line: #d6a4f2;
+  --brown: #54402c;
+  --brown-line: #dcb48a;
+  --gray: #3f4a46;
+  --gray-line: #b7c3be;
 }
 
 @layer components {
@@ -134,6 +162,34 @@
     --mark: var(--red);
     --mark-line: var(--red-line);
   }
+  [data-color="orange"] {
+    --mark: var(--orange);
+    --mark-line: var(--orange-line);
+  }
+  [data-color="lime"] {
+    --mark: var(--lime);
+    --mark-line: var(--lime-line);
+  }
+  [data-color="teal"] {
+    --mark: var(--teal);
+    --mark-line: var(--teal-line);
+  }
+  [data-color="indigo"] {
+    --mark: var(--indigo);
+    --mark-line: var(--indigo-line);
+  }
+  [data-color="purple"] {
+    --mark: var(--purple);
+    --mark-line: var(--purple-line);
+  }
+  [data-color="brown"] {
+    --mark: var(--brown);
+    --mark-line: var(--brown-line);
+  }
+  [data-color="gray"] {
+    --mark: var(--gray);
+    --mark-line: var(--gray-line);
+  }
   .marked {
     background: var(--mark);
     color: var(--color-ink);
@@ -142,6 +198,39 @@
   .mark-dot {
     border-color: var(--mark-line);
     background: var(--mark);
+  }
+}
+
+/* Pictures fit on a page with some words, and never leave a gap to be filled in once they load. */
+.book-picture {
+  display: block;
+  margin-block: 0.3em 0.9em;
+  text-align: center;
+  break-inside: avoid;
+}
+.book-picture button {
+  display: block;
+  width: 100%;
+  cursor: zoom-in;
+}
+.book-picture img {
+  display: block;
+  margin-inline: auto;
+  border-radius: 4px;
+}
+.foot-mark {
+  color: var(--color-leaf);
+  font-weight: 600;
+  text-indent: 0;
+  &:hover {
+    text-decoration: underline;
+  }
+  &::before {
+    padding-inline: 0.15em;
+    font-size: 0.68em;
+    vertical-align: super;
+    line-height: 0;
+    content: attr(data-mark);
   }
 }
 
@@ -178,6 +267,15 @@
       0 0 0 9px transparent;
   }
 }
+.look-around {
+  animation: look-around 0.24s cubic-bezier(0.25, 0.7, 0.25, 1);
+}
+@keyframes look-around {
+  from {
+    opacity: 0;
+    transform: translateY(40px);
+  }
+}
 .mark-menu {
   animation: mark-menu 0.14s ease-out;
 }
@@ -188,6 +286,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .flash,
+  .look-around,
   .mark-menu {
     animation: none;
   }
@@ -299,6 +398,19 @@
   }
 }
 
+/* The way in to characters, places and the story, which people have to be able to find. */
+@utility btn-world {
+  @apply btn;
+  gap: 8px;
+  border: 1.5px solid var(--color-leaf);
+  padding-inline: 12px 14px;
+  color: var(--color-leaf);
+  &:hover {
+    background: var(--color-leaf);
+    color: var(--color-on-leaf);
+  }
+}
+
 /* A bar that fills up to its handle. Browsers each need their own names for the parts. */
 @utility slider {
   height: 44px;
@@ -343,5 +455,17 @@
     border-radius: 50%;
     background: var(--color-leaf);
     box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+  }
+}
+
+/* Only the notes, with none of what's around them. */
+@media print {
+  body:has(.notebook) > :not(.notebook) {
+    display: none;
+  }
+  .notebook {
+    position: static;
+    display: block;
+    background: none;
   }
 }

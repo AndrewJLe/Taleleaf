@@ -16,10 +16,10 @@ import {
   splitName,
   type Told,
 } from "@/lib/story";
-import type { Place, Subject } from "@/lib/types";
+import type { Subject } from "@/lib/types";
+import { type Fact, FactList } from "../FactList";
 import { Mark, midway, type Pick, Section, Soon } from "./parts";
 
-const FACTS = 5;
 const LINKS = 6;
 
 interface Props {
@@ -30,7 +30,7 @@ interface Props {
   onPick: (pick: Pick) => void;
   /** Lists only the chapters someone is in. */
   onFollow: (name: string) => void;
-  onOpenPlace: (place: Place) => void;
+  onOpenFact: (fact: Fact) => void;
   onGoToChapter: (chapter: number) => void;
   onAsk: (question: string) => void;
   notes: (about: Subject, name: string) => ReactNode;
@@ -51,18 +51,16 @@ function EntryPage({
   chapterLabel,
   onPick,
   onFollow,
-  onOpenPlace,
+  onOpenFact,
   onAsk,
   notes,
 }: Props & { entry: Cast }) {
   const person = entry.kind === "character";
   const name = midway(entry.name);
-  const [all, setAll] = useState({ facts: false, links: false });
+  const [allLinks, setAllLinks] = useState(false);
   const seen = told.places.find((p) => p.id === entry.last?.place);
   const here = person ? [] : crowdAt(told, entry.id);
   const links = person ? linksOf(guide, entry.id) : [];
-  const facts = [...entry.facts].reverse();
-  const shown = all.facts ? facts : facts.slice(0, FACTS);
   const others = [...new Set(entry.alsoKnownAs.map(midway))];
 
   return (
@@ -109,31 +107,9 @@ function EntryPage({
 
       {notes({ kind: entry.kind, name: entry.name }, name)}
 
-      {facts.length > 0 && (
-        <Section title="What you know" count={facts.length}>
-          <ul>
-            {shown.map((fact, i) => (
-              <li key={`${fact.chapter}:${fact.at}:${fact.text}`}>
-                <button
-                  title="See where it says this"
-                  className="group grid w-full grid-cols-[6rem_minmax(0,1fr)] py-1 text-left"
-                  onClick={() => onOpenPlace({ chapter: fact.chapter, offset: Math.max(0, fact.at - 1) })}
-                >
-                  <span className="truncate pr-2 leading-7 text-muted">
-                    {shown[i - 1]?.chapter !== fact.chapter && chapterLabel(fact.chapter)}
-                  </span>
-                  <span className="font-serif text-lg leading-7 decoration-edge underline-offset-4 group-hover:underline">
-                    {fact.text}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          {facts.length > shown.length && (
-            <button className="btn-text mt-1.5" onClick={() => setAll({ ...all, facts: true })}>
-              Show {facts.length - shown.length} earlier
-            </button>
-          )}
+      {entry.facts.length > 0 && (
+        <Section title="What you know" count={entry.facts.length}>
+          <FactList facts={entry.facts} chapterLabel={chapterLabel} onOpen={onOpenFact} />
         </Section>
       )}
 
@@ -145,8 +121,8 @@ function EntryPage({
               const was = before && `Before: ${before.how}, ${chapterLabel(before.chapter)}`;
               return other ? [{ person: other, how, was }] : [];
             })}
-            all={all.links}
-            onAll={() => setAll({ ...all, links: true })}
+            all={allLinks}
+            onAll={() => setAllLinks(true)}
             onPick={onPick}
           />
         </Section>
@@ -156,8 +132,8 @@ function EntryPage({
         <Section title="Last seen here" count={here.length}>
           <Faces
             people={here.map((person) => ({ person, how: chapterLabel(person.last!.chapter) }))}
-            all={all.links}
-            onAll={() => setAll({ ...all, links: true })}
+            all={allLinks}
+            onAll={() => setAllLinks(true)}
             onPick={onPick}
           />
         </Section>

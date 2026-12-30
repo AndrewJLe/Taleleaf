@@ -6,12 +6,13 @@ import { useEffect, useState } from "react";
 import { catchUp } from "@/lib/account";
 import { db } from "@/lib/db";
 import { prepareSample } from "@/lib/sample";
-import type { Book, Chapter } from "@/lib/types";
-import { Leaves } from "./Leaves";
+import type { Book, Chapter, Extras } from "@/lib/types";
+import { Backdrop } from "./Backdrop";
 import { Reader } from "./Reader";
 
 type State =
-  { status: "loading" | "missing" | "no-file" | "broken" } | { status: "ready"; book: Book; chapters: Chapter[] };
+  | { status: "loading" | "missing" | "no-file" | "broken" }
+  | { status: "ready"; book: Book; chapters: Chapter[]; extras?: Extras };
 
 export function ReaderScreen({ bookId }: { bookId: string }) {
   const [state, setState] = useState<State>({ status: "loading" });
@@ -26,7 +27,7 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
       .then(
         ([book, text]) => {
           if (!live) return;
-          if (book && text) setState({ status: "ready", book, chapters: text.chapters });
+          if (book && text) setState({ status: "ready", book, chapters: text.chapters, extras: text.extras });
           else setState({ status: book ? "no-file" : "missing" });
         },
         (error) => {
@@ -42,7 +43,8 @@ export function ReaderScreen({ bookId }: { bookId: string }) {
   // It can be deleted from another tab or device while it's open.
   const gone = useLiveQuery(async () => !(await db.books.get(bookId)), [bookId]);
   if (state.status === "ready" && gone) return <Message status="missing" />;
-  if (state.status === "ready") return <Reader key={state.book.id} book={state.book} chapters={state.chapters} />;
+  if (state.status === "ready")
+    return <Reader key={state.book.id} book={state.book} chapters={state.chapters} extras={state.extras} />;
 
   return <Message status={state.status} />;
 }
@@ -62,7 +64,7 @@ const MESSAGES = {
 function Message({ status }: { status: "loading" | keyof typeof MESSAGES }) {
   return (
     <main className="relative isolate flex min-h-dvh flex-col items-center justify-center gap-5 bg-page px-6 text-center">
-      {status !== "loading" && <Leaves column={440} />}
+      {status !== "loading" && <Backdrop column={440} />}
       {status === "loading" ? (
         <p className="text-muted">Opening your book…</p>
       ) : (

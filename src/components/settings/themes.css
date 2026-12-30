@@ -1,0 +1,57 @@
+/* The village in miniature, for choosing it. */
+[data-mode] {
+  --theme-sky: #cfe6ea;
+  --theme-sun: #fffbe8;
+  --theme-hill: #a3c8b2;
+  --theme-lake: #aed3d8;
+  --theme-house: #f8f3e6;
+  --theme-roof: #71828a;
+  --theme-bank: #2f6d50;
+}
+[data-mode="yellow"] {
+  --theme-sky: #f7e3a6;
+  --theme-sun: #fffdf0;
+  --theme-hill: #cdbd78;
+  --theme-lake: #e6d69c;
+  --theme-roof: #9b6d42;
+  --theme-bank: #6b642e;
+}
+[data-mode="sunset"] {
+  --theme-sky: #f2ab8d;
+  --theme-sun: #ffefcf;
+  --theme-hill: #bd7477;
+  --theme-lake: #eba88c;
+  --theme-house: #f8cfae;
+  --theme-roof: #6e3e52;
+  --theme-bank: #4e2b48;
+}
+[data-mode="dark"] {
+  --theme-sky: #1c2f42;
+  --theme-sun: #f0ead0;
+  --theme-hill: #234049;
+  --theme-lake: #22394a;
+  --theme-house: #ffcf7d;
+  --theme-roof: #101c25;
+  --theme-bank: #0e1f1c;
+}
+.theme-sky {
+  fill: var(--theme-sky);
+}
+.theme-sun {
+  fill: var(--theme-sun);
+}
+.theme-hill {
+  fill: var(--theme-hill);
+}
+.theme-lake {
+  fill: var(--theme-lake);
+}
+.theme-house {
+  fill: var(--theme-house);
+}
+.theme-roof {
+  fill: var(--theme-roof);
+}
+.theme-bank {
+  fill: var(--theme-bank);
+}

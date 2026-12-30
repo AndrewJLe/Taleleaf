@@ -4,9 +4,9 @@ import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
 import { NUMBERS, type Numbers } from "@/lib/chapter-names";
 import { DEFAULTS, type Font, FONTS, type Settings } from "@/lib/settings";
 import { updateSettings, useSettings } from "@/lib/use-settings";
-import { BackgroundField, Choices, ModeField, Slider, Switch } from "./fields";
+import { ThemeField, Choices, ModeField, Slider, Switch } from "./fields";
 
-const TABS = ["Text", "Spacing", "Page", "Colors"] as const;
+const TABS = ["Text", "Spacing", "Page", "Theme"] as const;
 type Tab = (typeof TABS)[number];
 
 const NUMBER_SAMPLES: Record<Numbers, string> = { roman: "I, II, III", digits: "1, 2, 3", words: "One, two" };
@@ -85,10 +85,10 @@ const PANELS: Record<Tab, () => ReactNode> = {
   Text: () => <TextPanel />,
   Spacing: () => <SpacingPanel />,
   Page: () => <PagePanel />,
-  Colors: () => (
+  Theme: () => (
     <div className="space-y-5">
       <ModeField />
-      <BackgroundField />
+      <ThemeField />
     </div>
   ),
 };

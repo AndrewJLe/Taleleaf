@@ -2,14 +2,16 @@
 
 import { Fragment, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { useConnection } from "@/lib/ai/connection";
-import { type GuideEntry, mentions } from "@/lib/guide";
-import type { Note, Place, Stamped } from "@/lib/types";
+import { type GuideEntry, isNamed, mentions } from "@/lib/guide";
+import type { Note, Place } from "@/lib/types";
+import { initial, roleOf, shortName } from "@/lib/story";
 import type { GuideState } from "@/lib/use-guide";
 import { openAiSettings } from "./AiSettings";
 import { ConnectAi } from "./ConnectAi";
 import { dollars, GuideOffer } from "./GuideOffer";
 import { Problem } from "./Problem";
-import type { StoryTab } from "./story/parts";
+import { type Fact, FactList, keyOf } from "./FactList";
+import { Mark, type StoryTab } from "./story/parts";
 import { Learned, writingTime } from "./Typed";
 
 interface Props {
@@ -18,21 +20,22 @@ interface Props {
   page: { chapter: number; start: number; end: number } | null;
   notes: Note[];
   chapterTitle: (chapter: number) => string;
-  onOpenPlace: (place: Place) => void;
   onOpenNote: (note: Note) => void;
   /** Points out the words behind a fact, while it's being looked at. */
   onTrace: (fact: Fact | null) => void;
-  /** The same, when it's chosen, which on a phone means showing the page again. */
-  onShowTrace: (fact: Fact) => void;
+  /** Shows the words behind a fact. */
+  onOpenFact: (fact: Fact) => void;
+  /** Who and what the page names. */
+  here: GuideEntry[];
+  /** Shows the story so far. */
+  onRecap: () => void;
   /** Opens the full pages about people, places and the story. */
   onOpenStory: (tab: StoryTab, id?: string) => void;
 }
 
-type Fact = Stamped & { chapter: number };
 /** What's new, and how long each waits to be written, so that they follow one another. */
 type News = Map<string, number>;
 
-const keyOf = (fact: Fact) => `${fact.chapter}:${fact.at}:${fact.text}`;
 const NO_NEWS: News = new Map();
 
 /**
@@ -68,11 +71,10 @@ function useNews(facts: Fact[], opened: Place | null, onPage: (fact: Fact) => bo
 }
 
 export function GuidePanel(props: Props) {
-  const { state, page, notes, chapterTitle, onOpenPlace, onOpenNote, onTrace, onShowTrace, onOpenStory } = props;
+  const { state, page, notes, chapterTitle, onOpenFact, onOpenNote, onTrace, onOpenStory, here, onRecap } = props;
   const { on, guide, parts, error, progress, readyMade, catchingUp } = state;
   const { characters, places, reveals, story } = guide;
   const ai = useConnection();
-  const panel = useRef<HTMLDivElement>(null);
   const onPage = ({ chapter, at }: { chapter: number; at: number }) =>
     page !== null && chapter === page.chapter && at > page.start && at <= page.end;
   const facts = [
@@ -83,40 +85,18 @@ export function GuidePanel(props: Props) {
   if (on === undefined) return null;
   if (parts.length === 0 && !catchingUp && !error) return <Invitation state={state} />;
 
-  const fresh = facts.filter((fact) => fact.name !== null && onPage(fact)).sort((a, b) => a.at - b.at);
-  const foldAll = (open: boolean) => {
-    for (const fold of panel.current!.querySelectorAll("details")) fold.open = open;
-  };
+  // Someone the page only hints at can still have something new to say about them.
+  const fresh = new Set(facts.filter((fact) => fact.name !== null && onPage(fact)).map((fact) => fact.name));
+  const present = [...here, ...[...characters, ...places].filter((e) => fresh.has(e.name) && !here.includes(e))];
+  const latest = story.at(-1);
+  /** Only the last few things to happen, and the chapter before if this one has barely begun. */
+  const recap = latest && [...latest.pieces].slice(-2);
   const revealed = reveals.filter(onPage);
   const empty = characters.length + places.length + story.length === 0;
   const gaps = parts.filter((p) => p.skipped && p.chapter <= (story.at(-1)?.chapter ?? -1));
 
-  const entry = (item: GuideEntry) => (
-    <Entry
-      key={item.id}
-      entry={item}
-      notes={notes.filter((n) => mentions(n, item, "full"))}
-      chapterTitle={chapterTitle}
-      onOpenPlace={onOpenPlace}
-      onOpenNote={onOpenNote}
-      news={news}
-      onTrace={(fact) => onTrace(fact && onPage(fact) ? fact : null)}
-      onMore={() => onOpenStory(item.kind === "character" ? "people" : "places", item.id)}
-    />
-  );
-
   return (
-    <div ref={panel}>
-      {!empty && (
-        <div className="-mt-1.5 mb-1 flex justify-end gap-4 text-sm text-muted">
-          <button className="min-h-9 hover:text-ink hover:underline" onClick={() => foldAll(true)}>
-            Expand all
-          </button>
-          <button className="min-h-9 hover:text-ink hover:underline" onClick={() => foldAll(false)}>
-            Collapse all
-          </button>
-        </div>
-      )}
+    <div>
       <div role="status">
         {error ? (
           <Problem code={error} onRetry={state.retry} />
@@ -170,65 +150,62 @@ export function GuidePanel(props: Props) {
         </section>
       ))}
 
-      {fresh.length > 0 && (
-        <Section title="New on this page">
-          <ul className="mt-1.5 space-y-1.5">
-            {fresh.map((fact) => {
-              const after = news.get(keyOf(fact));
+      {!empty && (
+        <section className="mb-6">
+          <h2 className="mb-1 font-semibold text-muted">On this page</h2>
+          {present.length > 0 ? (
+            <ul className="-mx-2.5">
+              {present.slice(0, MOST_HERE).map((item) => (
+                <Entry
+                  key={item.id}
+                  entry={item}
+                  notes={notes.filter((n) => mentions(n, item, "full"))}
+                  chapterTitle={chapterTitle}
+                  onOpenFact={onOpenFact}
+                  onOpenNote={onOpenNote}
+                  news={news}
+                  fresh={item.facts.filter(onPage)}
+                  onTrace={(fact) => onTrace(fact && onPage(fact) ? fact : null)}
+                  onMore={() => onOpenStory(item.kind === "character" ? "people" : "places", item.id)}
+                />
+              ))}
+            </ul>
+          ) : (
+            <p className="text-muted">Nobody the guide knows is named here.</p>
+          )}
+        </section>
+      )}
+
+      {recap && recap.length > 0 && (
+        <section className="mb-6">
+          <h2 className="mb-1 font-semibold text-muted">
+            {latest.chapter === page?.chapter
+              ? "Just before this"
+              : `Last, in ${shortName(chapterTitle(latest.chapter))}`}
+          </h2>
+          <p className="font-serif text-[17px] leading-normal">
+            {recap.map((piece, i) => {
+              const fact = { ...piece, chapter: latest.chapter };
               return (
-                <li key={`${fact.name}${fact.at}${fact.text}`}>
-                  <button
-                    className="-mx-3 block w-[calc(100%+1.5rem)] rounded-lg px-3 py-2 text-left hover:bg-shell focus-visible:bg-shell"
-                    onPointerEnter={(e) => e.pointerType === "mouse" && onTrace(fact)}
-                    onPointerLeave={(e) => e.pointerType === "mouse" && onTrace(null)}
-                    onFocus={(e) => e.currentTarget.matches(":focus-visible") && onTrace(fact)}
-                    onBlur={() => onTrace(null)}
-                    onClick={() => onShowTrace(fact)}
-                  >
-                    <span
-                      className={`block font-semibold ${after === undefined ? "" : "guide-name"}`}
-                      style={{ animationDelay: `${after ?? 0}ms` }}
-                    >
-                      {fact.name}
-                    </span>
-                    <Learned text={fact.text} lit={after !== undefined} after={after} />
-                  </button>
-                </li>
+                <Fragment key={piece.at}>
+                  {i > 0 && " "}
+                  <Learned text={piece.text} lit={news.has(keyOf(fact))} after={news.get(keyOf(fact))} />
+                </Fragment>
               );
             })}
-          </ul>
-        </Section>
+          </p>
+          <button className="btn-text mt-1 min-h-11" onClick={onRecap}>
+            The story so far
+          </button>
+        </section>
       )}
 
-      {characters.length > 0 && (
-        <Section title="Characters" more="See everyone" onMore={() => onOpenStory("people")}>
-          <ul className="mt-1">{characters.map(entry)}</ul>
-        </Section>
-      )}
-      {places.length > 0 && (
-        <Section title="Places" more="See all places" onMore={() => onOpenStory("places")}>
-          <ul className="mt-1">{places.map(entry)}</ul>
-        </Section>
-      )}
-
-      {story.length > 0 && (
-        <Section title="Story so far" more="See every chapter" onMore={() => onOpenStory("story")}>
-          {[...story].reverse().map((part, i) => (
-            <Fold key={part.chapter} open={i === 0} label={chapterTitle(part.chapter)}>
-              <p className="pb-3.5">
-                {part.pieces.map((piece, i) => {
-                  const after = news.get(keyOf({ ...piece, chapter: part.chapter }));
-                  return (
-                    <Fragment key={piece.at}>
-                      {i > 0 && " "}
-                      <Learned text={piece.text} lit={after !== undefined} after={after} />
-                    </Fragment>
-                  );
-                })}
-              </p>
-            </Fold>
-          ))}
-        </Section>
+      {!empty && (
+        <div className="mb-6 grid grid-cols-3 divide-x divide-line rounded-xl border border-line">
+          <Count n={characters.length} of="Characters" onClick={() => onOpenStory("people")} />
+          <Count n={places.length} of="Places" onClick={() => onOpenStory("places")} />
+          <Count n={story.length} of="Chapters" onClick={() => onOpenStory("story")} />
+        </div>
       )}
 
       {gaps.length > 0 && (
@@ -286,34 +263,15 @@ function Invitation({ state }: { state: GuideState }) {
   );
 }
 
-function Section({
-  title,
-  more,
-  onMore,
-  children,
-}: {
-  title: string;
-  more?: string;
-  onMore?: () => void;
-  children: ReactNode;
-}) {
-  const section = (
-    <details open className="group/section mb-1 open:mb-6">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-leaf hover:underline [&::-webkit-details-marker]:hidden">
-        <h2 className="font-semibold">{title}</h2>
-        <Arrow className="group-open/section:rotate-180" />
-      </summary>
-      {children}
-    </details>
-  );
-  if (!more) return section;
+/** More than this and it's a crowd, best looked at on its own page. */
+const MOST_HERE = 8;
+
+function Count({ n, of, onClick }: { n: number; of: string; onClick: () => void }) {
   return (
-    <div className="relative">
-      {section}
-      <button className="absolute top-0 right-6 min-h-11 px-2 font-semibold hover:underline" onClick={onMore}>
-        {more}
-      </button>
-    </div>
+    <button className="flex min-h-16 flex-col items-center justify-center hover:bg-tint" onClick={onClick}>
+      <span className="font-serif text-xl leading-tight font-semibold text-leaf">{n}</span>
+      <span className="text-sm font-semibold">{of}</span>
+    </button>
   );
 }
 
@@ -321,60 +279,65 @@ function Entry({
   entry,
   notes,
   chapterTitle,
-  onOpenPlace,
+  onOpenFact,
   onOpenNote,
   news,
+  fresh,
   onTrace,
   onMore,
-}: Pick<Props, "chapterTitle" | "onOpenPlace" | "onOpenNote" | "notes" | "onTrace"> & {
+}: Pick<Props, "chapterTitle" | "onOpenFact" | "onOpenNote" | "notes" | "onTrace"> & {
   entry: GuideEntry;
   news: News;
+  /** What this page says about them. */
+  fresh: Fact[];
   onMore: () => void;
 }) {
-  const last = entry.facts.at(-1);
+  const name = entry.name.replace(/^(The|An?) /, (word) => word.toLowerCase());
   return (
     <li>
-      <Fold
-        label={
-          <>
-            <span className="font-semibold">{entry.name}</span>
-            <span
-              className={`text-muted group-open:hidden ${
-                // Three dots would give away that something is on its way.
-                last && news.has(keyOf(last)) ? "block overflow-hidden whitespace-nowrap" : "line-clamp-1"
-              }`}
-            >
-              {!last && entry.role}
-              {last && <Learned text={last.text} lit={news.has(keyOf(last))} after={news.get(keyOf(last))} />}
-            </span>
-          </>
-        }
-      >
-        <div className="pb-3">
+      <details className="group rounded-xl open:my-1 open:bg-shell/60">
+        <summary className="flex min-h-13 cursor-pointer list-none items-center gap-3 rounded-xl px-2.5 py-1.5 hover:bg-shell [&::-webkit-details-marker]:hidden">
+          <Mark
+            letter={initial(entry)}
+            shape={entry.kind === "character" ? "person" : "place"}
+            state={entry.died !== undefined ? "died" : isNamed(entry) ? null : "unknown"}
+          />
+          <span className="min-w-0 flex-1">
+            <span className="block font-serif text-[17px] leading-snug font-semibold">{entry.name}</span>
+            {roleOf(entry) && <span className="block leading-snug text-muted">{roleOf(entry)}</span>}
+          </span>
+          <svg
+            width="12"
+            height="8"
+            viewBox="0 0 12 8"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            className="shrink-0 text-muted transition-transform group-open:rotate-180 motion-reduce:transition-none"
+            aria-hidden
+          >
+            <path d="M1 1.5l5 5 5-5" />
+          </svg>
+        </summary>
+        <div className="px-3 pb-2">
           {entry.alsoKnownAs.length > 0 && (
             <p className="mb-2 text-sm text-muted">
               Also called{" "}
               {entry.alsoKnownAs.map((name) => name.replace(/^(The|An?) /, (word) => word.toLowerCase())).join(", ")}
             </p>
           )}
-          <ul>
-            {entry.facts.map((fact) => (
-              <li key={`${fact.chapter}:${fact.at}:${fact.text}`}>
-                <button
-                  className="block w-full py-1.5 text-left hover:underline"
-                  onPointerEnter={(e) => e.pointerType === "mouse" && onTrace(fact)}
-                  onPointerLeave={(e) => e.pointerType === "mouse" && onTrace(null)}
-                  onClick={() => onOpenPlace({ chapter: fact.chapter, offset: Math.max(0, fact.at - 1) })}
-                >
-                  <Learned text={fact.text} lit={news.has(keyOf(fact))} after={news.get(keyOf(fact))} />
-                  <span className="block text-sm text-muted">{chapterTitle(fact.chapter)}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
+          {entry.facts.length > 0 && (
+            <FactList
+              small
+              facts={entry.facts}
+              chapterLabel={(chapter) => shortName(chapterTitle(chapter))}
+              onOpen={onOpenFact}
+              onPoint={onTrace}
+            />
+          )}
           {notes.length > 0 && (
             <>
-              <h3 className="mt-2 text-sm font-semibold">Your notes</h3>
+              <h3 className="mt-3 text-sm font-semibold">Your notes</h3>
               <ul>
                 {notes.map((note) => (
                   <li key={note.id}>
@@ -389,40 +352,28 @@ function Entry({
               </ul>
             </>
           )}
-          <button className="min-h-11 font-semibold text-leaf hover:underline" onClick={onMore}>
-            More about {entry.name.replace(/^(The|An?) /, (word) => word.toLowerCase())}
+          <button className="btn-text mt-1 min-h-11" onClick={onMore}>
+            Everything about {name}
           </button>
         </div>
-      </Fold>
+      </details>
+      {fresh.length > 0 && (
+        <ul className="mb-1.5 pl-14">
+          {fresh.map((fact) => (
+            <li key={keyOf(fact)}>
+              <button
+                className="block w-full rounded-md py-1 pr-2 text-left text-leaf hover:underline"
+                onPointerEnter={(e) => e.pointerType === "mouse" && onTrace(fact)}
+                onPointerLeave={(e) => e.pointerType === "mouse" && onTrace(null)}
+                onClick={() => onOpenFact(fact)}
+              >
+                <span className="font-semibold">New: </span>
+                <Learned text={fact.text} lit={news.has(keyOf(fact))} after={news.get(keyOf(fact))} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </li>
-  );
-}
-
-function Fold({ label, open, children }: { label: ReactNode; open?: boolean; children: ReactNode }) {
-  return (
-    <details open={open} className="group border-b border-line">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 py-2.5 hover:underline [&::-webkit-details-marker]:hidden">
-        <span className="min-w-0">{label}</span>
-        <Arrow className="group-open:rotate-180" />
-      </summary>
-      {children}
-    </details>
-  );
-}
-
-function Arrow({ className }: { className: string }) {
-  return (
-    <svg
-      width="12"
-      height="8"
-      viewBox="0 0 12 8"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      className={`shrink-0 text-muted transition-transform motion-reduce:transition-none ${className}`}
-      aria-hidden
-    >
-      <path d="M1 1.5l5 5 5-5" />
-    </svg>
   );
 }

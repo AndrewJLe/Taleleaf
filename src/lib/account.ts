@@ -6,7 +6,7 @@ import { useSyncExternalStore } from "react";
 import { setConnection } from "./ai/connection";
 import { alone } from "./browser";
 import { db } from "./db";
-import { KINDS, type Remote, type Row, scan, sync } from "./sync";
+import { KINDS, type Remote, type Row, scan, sync, tableOf } from "./sync";
 
 /** Signing in, and keeping this browser in step with the account. sync.ts does the actual syncing. */
 
@@ -73,8 +73,8 @@ export function startAccount() {
 
   // Changes are noticed as they happen, even offline or signed out, so that each gets the right time.
   for (const kind of KINDS) {
-    const table = { book: db.books, note: db.notes, guide: db.guide }[kind];
-    liveQuery<unknown>(() => (kind === "guide" ? table.toCollection().primaryKeys() : table.toArray())).subscribe({
+    const table = tableOf(db, kind);
+    liveQuery<unknown>(() => (kind === "guide" ? db.guide.toCollection().primaryKeys() : table.toArray())).subscribe({
       next: () => void noticed(kind).catch((e) => console.error("Could not check for changes", e)),
       error: (e) => console.error("Could not watch for changes", e),
     });

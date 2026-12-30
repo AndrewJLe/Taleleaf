@@ -2,7 +2,7 @@ import type { Mode } from "@/lib/settings";
 import { type Bird, drawBird, flyFlock, type Flock, makeFlock } from "./birds";
 import { type Colour, COLOURS, cssName, declare, PALETTES } from "./colours";
 import { blend, clamp, cubic, gentle, lerp, smooth } from "./maths";
-import { glow, HORIZON, LAYOUTS, reach, resting, SUNS } from "./sun";
+import { glow, HORIZON, reach, resting, SUNS } from "./sun";
 
 /** Seconds for the sun to set and rise, and for the light to go and come back. */
 const SETTING = 2.1;
@@ -16,6 +16,16 @@ const DEPTH = 176;
 
 /** Words cross over in the middle of a change, when what's behind them does. */
 const WORDS = new Set<Colour>(["ink", "muted", "brand", "panelMuted", "onButton", "bank"]);
+
+/** Where the church ends and the houses east of it begin, and where the boat is moored. */
+const CHURCH_ENDS = 768;
+const EAST_STARTS = 786;
+const BOAT = 1042;
+
+/** Frames a second. It's behind something being read for hours, so it goes easy on the battery. */
+const PACE = 30;
+/** And while nothing is passing by. Reeds and ripples are slow enough that it can't be told apart. */
+const QUIET_PACE = 15;
 
 const HULL = "M-42 -6c20 4 62 4 84 -1c-5 12 -12 17 -20 17h-42c-10 0 -17 -5 -22 -16Z";
 
@@ -42,9 +52,10 @@ export interface LakeScene {
 
 /**
  * Brings Lakeside.tsx to life. One clock moves the sun, the light, the water, the birds and the wind,
- * so that they always agree. With `still`, nothing moves and modes change at once.
+ * so that they always agree. With `still`, nothing moves and modes change at once. `column` is how wide the
+ * words in front of it are.
  */
-export function startLakeScene(root: HTMLElement, mode: Mode, still: boolean): LakeScene {
+export function startLakeScene(root: HTMLElement, mode: Mode, still: boolean, column: number): LakeScene {
   const find = <T extends Element = HTMLElement>(part: string) => root.querySelector<T>(`[data-part="${part}"]`)!;
   const all = (name: string) => [...root.querySelectorAll<HTMLElement>(`[${name}]`)];
 
@@ -81,15 +92,61 @@ export function startLakeScene(root: HTMLElement, mode: Mode, still: boolean): L
 
   function measure() {
     width = root.clientWidth;
-    u = Math.max(1, width / 1440);
+    // It's as wide as it has to be to fill the height too. See --lk-u.
+    u = airEl.getBoundingClientRect().width / 1440;
     left = width / 2 - 720 * u;
     lift = -stage.offsetTop;
     dpr = Math.min(2, window.devicePixelRatio || 1);
     airEl.width = waterEl.width = mirrorEl.width = Math.round(1440 * u * dpr);
     airEl.height = Math.round(760 * u * dpr);
     waterEl.height = mirrorEl.height = Math.round(DEPTH * u * dpr);
+    part();
   }
-  measure();
+
+  // The words would cover the middle of the village, so its two halves move apart to stand either side of them.
+  // Where there's no room beside them, it stays whole and shows faintly behind.
+
+  const halves = (["lk-village", "lk-dark-village", "lk-smoke-all"] as const).flatMap((id) => {
+    const group = root.querySelector<SVGGElement>(`#${id}`);
+    if (!group) return [];
+    const half = (side: string) => {
+      const made = group.querySelector<SVGGElement>(`:scope > [data-half="${side}"]`);
+      if (made) return made;
+      const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      g.dataset.half = side;
+      return g;
+    };
+    const [west, east] = [half("west"), half("east")];
+    const things = ([...group.children] as SVGGraphicsElement[]).filter(
+      (el) => el !== west && el !== east && el.tagName !== "defs",
+    );
+    const middles = things.map((el) => {
+      const { x, width } = el.getBBox();
+      const { a, e } = el.transform.baseVal.consolidate()?.matrix ?? { a: 1, e: 0 };
+      return a * (x + width / 2) + e;
+    });
+    things.forEach((el, i) => (middles[i]! < CHURCH_ENDS ? west : east).append(el));
+    group.append(west, east);
+    return [{ west, east }];
+  });
+  let boat = BOAT;
+  let apart = false;
+
+  function part() {
+    const beside = (width - column) / 2 / u;
+    const half = column / 2 / u;
+    apart = beside > 60;
+    const by = apart ? [720 - half - 22 - CHURCH_ENDS, 720 + half + 26 - EAST_STARTS] : [0, 0];
+    for (const { west, east } of halves) {
+      west.setAttribute("transform", `translate(${Math.min(0, by[0]!)} 0)`);
+      east.setAttribute("transform", `translate(${Math.max(0, by[1]!)} 0)`);
+    }
+    boat = apart ? Math.max(BOAT, 720 + half + Math.min(150, beside * 0.45)) : BOAT;
+    pictures.clear();
+    flat.clear();
+    loadPicture("dark");
+    loadPicture(day);
+  }
   const resized = new ResizeObserver(() => {
     measure();
     draw(0);
@@ -137,27 +194,26 @@ export function startLakeScene(root: HTMLElement, mode: Mode, still: boolean): L
       wearing = day;
       for (const name of COLOURS) root.style.setProperty(cssName(name), PALETTES[day][name]);
     }
-    for (const el of nights) el.style.opacity = String(night);
+    // What can't be seen isn't animated or drawn either.
+    const show = (el: HTMLElement, opacity: number) => {
+      el.style.opacity = String(opacity);
+      el.style.visibility = opacity > 0 ? "" : "hidden";
+    };
+    for (const el of nights) show(el, night);
     // Once night has nearly covered the day, the day goes too. Its edges would show as a pale outline.
-    for (const el of days) el.style.opacity = String(1 - smooth((night - 0.86) / 0.13));
-    for (const el of starry) el.style.opacity = String(smooth((night - 0.45) / 0.55));
+    for (const el of days) show(el, 1 - smooth((night - 0.86) / 0.13));
+    for (const el of starry) show(el, smooth((night - 0.45) / 0.55));
     for (const { el, names } of live) for (const name of names) el.style.setProperty(cssName(name), colour(name));
-    root.style.backgroundColor = colour("page");
-    // The browser's own scrollbar.
-    document.documentElement.style.colorScheme = night > 0.5 ? "dark" : "light";
   }
 
   // ---- The sun, or the moon in the dark. It sets on the right, and the next one rises on the left.
 
   const down = (y: number) => lift + (y / HORIZON) * (HORIZON * u - lift);
   const restingAt = (m: Mode) => {
-    const rest = resting(m, width);
-    const y = "px" in rest ? lift + rest.px : "units" in rest ? rest.units * u : down(rest.down * HORIZON);
+    const rest = resting(m, width, column);
+    const y = "units" in rest ? rest.units * u : down(rest.down * HORIZON);
     return { x: rest.x * width, y };
   };
-
-  // A phone's sky is taller than it is wide. There it keeps low and crosses from side to side, clear of the words.
-  const isPhone = () => width < LAYOUTS.phone;
 
   let shown = mode;
   let next = mode;
@@ -182,15 +238,10 @@ export function startLakeScene(root: HTMLElement, mode: Mode, still: boolean): L
       const p = clamp(t / SETTING);
       const q = p < 0.5 ? 2 * p * p : 1 - 2 * (1 - p) ** 2;
       const e = lerp(p, q, 0.86);
-      sun = isPhone()
-        ? {
-            x: cubic([from.x, Math.max(from.x, width * 0.42), width * 0.8, width], e),
-            y: cubic([from.y, from.y - 18, lift + 462, lift + 622], e),
-          }
-        : {
-            x: cubic([from.x, Math.max(from.x, width * 0.22), width * 0.86, width * 0.905], e),
-            y: cubic([from.y, down(-10), down(-70), horizon], e),
-          };
+      sun = {
+        x: cubic([from.x, Math.max(from.x, width * 0.22), width * 0.86, width * 0.905], e),
+        y: cubic([from.y, down(-10), down(-70), horizon], e),
+      };
       // The light starts to go as it nears the hills, and goes on going for a while after.
       if (p > 0.5) turn(1, NIGHTFALL);
       if (p >= 1) enter("night");
@@ -209,12 +260,8 @@ export function startLakeScene(root: HTMLElement, mode: Mode, still: boolean): L
       const p = clamp(t / RISING);
       const e = 1 - (1 - p) ** 2.6;
       const rest = restingAt(shown);
-      sun = isPhone()
-        ? { x: lerp(width * -0.12, rest.x, e), y: lerp(lift + 552, rest.y, 1 - (1 - p) ** 3.4) }
-        : {
-            x: cubic([width * 0.045, width * 0.055, lerp(width * 0.07, rest.x, 0.6), rest.x], e),
-            y: lerp(horizon, rest.y, e),
-          };
+      const rise = Math.min(rest.x, width * 0.045);
+      sun = { x: cubic([rise, rise, lerp(rise, rest.x, 0.6), rest.x], e), y: lerp(horizon, rest.y, e) };
       if (p >= 1) enter("rest");
     } else {
       sun = restingAt(shown);
@@ -226,7 +273,7 @@ export function startLakeScene(root: HTMLElement, mode: Mode, still: boolean): L
     const ease = dt ? 1 - Math.exp(-dt * 4) : 1;
     const warm = isSun && phase === "setting" ? smooth((sun.y / u - 170) / 260) : 0;
     warmth += (warm - warmth) * ease;
-    const size = look.size * resting(shown, width).scale * (1 + warmth * 0.16);
+    const size = look.size * (1 + warmth * 0.16);
     sunColour = look.rgb.map((v, i) => Math.round(lerp(v, [255, 214, 150][i]!, warmth)));
     place(sunEl, size);
     sunEl.style.background = `rgb(${sunColour.join(" ")})`;
@@ -254,17 +301,18 @@ export function startLakeScene(root: HTMLElement, mode: Mode, still: boolean): L
     el.style.transform = `translate(${sun.x - size / 2}px, ${sun.y - size / 2}px)`;
   }
 
-  // ---- What happens when. One thing at a time, with quiet between.
+  // ---- What happens when. One thing at a time, with long quiet between, so as not to
+  // draw the eye from the page.
 
   let act: { kind: Event; at: number; flock?: Flock } | null = null;
-  let quietUntil = 2.2;
+  let quietUntil = 6;
   let windAt = -99;
   let turns = 0;
 
   function direct() {
     if (act && clock > act.at + LASTS[act.kind]) {
       act = null;
-      quietUntil = clock + 5;
+      quietUntil = clock + 20;
     }
     if (act || clock < quietUntil || phase !== "rest") return;
     const plan = night > 0.5 ? NIGHT : DAY;
@@ -338,6 +386,17 @@ export function startLakeScene(root: HTMLElement, mode: Mode, still: boolean): L
     water.setTransform(1, 0, 0, 1, 0, 0);
     water.clearRect(0, 0, w, h);
     const sliver = Math.max(1, Math.round(dpr));
+    // Only what shows beside the page.
+    const start = Math.max(0, -left * dpr);
+    const end = Math.min(w, (width - left) * dpr);
+    const hidden = apart ? (column / 2) * dpr - 12 * k : 0;
+    const shores: [number, number][] =
+      hidden > 0
+        ? [
+            [start, w / 2 - hidden - start],
+            [w / 2 + hidden, end - w / 2 - hidden],
+          ]
+        : [[start, end - start]];
     for (let y = 0; y < h; y += sliver) {
       const d = y / k;
       const near = d / DEPTH;
@@ -347,17 +406,9 @@ export function startLakeScene(root: HTMLElement, mode: Mode, still: boolean): L
         0.45 * Math.sin(d * 0.61 - t * 1.9 + 4);
       const source = y + Math.sin(d * 0.27 - t * 1.05) * (0.5 + near * 3) * k;
       water.globalAlpha = 0.5 * (1 - smooth((near - 0.12) / 0.86)) * (0.9 + 0.1 * Math.sin(d * 0.42 - t * 1.25 + 0.8));
-      water.drawImage(
-        mirrorEl,
-        0,
-        clamp(source, 0, h - sliver),
-        w,
-        sliver,
-        wave * (0.35 + near * 2.6) * k,
-        y,
-        w,
-        sliver,
-      );
+      const bend = wave * (0.35 + near * 2.6) * k;
+      const from = clamp(source, 0, h - sliver);
+      for (const [x, wide] of shores) water.drawImage(mirrorEl, x, from, wide, sliver, x + bend, y, wide, sliver);
     }
     water.setTransform(k, 0, 0, k, 0, 0);
 
@@ -409,14 +460,14 @@ export function startLakeScene(root: HTMLElement, mode: Mode, still: boolean): L
     water.fillStyle = colour("boat");
     water.save();
     water.globalAlpha = 0.3;
-    water.translate(1042 + Math.sin(t * 1.25) * 0.8, 78 - bob);
+    water.translate(boat + Math.sin(t * 1.25) * 0.8, 78 - bob);
     water.rotate(-rock);
     water.scale(1, -0.8);
     water.fill(hull);
     water.restore();
     water.save();
     water.globalAlpha = 1;
-    water.translate(1042, 58 + bob);
+    water.translate(boat, 58 + bob);
     water.rotate(rock);
     water.fill(hull);
     water.restore();
@@ -469,8 +520,14 @@ export function startLakeScene(root: HTMLElement, mode: Mode, still: boolean): L
 
   // ---- Running it.
 
+  // Clouds, smoke, stars and fireflies are animated in lakeside.css, but keep time with everything else. Left to
+  // themselves they'd have the whole picture drawn again for every frame the screen can show.
+  const small = root.getAnimations({ subtree: true });
+  if (!still) for (const animation of small) animation.pause();
+
   function draw(dt: number) {
     clock += dt;
+    if (dt) for (const animation of small) animation.currentTime = Number(animation.currentTime) + dt * 1000;
     paint();
     moveSun(dt);
     if (!still) direct();
@@ -481,21 +538,24 @@ export function startLakeScene(root: HTMLElement, mode: Mode, still: boolean): L
   let visible = true;
   let frame = 0;
   let last = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
 
   function loop(now: number) {
     // After a pause, carry on from where it was.
     const dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
     last = now;
     draw(dt);
-    if (visible || phase !== "rest" || ramp) frame = requestAnimationFrame(loop);
-    else frame = last = 0;
+    if (visible || phase !== "rest" || ramp) {
+      const pace = phase === "rest" && !ramp && !act?.flock ? QUIET_PACE : PACE;
+      timer = setTimeout(() => (frame = requestAnimationFrame(loop)), 1000 / pace - 12);
+    } else frame = last = 0;
   }
   function wake() {
     if (!still && !frame) frame = requestAnimationFrame(loop);
   }
 
-  loadPicture("dark");
-  loadPicture(day);
+  measure();
+  sun = restingAt(mode);
   draw(0);
   wake();
 
@@ -522,9 +582,9 @@ export function startLakeScene(root: HTMLElement, mode: Mode, still: boolean): L
       if (visible) wake();
     },
     stop() {
+      clearTimeout(timer);
       cancelAnimationFrame(frame);
       resized.disconnect();
-      document.documentElement.style.colorScheme = "";
     },
   };
 }

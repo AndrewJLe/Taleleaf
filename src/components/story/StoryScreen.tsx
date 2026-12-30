@@ -6,8 +6,9 @@ import { arrange, shortName, tell } from "@/lib/story";
 import type { Chapter, Note, Place, Subject } from "@/lib/types";
 import { updateSettings, useSettings } from "@/lib/use-settings";
 import type { GuideState } from "@/lib/use-guide";
+import type { Fact } from "../FactList";
 import { GuideOffer } from "../GuideOffer";
-import { Leaves } from "../Leaves";
+import { Backdrop } from "../Backdrop";
 import { LooksMenu } from "./LooksMenu";
 import { BackArrow, midway, type Pick, type StoryTab } from "./parts";
 import { StoryDetail } from "./StoryDetail";
@@ -16,9 +17,9 @@ import { StoryNotes } from "./StoryNotes";
 import "./story.css";
 
 const TABS: { id: StoryTab; label: string }[] = [
-  { id: "people", label: "People" },
+  { id: "people", label: "Characters" },
   { id: "places", label: "Places" },
-  { id: "story", label: "Story" },
+  { id: "story", label: "Story so far" },
 ];
 
 export interface StoryStart {
@@ -43,7 +44,7 @@ interface Props {
   /** Told what's showing, and its name, so that leaving from it can lead back to it. */
   onShow: (showing: StoryStart, name: string) => void;
   onClose: () => void;
-  onOpenPlace: (place: Place) => void;
+  onOpenFact: (fact: Fact) => void;
   onOpenNote: (note: Note) => void;
   onGoToChapter: (chapter: number) => void;
   onAsk: (question: string) => void;
@@ -142,7 +143,7 @@ export function StoryScreen(props: Props) {
       ref={root}
       role="dialog"
       aria-modal
-      aria-label="People, places and story"
+      aria-label="Story world"
       tabIndex={-1}
       className="fixed inset-0 z-30 flex flex-col bg-shell outline-none"
     >
@@ -187,7 +188,7 @@ export function StoryScreen(props: Props) {
               key={id}
               aria-current={id === tab ? "page" : undefined}
               onClick={() => show(id)}
-              className={`relative px-5.5 font-semibold transition-colors -outline-offset-3 hover:text-leaf ${
+              className={`relative px-5.5 font-semibold whitespace-nowrap max-md:px-2 transition-colors -outline-offset-3 hover:text-leaf ${
                 id === tab
                   ? "text-leaf after:absolute after:inset-x-3.5 after:bottom-0 after:h-[3px] after:rounded-t-[3px] after:bg-leaf"
                   : "text-muted"
@@ -213,7 +214,7 @@ export function StoryScreen(props: Props) {
 
       <div className="relative isolate min-h-0 flex-1 md:px-[clamp(2rem,7.8vw,6.25rem)] md:pt-5.5 md:pb-6.5">
         <div className="absolute inset-0 -z-1 max-md:opacity-50">
-          <Leaves column={860} />
+          <Backdrop column={860} sheet={false} />
         </div>
         <div className="relative mx-auto h-full max-w-[1180px] overflow-hidden md:grid md:grid-cols-[minmax(0,46fr)_minmax(0,54fr)] md:rounded-xl md:border md:border-line md:bg-panel md:shadow-[0_18px_44px_-22px_rgb(10_30_20/0.45)]">
           <StoryList
@@ -264,7 +265,7 @@ export function StoryScreen(props: Props) {
                       show("story");
                       setQuery(name);
                     }}
-                    onOpenPlace={props.onOpenPlace}
+                    onOpenFact={props.onOpenFact}
                     onGoToChapter={props.onGoToChapter}
                     onAsk={props.onAsk}
                     notes={(subject, name) => (

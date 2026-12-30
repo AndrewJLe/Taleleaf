@@ -34,8 +34,8 @@ const shownMode = () => modeFor(read(), deviceDark());
 function show(next: Settings) {
   current = next;
   document.documentElement.dataset.mode = shownMode();
-  document.documentElement.dataset.leaves = next.leaves ? "on" : "off";
-  document.documentElement.dataset.leafMotion = next.leafMotion ? "on" : "off";
+  document.documentElement.dataset.theme = next.theme;
+  document.documentElement.dataset.themeMotion = next.themeMotion ? "on" : "off";
   listeners.forEach((listener) => listener());
 }
 

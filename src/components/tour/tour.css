@@ -1,0 +1,642 @@
+/* The front page's book. Its own colours, for each reading mode: paper, the fold, the page edges and the cover. */
+[data-mode] .tour {
+  --tour-wash: color-mix(in srgb, var(--color-note) 52%, transparent);
+  --tour-paper: #fffffe;
+  --tour-paper2: #fcfcf9;
+  --tour-fold1: #eff0eb;
+  --tour-fold2: #d9dcd4;
+  --tour-fold3: #c5cac1;
+  --tour-edge: #f7f6f0;
+  --tour-edge2: #fdfcf8;
+  --tour-line: #cfcdc0;
+  --tour-cloth1: #2a6b54;
+  --tour-cloth2: #194b39;
+  --tour-shadow: #17352a;
+}
+[data-mode="yellow"] .tour {
+  --tour-paper: #fffdf2;
+  --tour-paper2: #fffae6;
+  --tour-fold1: #f6ecc8;
+  --tour-fold2: #e2d3a0;
+  --tour-fold3: #cfbd85;
+  --tour-edge: #f6ebc6;
+  --tour-edge2: #fff8e0;
+  --tour-line: #d6c68f;
+  --tour-cloth1: #7a641f;
+  --tour-cloth2: #55440c;
+  --tour-shadow: #3d3006;
+}
+[data-mode="sunset"] .tour {
+  --tour-paper: #fffaf6;
+  --tour-paper2: #fff5ed;
+  --tour-fold1: #f8e2d4;
+  --tour-fold2: #e8c6b3;
+  --tour-fold3: #d6ab95;
+  --tour-edge: #f8e4d6;
+  --tour-edge2: #fff3e9;
+  --tour-line: #e0bfac;
+  --tour-cloth1: #a8472c;
+  --tour-cloth2: #7a2813;
+  --tour-shadow: #4a1a0c;
+}
+[data-mode="dark"] .tour {
+  --tour-paper: #212a28;
+  --tour-paper2: #1f2826;
+  --tour-fold1: #1a2220;
+  --tour-fold2: #131a18;
+  --tour-fold3: #0d1211;
+  --tour-edge: #27312e;
+  --tour-edge2: #2d3835;
+  --tour-line: #3d4a46;
+  --tour-cloth1: #2c6150;
+  --tour-cloth2: #1a4034;
+  --tour-shadow: #000000;
+}
+
+.tour {
+  container-type: inline-size;
+  padding: 46px 16px 0;
+}
+.tour-frame {
+  position: relative;
+  width: 1080px;
+  height: 628px;
+  margin-inline: auto;
+  perspective: 4200px;
+}
+.tour-book {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.tour-paper {
+  stop-color: var(--tour-paper);
+}
+.tour-paper2 {
+  stop-color: var(--tour-paper2);
+}
+.tour-fold1 {
+  stop-color: var(--tour-fold1);
+}
+.tour-fold2 {
+  stop-color: var(--tour-fold2);
+}
+.tour-fold3 {
+  stop-color: var(--tour-fold3);
+}
+.tour-cloth1 {
+  stop-color: var(--tour-cloth1);
+}
+.tour-cloth2 {
+  stop-color: var(--tour-cloth2);
+}
+.tour-shadow {
+  fill: var(--tour-shadow);
+  opacity: 0.2;
+}
+.tour-hem {
+  fill: none;
+  stroke: #7fb79f;
+  stroke-opacity: 0.4;
+}
+.tour-ribbon {
+  fill: #c9573f;
+}
+.tour-shade-under {
+  fill: #8f3524;
+  opacity: 0.35;
+}
+.tour-edge {
+  fill: var(--tour-edge);
+  stroke: var(--tour-line);
+  stroke-width: 0.7;
+}
+.tour-edge2 {
+  fill: var(--tour-edge2);
+}
+.tour-outline {
+  stroke: var(--tour-line);
+  stroke-opacity: 0.8;
+  stroke-width: 0.8;
+}
+
+/* What's on the pages. */
+.tour-sizer {
+  display: none;
+}
+.tour-page {
+  position: absolute;
+  top: 0;
+  width: 540px;
+  height: 628px;
+  text-align: left;
+}
+.tour-text {
+  left: 0;
+  padding: 62px 56px 0 62px;
+}
+.tour-guide {
+  left: 540px;
+  padding: 62px 58px 0 60px;
+}
+.tour-words {
+  margin-top: 20px;
+  font-family: var(--font-serif);
+  font-size: 19px;
+  line-height: 1.62;
+}
+.tour-words > div + div {
+  margin-top: 8px;
+}
+.tour-word {
+  opacity: 0.17;
+  transition: opacity 0.45s ease-out;
+}
+[data-mode="dark"] .tour-word {
+  opacity: 0.24;
+}
+.tour-word[data-read],
+[data-mode] .tour-word[data-read] {
+  opacity: 1;
+}
+/* The words something was just learned from, or that a fact being pointed at came from. */
+.tour-word[data-lit] {
+  background: var(--tour-wash);
+  box-shadow: inset 0 -2px var(--color-leaf);
+}
+.tour-anchor {
+  position: relative;
+  display: inline-block;
+}
+.tour-name {
+  border-radius: 3px;
+  background: linear-gradient(var(--color-note), var(--color-note)) 0 55% / 0 78% no-repeat;
+  cursor: help;
+  transition: background-size 0.6s ease-out 0.1s;
+}
+.tour-word[data-read] .tour-name {
+  background-size: 100% 78%;
+}
+.tour-word[data-read] .tour-name:is(:hover, [data-on]) {
+  background-size: 100% 100%;
+}
+.tour-define {
+  display: inline-block;
+  background: radial-gradient(circle, var(--color-leaf) 1.15px, transparent 1.4px) 0 96% / 6px 4px repeat-x;
+  cursor: text;
+}
+.tour-define[data-on],
+.tour-define::selection {
+  background: var(--blue);
+  color: var(--color-ink);
+}
+
+.tour-heading {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+.tour-story {
+  min-height: 128px;
+  margin-top: 8px;
+  font-family: var(--font-serif);
+  font-size: 20px;
+  line-height: 1.5;
+}
+/* Colours each letter as it's typed, then the whole once it's all there. */
+[data-tour-lit="done"],
+[data-tour-lit="typing"] .typed-letter {
+  background: var(--tour-wash);
+}
+.tour-story + .tour-heading {
+  margin-top: 15px;
+}
+.tour-facts {
+  margin-top: 10px;
+}
+.tour-facts > li {
+  display: flex;
+  gap: 13px;
+  min-height: 58px;
+  margin-left: -10px;
+  border-radius: 10px;
+  padding: 3px 10px;
+}
+.tour-facts > li + li {
+  margin-top: 9px;
+}
+.tour-facts > li:not([data-known]) > :is(.tour-initials, div) {
+  opacity: 0;
+}
+.tour-facts > li[data-known][data-typed] > :is(.tour-initials, div) {
+  transition: opacity 0.35s 0.5s;
+}
+.tour-facts > li[data-known]:hover {
+  background: var(--color-tint);
+}
+.tour-fact {
+  font-size: 17px;
+  line-height: 1.4;
+}
+.tour-initials {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--color-note);
+  font-family: var(--font-serif);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--color-ink);
+}
+.tour-initials[data-place] {
+  border-radius: 8px;
+}
+.tour-ask {
+  margin-top: 13px;
+  border-radius: 14px 4px;
+  background: var(--color-tint);
+  padding: 10px 16px 13px;
+  font-size: 17px;
+}
+.tour-met {
+  position: absolute;
+  right: 58px;
+  bottom: 44px;
+  left: 60px;
+  border-top: 1px solid var(--color-line);
+  padding-top: 13px;
+}
+.tour-people {
+  display: flex;
+  gap: 8px 13px;
+  margin-top: 8px;
+}
+.tour-person {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  border-radius: 16px;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: help;
+}
+.tour-person:is(:hover, [aria-expanded="true"]) {
+  color: var(--color-leaf);
+}
+
+/* Cards and the menu for selected words. */
+.tour-beside {
+  position: absolute;
+  top: calc(100% + 9px);
+  left: -10px;
+  z-index: 30;
+  border: 1px solid var(--color-line);
+  border-radius: 14px;
+  background: var(--color-panel);
+  box-shadow:
+    0 18px 44px -14px rgb(10 30 20 / 0.42),
+    0 3px 10px rgb(10 30 20 / 0.1);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.4;
+  color: var(--color-ink);
+  text-align: left;
+  animation: tour-beside 0.16s ease-out;
+}
+.tour-beside[data-above] {
+  top: auto;
+  bottom: calc(100% + 8px);
+}
+@keyframes tour-beside {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+}
+.tour-card {
+  width: 308px;
+  padding: 16px 18px 17px;
+  pointer-events: none;
+}
+.tour-card .tour-initials {
+  width: 40px;
+  height: 40px;
+  font-size: 15px;
+}
+.tour-menu {
+  width: max-content;
+  border-color: var(--color-edge);
+  font-weight: 400;
+  user-select: none;
+}
+.tour-menu > [role="status"] {
+  width: 0;
+  min-width: 100%;
+}
+.tour-off {
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+  white-space: nowrap;
+  opacity: 0.34;
+}
+.tour-look {
+  min-height: 38px;
+  margin-inline: 5px;
+  border-radius: 9px;
+  background: var(--color-leaf);
+  padding-inline: 13px;
+  font-weight: 700;
+  color: var(--color-on-leaf);
+  box-shadow: 0 0 0 4px var(--color-note);
+}
+.tour-look[aria-expanded="true"] {
+  background: var(--color-note);
+  color: var(--color-ink);
+  box-shadow: none;
+}
+
+/* The branch above lets its shadow fall on the page. */
+.tour-shade {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+.tour-shade svg {
+  position: absolute;
+  top: -120px;
+  right: -130px;
+  width: 680px;
+  height: 680px;
+  overflow: visible;
+  filter: blur(9px) grayscale(0.6) brightness(0.55);
+  opacity: 0.08;
+  transform-origin: 50% 0;
+  animation: tour-shade 13s ease-in-out infinite alternate;
+}
+@keyframes tour-shade {
+  from {
+    transform: scaleX(-1) rotate(-1deg);
+  }
+  to {
+    transform: scaleX(-1) rotate(2deg);
+  }
+}
+html[data-theme-motion="off"] .tour-shade svg {
+  animation-play-state: paused;
+}
+
+/* The leaf that carries what was learned across. It moves along at one pace and up and down at another. */
+.tour-leaf {
+  position: absolute;
+  z-index: 18;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  animation: tour-across 0.95s cubic-bezier(0.4, 0.1, 0.3, 1) both;
+}
+.tour-leaf > div {
+  animation: tour-over 0.95s cubic-bezier(0.45, 0.05, 0.4, 1) both;
+}
+.tour-leaf svg {
+  position: absolute;
+  top: -24px;
+  left: -20px;
+  overflow: visible;
+  filter: drop-shadow(0 7px 6px rgb(10 30 20 / 0.22));
+  animation: tour-spin 0.95s ease-in-out both;
+}
+@keyframes tour-across {
+  to {
+    transform: translateX(var(--dx));
+  }
+}
+@keyframes tour-over {
+  42% {
+    transform: translateY(calc(var(--dy) * 0.35 - 62px));
+  }
+  100% {
+    transform: translateY(var(--dy));
+  }
+}
+@keyframes tour-spin {
+  0% {
+    opacity: 0;
+    transform: rotate(-70deg) scale(0.3);
+  }
+  18%,
+  84% {
+    opacity: 1;
+  }
+  50% {
+    transform: rotate(35deg) scale(1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(80deg) scale(0.5);
+  }
+}
+
+/* A page being turned, with the old one on its front and the new one on its back. */
+.tour-turn {
+  position: absolute;
+  top: 0;
+  left: 540px;
+  z-index: 20;
+  width: 540px;
+  height: 628px;
+  transform-origin: 0 50%;
+  transform-style: preserve-3d;
+  animation: tour-turn 0.95s cubic-bezier(0.45, 0.05, 0.35, 1) forwards;
+}
+.tour-turn[data-back] {
+  animation-direction: reverse;
+}
+.tour-turn > div {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+}
+.tour-turn > div + div {
+  transform: rotateY(180deg);
+}
+.tour-turn .tour-page {
+  left: 0;
+}
+@keyframes tour-turn {
+  from {
+    transform: rotateY(0);
+  }
+  to {
+    transform: rotateY(-180deg);
+  }
+}
+
+.tour-controls {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  max-width: 1080px;
+  margin: 50px auto 0;
+  padding-inline: 14px;
+}
+.tour-controls > :last-child {
+  justify-self: end;
+}
+.tour-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 11px;
+  padding-inline: 13px;
+  font-weight: 600;
+  color: var(--color-leaf);
+}
+.tour-button:hover {
+  background: var(--color-tint);
+}
+.tour-button:disabled {
+  background: none;
+  opacity: 0.3;
+}
+.tour-progress {
+  width: 62px;
+  min-height: 44px;
+}
+.tour-progress > span {
+  display: block;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--color-line);
+}
+.tour-progress:hover > span {
+  background: color-mix(in srgb, var(--color-leaf) 30%, var(--color-line));
+}
+.tour-progress > span > span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--color-leaf);
+  transition: width 0.3s linear;
+}
+.tour-keep {
+  animation: tour-beside 0.4s ease-out;
+}
+
+/* Where an open book doesn't fit, it's one page with the guide below it. */
+@container (max-width: 1123.98px) {
+  .tour-frame {
+    width: auto;
+    max-width: 620px;
+    height: auto;
+    overflow: visible;
+    border: 1px solid var(--tour-line);
+    border-radius: 6px 20px;
+    background: var(--tour-paper);
+    box-shadow:
+      0 5px 0 -1px var(--tour-edge),
+      0 5px 0 0 var(--tour-line),
+      0 26px 50px -24px color-mix(in srgb, var(--tour-shadow) 55%, transparent);
+    perspective: none;
+  }
+  .tour-frame > .tour-book,
+  .tour-shade,
+  .tour-turn {
+    display: none;
+  }
+  .tour-page {
+    position: relative;
+    left: 0;
+    width: auto;
+    height: auto;
+    padding: 24px 22px;
+    transition: opacity 0.35s;
+  }
+  .tour-frame[data-turning] > .tour-page {
+    opacity: 0;
+  }
+  .tour-text,
+  .tour-guide {
+    display: grid;
+  }
+  .tour-sizer,
+  .tour-shown {
+    display: block;
+    grid-area: 1 / 1;
+    min-width: 0;
+  }
+  .tour-sizer {
+    visibility: hidden;
+  }
+  .tour-words {
+    margin-top: 14px;
+    font-size: 17.5px;
+  }
+  .tour-guide {
+    border-top: 1px solid var(--tour-line);
+    border-radius: 0 0 6px 20px;
+    background: var(--tour-paper2);
+  }
+  .tour-story {
+    font-size: 18.5px;
+    min-height: 112px;
+  }
+  .tour-facts > li {
+    min-height: 74px;
+  }
+  .tour-ask {
+    margin-bottom: 14px;
+  }
+  .tour-people {
+    flex-wrap: wrap;
+  }
+  .tour-guide > .tour-shown {
+    display: flex;
+    flex-direction: column;
+  }
+  .tour-met {
+    position: static;
+    margin-top: auto;
+  }
+  .tour-card {
+    width: min(308px, calc(100cqw - 60px));
+  }
+  .tour-menu {
+    max-width: calc(100cqw - 48px);
+  }
+  .tour-controls {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    gap: 2px;
+    margin-top: 24px;
+  }
+  .tour-controls > :last-child {
+    justify-self: center;
+  }
+}
+/* The menu's other buttons are only for show, so on a phone a few go. */
+@container (max-width: 479.98px) {
+  .tour-menu .tour-off > .mark-dot:nth-child(n + 4) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tour *,
+  .tour-word {
+    animation: none !important;
+    transition: none !important;
+  }
+}

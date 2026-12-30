@@ -1,7 +1,9 @@
 "use client";
 
 import { type ReactNode, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
-import { COLORS, type Color } from "@/lib/colors";
+import type { Color } from "@/lib/colors";
+import { useTags } from "@/lib/tags";
+import { openTagEditor } from "./TagEditor";
 
 /** The words a menu belongs to: their middle, top and bottom. Null puts it at the bottom of the screen. */
 export type MenuSpot = { middle: number; top: number; bottom: number } | null;
@@ -41,6 +43,9 @@ interface Props {
 export function MarkMenu({ ref, label, at, color, onColor, onPress, children, drawer }: Props) {
   const menu = useRef<HTMLDivElement>(null);
   const space = useKeyboardSpace(at === null);
+  const { all, offered } = useTags();
+  // A highlight can have a colour that's no longer offered.
+  const colors = all.filter((t) => t.on || t.id === color);
   useImperativeHandle(ref, () => menu.current!);
 
   // Below the words, or above when there's no room, and never off the screen. It's as wide as what's in it, so it
@@ -86,12 +91,16 @@ export function MarkMenu({ ref, label, at, color, onColor, onPress, children, dr
       style={space > 0 ? { transform: `translateY(-${space}px)` } : undefined}
     >
       <div className={`flex items-center ${at ? "min-h-13 pr-2 pl-2.5" : "flex-wrap px-2.5 pt-2.5 pb-3"}`}>
-        <div role="group" aria-label="Highlight color" className={`flex ${at ? "" : "w-full justify-around pb-1.5"}`}>
-          {COLORS.map((c) => (
+        <div
+          role="group"
+          aria-label="Highlight color"
+          className={`flex ${at ? "" : `w-full flex-wrap pb-1.5 ${offered.length > 6 ? "" : "justify-around"}`}`}
+        >
+          {colors.map(({ id: c, label }) => (
             <button
               key={c}
-              title={name(c)}
-              aria-label={`Highlight ${c}`}
+              title={label}
+              aria-label={`Highlight ${label.toLowerCase()}`}
               aria-pressed={c === color}
               className={`group flex items-center justify-center ${at ? "h-11 w-9" : "h-12 w-13"}`}
               onClick={() => onColor(c)}
@@ -114,6 +123,16 @@ export function MarkMenu({ ref, label, at, color, onColor, onPress, children, dr
               </span>
             </button>
           ))}
+          <button
+            title="Name or add colors"
+            aria-label="Name or add highlight colors"
+            className={`flex items-center justify-center text-muted hover:text-ink ${at ? "h-11 w-8" : "h-12 w-13"}`}
+            onClick={openTagEditor}
+          >
+            <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden>
+              <path d="M7 1.5v11M1.5 7h11" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+          </button>
         </div>
         {at && <span className="mr-[7px] ml-1.5 h-[26px] w-px shrink-0 bg-line" />}
         <div className={`flex flex-1 items-center ${at ? "" : "flex-wrap"}`}>{children}</div>
@@ -151,8 +170,6 @@ export function MarkAction({
     </button>
   );
 }
-
-const name = (color: Color) => color[0]!.toUpperCase() + color.slice(1);
 
 /** Pressing a box to type in has to move the cursor there. */
 const isField = (target: EventTarget) => target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;

@@ -9,8 +9,9 @@ import { progress } from "@/lib/text";
 import type { Book } from "@/lib/types";
 import { useOpenBook } from "@/lib/use-open-book";
 import { Cover } from "./Cover";
-import { Leaves } from "./Leaves";
+import { Backdrop } from "./Backdrop";
 import { Logo } from "./Logo";
+import { useOnline } from "./Offline";
 import { SettingsMenu } from "./SettingsMenu";
 
 export function Library() {
@@ -34,7 +35,10 @@ export function Library() {
   }
 
   const shelf = [...(books ?? [])].sort((a, b) => (b.lastReadAt ?? b.addedAt) - (a.lastReadAt ?? a.addedAt));
-  const [current, ...others] = shelf;
+  // A finished book only comes first if there's nothing else to read.
+  const current = shelf.find((b) => shelfOf(b) !== "finished") ?? shelf[0];
+  const others = shelf.filter((b) => b !== current);
+  const online = useOnline();
 
   return (
     <div
@@ -48,7 +52,7 @@ export function Library() {
       }}
       onDrop={onDrop}
     >
-      <Leaves column={1010} corner={shelf.length > 0} />
+      <Backdrop column={1010} corner={shelf.length > 0} />
       <div className="mx-auto flex min-h-dvh max-w-5xl flex-col px-5 sm:px-8">
         <header className="flex items-center justify-between gap-4 py-5">
           <Link href="/" className="inline-flex min-h-11 items-center" aria-label="TaleLeaf home">
@@ -83,6 +87,12 @@ export function Library() {
           </div>
         </header>
 
+        {!online && (
+          <p role="status" className="mb-6 rounded-xl bg-notice px-5 py-3">
+            You’re offline. You can still read and take notes. Asking questions and new parts of the guide need a
+            connection.
+          </p>
+        )}
         {error && (
           <p role="alert" className="mb-8 rounded-xl bg-notice px-5 py-4">
             {error}
@@ -113,16 +123,30 @@ export function Library() {
             <CurrentBook book={current} hasFile={files.has(current.id)} onAddFile={() => pick(current)} />
           )}
 
-          {files && others.length > 0 && (
-            <section className="mt-20 border-t border-line pt-10">
-              <h2 className="mb-7 font-serif text-2xl font-medium tracking-tight">Also on your shelf</h2>
-              <ul className="grid grid-cols-2 gap-x-6 gap-y-10 sm:grid-cols-3 md:grid-cols-4">
-                {others.map((book) => (
-                  <ShelfBook key={book.id} book={book} hasFile={files.has(book.id)} onAddFile={() => pick(book)} />
-                ))}
-              </ul>
-            </section>
-          )}
+          {files &&
+            SHELVES.map(({ id, name }) => {
+              const books = others.filter((b) => shelfOf(b) === id);
+              return (
+                books.length > 0 && (
+                  <section key={id} className="mt-16 border-t border-line pt-9">
+                    <h2 className="mb-7 font-serif text-2xl font-medium tracking-tight">
+                      {name}
+                      <span className="ml-2.5 font-sans text-base font-normal text-muted">{books.length}</span>
+                    </h2>
+                    <ul className="grid grid-cols-2 gap-x-6 gap-y-10 sm:grid-cols-3 md:grid-cols-4">
+                      {books.map((book) => (
+                        <ShelfBook
+                          key={book.id}
+                          book={book}
+                          hasFile={files.has(book.id)}
+                          onAddFile={() => pick(book)}
+                        />
+                      ))}
+                    </ul>
+                  </section>
+                )
+              );
+            })}
         </main>
 
         <footer className="flex gap-6 border-t border-line py-3 text-muted">
@@ -136,6 +160,18 @@ export function Library() {
       </div>
     </div>
   );
+}
+
+const SHELVES = [
+  { id: "reading", name: "Reading" },
+  { id: "next", name: "Not started" },
+  { id: "finished", name: "Finished" },
+] as const;
+
+/** Where a book goes, unless the reader has said otherwise. */
+export function shelfOf(book: Book): (typeof SHELVES)[number]["id"] {
+  if (book.finished ?? progress(book.chapterLengths, book.marker) === 1) return "finished";
+  return book.lastReadAt === null ? "next" : "reading";
 }
 
 const COVER = "rounded-md shadow-[0_18px_30px_-16px_rgb(0_0_0/0.45)]";
@@ -173,6 +209,7 @@ function CurrentBook({ book, hasFile, onAddFile }: { book: Book; hasFile: boolea
               Add its file
             </button>
           )}
+          <FinishButton book={book} />
           <RemoveButton book={book} hasFile={hasFile} />
         </div>
       </div>
@@ -206,10 +243,24 @@ function ShelfBook({ book, hasFile, onAddFile }: { book: Book; hasFile: boolean;
           Add its file
         </button>
       )}
-      <span className="-ml-3 text-sm">
+      <span className="-ml-3 flex flex-col items-start text-sm">
+        <FinishButton book={book} />
         <RemoveButton book={book} hasFile={hasFile} />
       </span>
     </li>
+  );
+}
+
+function FinishButton({ book }: { book: Book }) {
+  if (book.lastReadAt === null) return null;
+  const finished = shelfOf(book) === "finished";
+  return (
+    <button
+      className="min-h-11 rounded-lg px-3 text-muted hover:text-ink hover:underline"
+      onClick={() => void db.books.update(book.id, { finished: !finished })}
+    >
+      {finished ? "Reading again" : "Mark as finished"}
+    </button>
   );
 }
 
@@ -259,6 +310,7 @@ function RemoveButton({ book, hasFile }: { book: Book; hasFile: boolean }) {
 
 function progressLabel(book: Book): string {
   if (book.lastReadAt === null) return "Not started";
+  if (book.finished) return "Finished";
   const share = progress(book.chapterLengths, book.marker);
   return share === 1 ? "Finished" : `${Math.min(99, Math.round(share * 100))}% read`;
 }

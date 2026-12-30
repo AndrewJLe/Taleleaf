@@ -28,9 +28,11 @@ interface Props extends Pick<TidyUpProps, "book" | "chapters" | "marker" | "guid
   /** Shows a note on its page, or another of its highlights. */
   onOpenNote: (note: Note, at?: Source) => void;
   activeId: string | null;
+  /** Opens every note on a page of its own. */
+  onNotebook: () => void;
 }
 
-export function NotesPanel({ open, notes, chapterTitle, onAdd, onOpenNote, activeId, ...tidying }: Props) {
+export function NotesPanel({ open, notes, chapterTitle, onAdd, onOpenNote, activeId, onNotebook, ...tidying }: Props) {
   const [text, setText] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
   /** The last change that can be undone, numbered so that a new one starts afresh. */
@@ -100,6 +102,18 @@ export function NotesPanel({ open, notes, chapterTitle, onAdd, onOpenNote, activ
 
   return (
     <div>
+      <button className="btn-soft mb-4 w-full" onClick={onNotebook}>
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden>
+          <path
+            d="M4 1.5h10.5v15H4zM1.8 5H6M1.8 9H6M1.8 13H6M8.5 5.5H12M8.5 8.5H12"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+        Open notebook
+      </button>
       <form onSubmit={add}>
         <label htmlFor="new-note" className="mb-1.5 block font-semibold">
           New note

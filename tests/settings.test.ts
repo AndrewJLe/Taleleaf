@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, it } from "vitest";
-import { COLORS } from "@/lib/colors";
+import { ALL_COLORS } from "@/lib/colors";
 import { DEFAULTS, modeFor, MODES, parseSettings, pickMode, type Settings } from "@/lib/settings";
 
 it("keeps valid settings and replaces anything else with the default", () => {
@@ -19,8 +19,8 @@ it("keeps valid settings and replaces anything else with the default", () => {
     turnMotion: false,
     focus: true,
     numbers: "words",
-    leaves: false,
-    leafMotion: false,
+    theme: "village",
+    themeMotion: false,
     peopleOrder: "az",
     placeOrder: "recent",
     noteOrder: "mine",
@@ -30,6 +30,14 @@ it("keeps valid settings and replaces anything else with the default", () => {
   expect(parseSettings(JSON.stringify(wrong))).toEqual(DEFAULTS);
   expect(parseSettings('{"size":99,"lineSpacing":0,"letterSpacing":-1,"leaves":1}')).toEqual(DEFAULTS);
   for (const bad of [null, "", "null", "{oops", "[]"]) expect(parseSettings(bad)).toEqual(DEFAULTS);
+});
+
+it("understands leaves turned off before there were themes", () => {
+  expect(parseSettings('{"leaves":false}').theme).toBe("plain");
+  expect(parseSettings('{"leaves":true}').theme).toBe("leaves");
+  expect(parseSettings('{"leaves":false,"theme":"village"}').theme).toBe("village");
+  expect(parseSettings('{"leafMotion":false}').themeMotion).toBe(false);
+  expect(parseSettings('{"leafMotion":false,"themeMotion":true}').themeMotion).toBe(true);
 });
 
 it("goes dark with the device, until a mode is picked that goes against it", () => {
@@ -89,7 +97,7 @@ it("keeps text readable in every mode", async () => {
     check("ink", "note", 7);
     // Highlights: the words on each colour, and the line and dot that tell the colours apart.
     const block = css.slice(start, css.indexOf("}", start)) + css.slice(css.indexOf(":root,"));
-    for (const color of COLORS) {
+    for (const color of ALL_COLORS) {
       const find = (name: string) => block.match(new RegExp(`--${name}: (#[0-9a-f]{6})`))![1]!;
       const [back, line] = [find(color), find(`${color}-line`)];
       if (contrast(c.ink!, back) < 7) faint.push(`${mode}: ink on ${color}`);

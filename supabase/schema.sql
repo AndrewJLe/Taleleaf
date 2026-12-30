@@ -1,12 +1,12 @@
 -- TaleLeaf's database. Paste all of this into the Supabase SQL editor and run it once.
 -- Running it again is safe, and keeps everyone's data.
 --
--- One table holds everything that syncs: a book's details and place, a note, or a
--- part of a story guide. Book files and AI keys are never stored here.
+-- One table holds everything that syncs: a book's details and place, a note, a bookmark, a
+-- word that was looked up, the name of a highlight colour, or a part of a story guide. Book files and AI keys are never stored here.
 
 create table if not exists public.items (
   user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
-  kind text not null check (kind in ('book', 'note', 'guide')),
+  kind text not null,
   id text not null check (char_length(id) between 1 and 200),
   -- Null once deleted, so that other devices find out.
   data jsonb check (octet_length(data::text) <= 200000),
@@ -16,6 +16,11 @@ create table if not exists public.items (
   seq bigint not null,
   primary key (user_id, kind, id)
 );
+
+-- Kept apart from the table, so that running this again brings an older one up to date.
+alter table public.items drop constraint if exists items_kind_check;
+alter table public.items add constraint items_kind_check
+  check (kind in ('book', 'note', 'guide', 'bookmark', 'word', 'tag'));
 
 create index if not exists items_by_seq on public.items (user_id, seq);
 create sequence if not exists public.items_seq;

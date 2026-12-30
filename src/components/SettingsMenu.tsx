@@ -4,7 +4,7 @@ import { useAccount } from "@/lib/account";
 import { useConnection } from "@/lib/ai/connection";
 import { openAccount, SyncStatus } from "./AccountSettings";
 import { openAiSettings } from "./AiSettings";
-import { BackgroundField, ModeField } from "./settings/fields";
+import { ThemeField, ModeField } from "./settings/fields";
 
 /** The cog and its panel. While reading, how things look is in ReadingSettings instead. */
 export function SettingsMenu({ reading = false }: { reading?: boolean }) {
@@ -39,7 +39,7 @@ export function SettingsMenu({ reading = false }: { reading?: boolean }) {
         {!reading && (
           <div className="mb-5 space-y-5 border-b border-line pb-4">
             <ModeField />
-            <BackgroundField />
+            <ThemeField />
           </div>
         )}
 

@@ -4,6 +4,10 @@ import type { Order } from "./story";
 export const MODES = ["light", "yellow", "sunset", "dark"] as const;
 export type Mode = (typeof MODES)[number];
 
+/** What's behind the page: branches and falling leaves, a village by a lake, or nothing. More can be added here. */
+export const THEMES = ["leaves", "village", "plain"] as const;
+export type Theme = (typeof THEMES)[number];
+
 /** Fonts to read in. Each is only downloaded once it's shown. */
 export const FONTS = {
   literata: { name: "Literata", family: '"Literata Variable", Georgia, serif' },
@@ -44,10 +48,10 @@ export interface Settings extends Record<Scale, number> {
   focus: boolean;
   /** How chapter numbers are written. */
   numbers: Numbers;
-  /** Whether branches show at the edges of pages. */
-  leaves: boolean;
-  /** Whether those branches sway and let leaves fall. */
-  leafMotion: boolean;
+  /** What's behind the page. */
+  theme: Theme;
+  /** Whether that moves. */
+  themeMotion: boolean;
   /** How people and places are listed. */
   peopleOrder: Order;
   placeOrder: Order;
@@ -76,8 +80,8 @@ export const DEFAULTS: Settings = {
   turnMotion: true,
   focus: false,
   numbers: "roman",
-  leaves: true,
-  leafMotion: true,
+  theme: "leaves",
+  themeMotion: true,
   peopleOrder: "az",
   placeOrder: "az",
   noteOrder: "book",
@@ -98,7 +102,7 @@ export function parseSettings(saved: string | null): Settings {
   }
   const one = <K extends keyof Settings>(key: K, choices: readonly Settings[K][]) =>
     choices.find((choice) => choice === value[key]) ?? DEFAULTS[key];
-  const flag = (key: "matchDevice" | "turnMotion" | "focus" | "leaves" | "leafMotion") => one(key, [true, false]);
+  const flag = (key: "matchDevice" | "turnMotion" | "focus") => one(key, [true, false]);
   const scale = (key: Scale, given = value[key]) => {
     const { least, most } = SCALES[key];
     return typeof given === "number" && given >= least && given <= most ? given : DEFAULTS[key];
@@ -118,8 +122,10 @@ export function parseSettings(saved: string | null): Settings {
     turnMotion: flag("turnMotion"),
     focus: flag("focus"),
     numbers: one("numbers", NUMBERS),
-    leaves: flag("leaves"),
-    leafMotion: flag("leafMotion"),
+    // There used to be only the leaves, which could be turned off.
+    theme: value.theme === undefined && value.leaves === false ? "plain" : one("theme", THEMES),
+    themeMotion:
+      value.themeMotion === undefined && value.leafMotion === false ? false : one("themeMotion", [true, false]),
     peopleOrder: one("peopleOrder", ORDERS),
     placeOrder: one("placeOrder", ORDERS),
     noteOrder: one("noteOrder", NOTE_ORDERS),
@@ -140,5 +146,5 @@ export function pickMode({ matchDevice }: Pick<Settings, "matchDevice">, mode: M
 
 export const DEVICE_DARK = "(prefers-color-scheme: dark)";
 
-/** Runs before the page is first drawn, so a dark page never flashes white and leaves never flash by. */
-export const SETTINGS_SCRIPT = `try{var s=JSON.parse(localStorage.getItem(${JSON.stringify(SETTINGS_KEY)}))||{},h=document.documentElement;m=${JSON.stringify(MODES)}.includes(s.mode)?s.mode:"${DEFAULTS.mode}";if(s.matchDevice===true)m=matchMedia("${DEVICE_DARK}").matches?"dark":m==="dark"?"light":m;h.dataset.mode=m;if(s.leaves===false)h.dataset.leaves="off";if(s.leafMotion===false)h.dataset.leafMotion="off"}catch(e){}`;
+/** Runs before the page is first drawn, so a dark page never flashes white and the wrong background never shows. */
+export const SETTINGS_SCRIPT = `try{var s=JSON.parse(localStorage.getItem(${JSON.stringify(SETTINGS_KEY)}))||{},h=document.documentElement;m=${JSON.stringify(MODES)}.includes(s.mode)?s.mode:"${DEFAULTS.mode}";if(s.matchDevice===true)m=matchMedia("${DEVICE_DARK}").matches?"dark":m==="dark"?"light":m;h.dataset.mode=m;h.dataset.theme=${JSON.stringify(THEMES)}.includes(s.theme)?s.theme:s.leaves===false?"plain":"${DEFAULTS.theme}";if((s.themeMotion??s.leafMotion)===false)h.dataset.themeMotion="off"}catch(e){}`;

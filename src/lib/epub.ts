@@ -1,5 +1,6 @@
 import JSZip from "jszip";
-import type { Block, Chapter, Mark, ParsedBook } from "./types";
+import { blockStarts, chapterLength } from "./text";
+import type { Block, Chapter, Footnote, Mark, ParsedBook, Picture } from "./types";
 
 /** An error whose message is written for the reader and safe to show. */
 export class BookError extends Error {}
@@ -9,18 +10,7 @@ const MAX_BYTES = 100 * 1024 * 1024;
 /** Pages that are packaging rather than story. */
 const SKIPPED_PAGES = /\b(cover|titlepage|halftitlepage|halftitle|imprint|colophon|copyright-page|toc|landmarks|loi)\b/;
 
-const SKIPPED_ELEMENTS = new Set([
-  "script",
-  "style",
-  "head",
-  "svg",
-  "img",
-  "math",
-  "audio",
-  "video",
-  "nav",
-  "template",
-]);
+const SKIPPED_ELEMENTS = new Set(["script", "style", "head", "math", "audio", "video", "nav", "template"]);
 
 const BLOCK_ELEMENTS = new Set([
   "address",
@@ -105,12 +95,23 @@ export async function parseEpub(file: Blob): Promise<ParsedBook> {
     manifest.get(ncxId)?.path,
   );
 
-  const chapters: Chapter[] = [];
+  const chapters: Draft[] = [];
+  const targets = new Map<string, string>();
   for (const path of pages) {
     const page = await readPage(zip, path);
     if (!page) continue;
     const entries = toc.filter((entry) => entry.path === path);
-    appendPage(chapters, page, entries);
+    appendPage(chapters, page, entries, path);
+  }
+  // Notes are often kept in a file of their own, which isn't always one of the book's pages.
+  const wanted = new Set(chapters.flatMap((c) => c.links.map((l) => l.path)));
+  for (const path of wanted) {
+    const page = await readPage(zip, path);
+    if (!page) continue;
+    for (const { fragment } of chapters.flatMap((c) => c.links).filter((l) => l.path === path)) {
+      const text = noteText(page, fragment);
+      if (text) targets.set(`${path}#${fragment}`, text);
+    }
   }
 
   const story = chapters.filter((chapter) => chapter.blocks.length > 0);
@@ -124,12 +125,92 @@ export async function parseEpub(file: Blob): Promise<ParsedBook> {
       .slice(0, 3)
       .join(", "),
     cover: await readCover(zip, opf, manifest),
-    chapters: story,
+    chapters: story.map(({ title, blocks }) => ({ title, blocks })),
+    ...(await readExtras(zip, chapters, targets, manifest)),
   };
 }
 
+/** A chapter being put together, with what it has besides words. Each is before the block at `block`. */
+interface Draft extends Chapter {
+  images: { block: number; path: string; alt: string }[];
+  links: { block: number; start: number; end: number; mark: string; path: string; fragment: string }[];
+}
+
+/** Anything smaller is an ornament between scenes, or a letter that starts a chapter. In pixels. */
+const SMALLEST = 120;
+const LONGEST_NOTE = 4000;
+
+/** What a link's note says. Null if it doesn't lead to one. */
+function noteText(page: Document, fragment: string): string | null {
+  const target = [...page.querySelectorAll("[id]")].find((el) => el.getAttribute("id") === fragment);
+  if (!target) return null;
+  // Often the id is on the note's own number, with the words after it.
+  const el = clean(target.textContent).length < 6 ? (target.closest("li, p, aside, dd, div") ?? target) : target;
+  const text = clean(el.textContent)
+    .replace(/\s*[↩↵⏎]\uFE0E?\s*$/u, "")
+    .replace(/^[[(]?(\d{1,4}|[*†‡§])[\]).:]?\s+/, "");
+  return text && text.length <= LONGEST_NOTE ? text : null;
+}
+
+/** Finds where the pictures and footnotes go, as places in the finished book. */
+async function readExtras(
+  zip: JSZip,
+  chapters: Draft[],
+  notes: Map<string, string>,
+  manifest: Map<string, { path: string; type: string }>,
+): Promise<Pick<ParsedBook, "extras" | "images">> {
+  const images = new Map<string, Blob>();
+  const pictures: Picture[] = [];
+  const footnotes: Footnote[] = [];
+  const types = new Map([...manifest.values()].map((item) => [item.path, item.type]));
+  let index = 0;
+  /** Pictures from pages with no words, such as a map at the front. They go before the next chapter. */
+  let waiting: Draft["images"] = [];
+  for (const chapter of chapters) {
+    if (chapter.blocks.length === 0) {
+      waiting.push(...chapter.images);
+      continue;
+    }
+    const starts = blockStarts(chapter.blocks);
+    const end = chapterLength(chapter);
+    for (const image of [...waiting.map((w) => ({ ...w, block: 0 })), ...chapter.images]) {
+      const type = types.get(image.path) ?? "";
+      const data = /^image\/(jpeg|png|gif|webp|avif)$/.test(type) && (await zip.file(image.path)?.async("arraybuffer"));
+      if (!data) continue;
+      const blob = new Blob([data], { type });
+      const size = await sizeOf(blob);
+      if (!size || Math.max(size.width, size.height) < SMALLEST) continue;
+      const id = `${pictures.length}`;
+      images.set(id, blob);
+      pictures.push({ id, chapter: index, at: starts[image.block] ?? end, ...size, alt: image.alt });
+    }
+    waiting = [];
+    for (const { block, start, end, mark, path, fragment } of chapter.links) {
+      const text = notes.get(`${path}#${fragment}`);
+      const from = starts[block];
+      // A link back to the text isn't a note, and neither is one to a whole chapter.
+      if (text && from !== undefined)
+        footnotes.push({ chapter: index, start: from + start, end: from + end, mark, text });
+    }
+    index++;
+  }
+  return { extras: { pictures, footnotes }, images };
+}
+
+async function sizeOf(image: Blob): Promise<{ width: number; height: number } | null> {
+  if (typeof createImageBitmap === "undefined") return null;
+  try {
+    const bitmap = await createImageBitmap(image);
+    const { width, height } = bitmap;
+    bitmap.close();
+    return { width, height };
+  } catch {
+    return null;
+  }
+}
+
 /** Adds one file's text, starting a new chapter wherever the contents list says one begins. */
-function appendPage(chapters: Chapter[], page: Document, entries: TocEntry[]) {
+function appendPage(chapters: Draft[], page: Document, entries: TocEntry[], path: string) {
   const body = all(page, "body")[0];
   if (!body || isPackaging(body)) return;
 
@@ -138,7 +219,8 @@ function appendPage(chapters: Chapter[], page: Document, entries: TocEntry[]) {
 
   // A file that the contents list doesn't mention carries on the chapter before it.
   const last = chapters.at(-1);
-  let current: Chapter = entries.length === 0 && last ? last : { title: opening?.title ?? "", blocks: [] };
+  const started = (title: string): Draft => ({ title, blocks: [], images: [], links: [] });
+  let current = entries.length === 0 && last ? last : started(opening?.title ?? "");
   if (current !== last) chapters.push(current);
 
   readBlocks(
@@ -150,9 +232,15 @@ function appendPage(chapters: Chapter[], page: Document, entries: TocEntry[]) {
       if (current.blocks.length === 0) {
         current.title = title;
       } else {
-        current = { title, blocks: [] };
+        current = started(title);
         chapters.push(current);
       }
+    },
+    {
+      onImage: (href, alt) => {
+        current.images.push({ block: current.blocks.length, path: resolvePath(path, href).path, alt });
+      },
+      onLink: (link) => current.links.push({ ...link, block: current.blocks.length, ...resolvePath(path, link.href) }),
     },
   );
 
@@ -161,7 +249,21 @@ function appendPage(chapters: Chapter[], page: Document, entries: TocEntry[]) {
   }
 }
 
-function readBlocks(root: Element, onBlock: (block: Block) => void, onId: (id: string) => void) {
+interface Finds {
+  onImage: (href: string, alt: string) => void;
+  /** A footnote's mark. It's told of before the block it's in. */
+  onLink: (link: { start: number; end: number; mark: string; href: string }) => void;
+}
+
+/** What the mark of a footnote looks like, where a book doesn't say that it is one. */
+const MARK = /^[[(]?(\d{1,4}|[a-z]|[*†‡§]{1,3})[\])]?$/;
+
+function readBlocks(
+  root: Element,
+  onBlock: (block: Block) => void,
+  onId: (id: string) => void,
+  { onImage, onLink }: Finds,
+) {
   let text = "";
   let marks: Mark[] = [];
   let heading = false;
@@ -191,7 +293,25 @@ function readBlocks(root: Element, onBlock: (block: Block) => void, onId: (id: s
     const el = node as Element;
     const name = el.localName.toLowerCase();
     const type = epubType(el);
-    if (SKIPPED_ELEMENTS.has(name) || /\bnoteref\b/.test(type)) return;
+    const href = el.getAttribute("href") ?? "";
+    if (/\bnoteref\b/.test(type)) {
+      const at = text.trimEnd().length;
+      if (href.includes("#")) onLink({ start: at, end: at, mark: clean(el.textContent) || "*", href });
+      return;
+    }
+    if (name === "img" || name === "image") {
+      // Older books wrap a full-page picture in an svg.
+      const src = el.getAttribute("src") ?? el.getAttributeNS("http://www.w3.org/1999/xlink", "href") ?? href;
+      const alt = clean(el.getAttribute("alt"));
+      if (src) onImage(src, /^(image|cover|picture|\[?image\]?)$/i.test(alt) ? "" : alt);
+      return;
+    }
+    if (SKIPPED_ELEMENTS.has(name)) return;
+    // The words inside a drawing are labels on it.
+    if (name === "svg") {
+      all(el, "image").forEach(visit);
+      return;
+    }
 
     const id = el.getAttribute("id");
     const isBlock = BLOCK_ELEMENTS.has(name);
@@ -211,6 +331,9 @@ function readBlocks(root: Element, onBlock: (block: Block) => void, onId: (id: s
     const kind =
       name === "i" || name === "em" || name === "cite" ? "em" : name === "b" || name === "strong" ? "strong" : null;
     if (kind && text.length > start) marks.push({ start, end: text.length, kind });
+    if (name === "a" && href.includes("#") && MARK.test(text.slice(start).trim())) {
+      onLink({ start, end: text.length, mark: text.slice(start).trim(), href });
+    }
 
     if (isBlock) flush();
     heading = wasHeading;

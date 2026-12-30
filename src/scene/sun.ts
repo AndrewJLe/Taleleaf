@@ -25,24 +25,20 @@ export const SUNS: Record<Mode, Look> = {
 /** Just behind the hills, in the drawing's units. */
 export const HORIZON = 545;
 
-/** The page widths at which the words leave the sun less room. */
-export const LAYOUTS = { phone: 640, tablet: 900 };
-
 /**
- * Where the sun rests for a page this wide, and how much smaller it is there. `down` is how far down the
- * sky from the top of the page to the horizon. At sunset it's `units` down the drawing instead, as it
- * sits half behind a hill. On a phone it's `px` from the top, in the gap between the words and the hills.
+ * Where the sun rests, across a page this wide and down the drawing. It keeps to the middle of the space beside the
+ * column of words. `down` is how far down the sky from the top of the page to the horizon. At sunset it's `units` down
+ * the drawing instead, as it sits half behind a hill.
  */
-export function resting(mode: Mode, width: number): { x: number; scale: number } & Place {
+export function resting(
+  mode: Mode,
+  width: number,
+  column: number,
+): { x: number } & ({ units: number } | { down: number }) {
   const { x, y } = SUNS[mode];
-  if (width < LAYOUTS.phone) {
-    if (mode === "sunset") return { x: 0.2, scale: 0.8, units: y };
-    return { x: 0.22, scale: 0.7, px: mode === "yellow" ? 488 : 476 };
-  }
-  const place = mode === "sunset" ? { units: y } : { down: y / HORIZON };
-  return width < LAYOUTS.tablet ? { x: 0.075, scale: 0.75, ...place } : { x, scale: 1, ...place };
+  const middle = (width - column) / 4 / width;
+  return { x: middle > 0.03 ? Math.min(x, middle) : x, ...(mode === "sunset" ? { units: y } : { down: y / HORIZON }) };
 }
-type Place = { units: number } | { down: number } | { px: number };
 
 /** How far the glow reaches from the middle, in sizes of the sun. */
 export const reach = (look: Look) => 0.5 + look.spread * 1.7;

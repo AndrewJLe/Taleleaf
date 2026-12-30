@@ -3,7 +3,21 @@ import { newId } from "./browser";
 import { fingerprint } from "./hash";
 import type { SyncState } from "./sync";
 import { chapterLength } from "./text";
-import type { Asked, Book, BookCover, BookText, GuidePart, Note, ParsedBook, Place, Tidy } from "./types";
+import type {
+  Asked,
+  Book,
+  BookCover,
+  Bookmark,
+  BookText,
+  GuidePart,
+  Note,
+  ParsedBook,
+  PictureFile,
+  Place,
+  Tag,
+  Tidy,
+  Word,
+} from "./types";
 
 /**
  * A book's id. The same file gives the same id on every device. Chapter lengths tell
@@ -22,6 +36,10 @@ export class TaleLeafDB extends Dexie {
   guide!: EntityTable<GuidePart, "id">;
   asked!: EntityTable<Asked, "id">;
   tidy!: EntityTable<Tidy, "bookId">;
+  bookmarks!: EntityTable<Bookmark, "id">;
+  words!: EntityTable<Word, "id">;
+  tags!: EntityTable<Tag, "id">;
+  pictures!: EntityTable<PictureFile, "id">;
   synced!: EntityTable<SyncState, "key">;
   meta!: EntityTable<{ key: string; value: string | number }, "key">;
 
@@ -69,13 +87,26 @@ export class TaleLeafDB extends Dexie {
           }
         }
       });
+    this.version(9).stores({
+      bookmarks: "id, bookId",
+      words: "id, bookId",
+      tags: "id",
+      pictures: "id, bookId",
+    });
+  }
+
+  /** The tables that hold anything about a book. */
+  get aboutBooks() {
+    const { books, texts, covers, notes, guide, asked, tidy, bookmarks, words, pictures } = this;
+    return [books, texts, covers, notes, guide, asked, tidy, bookmarks, words, pictures];
   }
 
   /** Removes a book and everything about it. Call it inside a transaction. */
   async forget(bookId: string) {
     await this.books.delete(bookId);
     for (const table of [this.texts, this.covers, this.tidy]) await table.delete(bookId);
-    for (const table of [this.notes, this.guide, this.asked]) await table.where("bookId").equals(bookId).delete();
+    for (const table of [this.notes, this.guide, this.asked, this.bookmarks, this.words, this.pictures])
+      await table.where("bookId").equals(bookId).delete();
   }
 }
 
@@ -94,11 +125,11 @@ export async function addNote(note: Omit<Note, "id" | "createdAt">): Promise<Not
 export async function addBook(parsed: ParsedBook): Promise<string>;
 export async function addBook(parsed: ParsedBook, expected?: string): Promise<string | null>;
 export async function addBook(parsed: ParsedBook, expected?: string): Promise<string | null> {
-  const { title, author, cover, chapters } = parsed;
+  const { title, author, cover, chapters, extras, images } = parsed;
   const chapterLengths = chapters.map(chapterLength);
   const id = bookKey({ title, author, chapterLengths });
   if (expected && id !== expected) return null;
-  return db.transaction("rw", db.books, db.texts, db.covers, async () => {
+  return db.transaction("rw", db.books, db.texts, db.covers, db.pictures, async () => {
     if (!(await db.books.get(id))) {
       const start = { chapter: 0, offset: 0 };
       await db.books.add({
@@ -112,8 +143,16 @@ export async function addBook(parsed: ParsedBook, expected?: string): Promise<st
         lastReadAt: null,
       });
     }
-    if (!(await db.texts.get(id))) {
-      await db.texts.add({ bookId: id, chapters });
+    const text = await db.texts.get(id);
+    // Adding the file again is how a book from before pictures were kept gets them.
+    if (extras && !text?.extras) {
+      await db.pictures.bulkPut(
+        [...(images ?? [])].map(([name, image]) => ({ id: `${id}:${name}`, bookId: id, image })),
+      );
+      if (text) await db.texts.update(id, { extras });
+    }
+    if (!text) {
+      await db.texts.add({ bookId: id, chapters, extras });
       if (cover) await db.covers.put({ bookId: id, image: cover });
     }
     return id;
@@ -130,14 +169,13 @@ export async function saveReading(
 
 /** Removes a book, with its notes and guide. Someone with an account loses them on every device. */
 export async function removeBook(bookId: string): Promise<void> {
-  await db.transaction("rw", [db.books, db.texts, db.covers, db.notes, db.guide, db.asked, db.tidy], () =>
-    db.forget(bookId),
-  );
+  await db.transaction("rw", db.aboutBooks, () => db.forget(bookId));
 }
 
 /** Removes only a book's file, to save space. Its place, notes and guide stay. */
 export async function removeFile(bookId: string): Promise<void> {
-  await db.transaction("rw", db.texts, db.covers, async () => {
+  await db.transaction("rw", db.texts, db.covers, db.pictures, async () => {
+    await db.pictures.where("bookId").equals(bookId).delete();
     await db.texts.delete(bookId);
     await db.covers.delete(bookId);
   });

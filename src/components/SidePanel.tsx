@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
 
-export type Tab = "guide" | "ask" | "notes";
+export type Tab = "guide" | "ask" | "notes" | "search";
 export const TABS: { id: Tab; label: string }[] = [
   { id: "guide", label: "Guide" },
   { id: "ask", label: "Ask" },
   { id: "notes", label: "Notes" },
+  { id: "search", label: "Search" },
 ];
 
 interface Props {
@@ -14,13 +15,14 @@ interface Props {
   guide: ReactNode;
   ask: ReactNode;
   notes: ReactNode;
+  search: ReactNode;
 }
 
 /** The panel beside the page. All tabs stay loaded, so a half-written note isn't lost. */
 export function SidePanel({ tab, onTab, onClose, ...content }: Props) {
   return (
     <aside
-      aria-label="Guide, questions and notes"
+      aria-label="Guide, questions, notes and search"
       hidden={!tab}
       className="absolute inset-0 z-10 flex flex-col bg-panel max-sm:bottom-14 [[hidden]]:hidden lg:static lg:w-[380px] lg:shrink-0 lg:border-l lg:border-line"
     >
@@ -29,7 +31,7 @@ export function SidePanel({ tab, onTab, onClose, ...content }: Props) {
         <h2 className="flex min-h-14 items-center text-lg font-semibold sm:hidden">
           {TABS.find((t) => t.id === tab)?.label}
         </h2>
-        <div className="flex gap-5 max-sm:hidden">
+        <div className="flex gap-4.5 max-sm:hidden">
           {TABS.map(({ id, label }) => (
             <button
               key={id}

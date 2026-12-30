@@ -17,6 +17,8 @@ import { headers } from "next/headers";
 import type { ReactNode } from "react";
 import { AccountSettings } from "@/components/AccountSettings";
 import { AiSettings } from "@/components/AiSettings";
+import { Offline } from "@/components/Offline";
+import { TagEditorHost } from "@/components/TagEditor";
 import { DEFAULTS, SETTINGS_SCRIPT } from "@/lib/settings";
 import "./globals.css";
 
@@ -29,14 +31,16 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   // Set in proxy.ts. Without it, the browser refuses to run a script.
   const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
-    // The script below may change data-mode before React starts, which is expected.
-    <html lang="en" data-mode={DEFAULTS.mode} suppressHydrationWarning>
+    // The script below may change these before React starts, which is expected.
+    <html lang="en" data-mode={DEFAULTS.mode} data-theme={DEFAULTS.theme} suppressHydrationWarning>
       <head>
         {/* Browsers hide the nonce from React, which would otherwise complain. */}
         <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: SETTINGS_SCRIPT }} />
       </head>
       <body className="font-sans antialiased">
         {children}
+        <Offline />
+        <TagEditorHost />
         <AiSettings />
         <AccountSettings />
       </body>

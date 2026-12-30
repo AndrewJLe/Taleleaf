@@ -57,13 +57,13 @@ export function ModeIcon({ mode }: { mode: Mode }) {
 export function ModePicker() {
   const current = useMode();
   return (
-    <fieldset className="flex gap-0.5 rounded-full bg-(--lk-pill) p-[3px]">
+    <fieldset className="flex gap-0.5 rounded-full bg-shell p-[3px]">
       <legend className="sr-only">Reading mode</legend>
       {MODES.map((mode) => (
         <label
           key={mode}
           title={MODE_NAMES[mode]}
-          className="grid size-9 cursor-pointer place-items-center rounded-full transition-colors duration-300 has-checked:bg-(--lk-chip) has-focus-visible:outline-3 has-focus-visible:outline-[#e0a100] sm:size-[42px]"
+          className="grid size-9 cursor-pointer place-items-center rounded-full transition-colors duration-300 has-checked:bg-panel has-focus-visible:outline-3 has-focus-visible:outline-[#e0a100] sm:size-[42px]"
         >
           <input
             type="radio"

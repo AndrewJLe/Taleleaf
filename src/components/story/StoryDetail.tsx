@@ -60,6 +60,7 @@ interface Props {
 /** Everything known about whoever or whatever has been chosen. */
 export function StoryDetail(props: Props) {
   const { tab, id } = props.pick;
+  if (tab === "web") return null;
   if (tab === "story") return <ChapterPage {...props} index={Number(id)} />;
   const entry = (tab === "people" ? props.told.people : props.told.places).find((e) => e.id === id);
   return entry ? <EntryPage {...props} entry={entry} /> : null;

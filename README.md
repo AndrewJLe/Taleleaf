@@ -34,7 +34,7 @@ the words in the book that it came from.
 
 Open **Story world**. Every person and place has a page: who they are, where they were last seen, which chapters they're in and who they're
 connected to, as a list or as a web that also shows how those people know each other. You can also follow one person through
-the whole story so far.
+the whole story so far. Or open **Web** to see everyone you've met in one picture, and choose anyone to pick out their connections.
 
 <img src="docs/images/people.webp" alt="The People page, showing what you know about Dr. Mortimer" width="820">
 
@@ -102,9 +102,7 @@ Before the guide reads each chapter, TaleLeaf asks first and shows roughly what 
 Because books live in your browser, clearing its data removes them. Keep your original files. The
 [privacy page](https://taleleaf-20.vercel.app/privacy) has the details.
 
-## What we're working on
-
-- **A web of the whole story:** see how everyone is linked at once, not only one person's connections
+## Feedback
 
 Found a problem or have an idea? [Open an issue](https://github.com/AndrewJLe/Taleleaf/issues).
 

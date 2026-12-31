@@ -1078,6 +1078,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
           >
             <Backdrop column={width + 50} quiet banded={phone} />
             <ReadingSpring
+              covered={covered}
               // The controls at the bottom are wider than narrow text. In focus mode their bar passes behind him.
               column={Math.max(width, lost && !strip ? 900 : 720)}
               page={`${place.chapter}:${page}`}
@@ -1255,7 +1256,12 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
             )}
 
             {phone && (
-              <ReadingLedge page={`${place.chapter}:${page}`} onPointerDown={onPointerDown} onClick={onTap} />
+              <ReadingLedge
+                page={`${place.chapter}:${page}`}
+                covered={covered}
+                onPointerDown={onPointerDown}
+                onClick={onTap}
+              />
             )}
 
             {done && (

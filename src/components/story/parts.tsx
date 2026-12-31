@@ -1,6 +1,11 @@
 import type { ReactNode } from "react";
 
-export type StoryTab = "people" | "places" | "story";
+export type StoryTab = "people" | "places" | "story" | "web";
+/** The tabs that are a list with a page for whatever's chosen in it. */
+export type ListTab = Exclude<StoryTab, "web">;
+
+/** What's chosen in the web when nobody is. */
+export const EVERYONE = "everyone";
 
 /** Someone or something chosen in one of the tabs. Chapters go by their position in the book. */
 export interface Pick {

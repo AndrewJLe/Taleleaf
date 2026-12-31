@@ -13,7 +13,7 @@ import { CrossIcon, FolderIcon, GripIcon, PencilIcon, PlusIcon } from "../icons"
 import { CarriedName } from "../CarriedName";
 import { NameForm } from "../NameForm";
 import { SortMenu } from "../SortMenu";
-import { Chevron, type Pick, type StoryTab } from "./parts";
+import { Chevron, type ListTab, type Pick } from "./parts";
 
 const ORDER_NAMES: Record<Order, string> = {
   az: "A to Z",
@@ -40,7 +40,7 @@ interface Props {
   folders: Folder[];
   onNewFolder: () => Promise<Folder>;
   onFile: (entry: Cast, folder: string | null, before: Cast | null) => void;
-  tab: StoryTab;
+  tab: ListTab;
   picked: string;
   told: Told;
   /** Whether the reader has written about someone or something. */
@@ -57,17 +57,17 @@ interface Props {
   onPick: (pick: Pick) => void;
 }
 
-const FIND: Record<StoryTab, string> = {
+const FIND: Record<ListTab, string> = {
   people: "Find someone",
   places: "Find a place or person",
   story: "Find a chapter or person",
 };
-const MISSING: Record<StoryTab, string> = {
+const MISSING: Record<ListTab, string> = {
   people: "Nobody you’ve met is called that",
   places: "Nowhere you’ve been is called that",
   story: "That hasn’t come up in what you’ve read",
 };
-const ALL: Record<StoryTab, string> = { people: "Everyone", places: "Everywhere", story: "All chapters" };
+const ALL: Record<ListTab, string> = { people: "Everyone", places: "Everywhere", story: "All chapters" };
 
 export function StoryList(props: Props) {
   const { tab, picked, told, noted, chapterLabel, chapterTitle, order, onOrder, query, onQuery, onPick } = props;

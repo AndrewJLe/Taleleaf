@@ -1,5 +1,5 @@
 import type { Guide, GuideEntry } from "./guide";
-import { nameWords, only, titlesIn, wordsIn } from "./words";
+import { nameWords, only, titlesIn, WORD, wordsIn } from "./words";
 
 /**
  * Works out who a name in the text belongs to. It only knows the people and places that the guide may show at
@@ -35,6 +35,46 @@ export function namedBy(guide: Guide, quote: string): GuideEntry[] {
       return own.every((w) => has.has(w)) && (titles.length === 0 || theirs.length === 0 || titles[0] === theirs[0]);
     }),
   );
+}
+
+/** Whether a word is part of a name, rather than only next to one. */
+const ofName = (word: string) => nameWords(word).length > 0 || titlesIn(word).length > 0;
+
+/** Whether one word carries on the name before it, rather than starting another: "Usher" in "House of Usher". */
+const goesOn = (before: string, between: string, word: string) =>
+  (ofName(word) || /^(of|the)$/.test(word)) &&
+  // A full stop is only part of a name after a title or an initial.
+  (/^[^\S\n]+$|^-$/.test(between) ||
+    (/^\.[^\S\n]*$/.test(between) && (titlesIn(before).length > 0 || before.length === 1)));
+
+/** The name around a character of some text, with everyone it could belong to. It has to be written as a name is. */
+export function nameAt(
+  guide: Guide,
+  text: string,
+  offset: number,
+): { start: number; end: number; entries: GuideEntry[] } | null {
+  // No name reaches further than this.
+  const from = Math.max(0, offset - 150);
+  const words = [...text.slice(from, offset + 150).matchAll(WORD)].map((m) => ({
+    text: m[0],
+    start: from + m.index,
+    end: from + m.index + m[0].length,
+  }));
+  const at = words.findIndex((w) => w.start <= offset && offset < w.end);
+  if (at < 0 || !/^\p{Lu}/u.test(words[at]!.text)) return null;
+  // The most words first, as "Baskerville Hall" isn't a Baskerville.
+  for (let count = LONGEST; count > 0; count--) {
+    for (let i = Math.max(0, at - count + 1); i <= at && i + count <= words.length; i++) {
+      const [first, last] = [words[i]!, words[i + count - 1]!];
+      if (!/^\p{Lu}/u.test(first.text) || !ofName(first.text) || !ofName(last.text)) continue;
+      const run = words.slice(i, i + count);
+      if (!run.every((w, k) => k === 0 || goesOn(run[k - 1]!.text, text.slice(run[k - 1]!.end, w.start), w.text)))
+        continue;
+      const entries = namedBy(guide, text.slice(first.start, last.end));
+      if (entries.length > 0) return { start: first.start, end: last.end, entries };
+    }
+  }
+  return null;
 }
 
 /** The people and places some text names, in the guide's order, which puts whoever matters most first. */

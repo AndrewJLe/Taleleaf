@@ -1,0 +1,37 @@
+import { SCALES } from "./settings";
+
+/** What touches on the page mean, worked out from numbers alone. use-page-touch.ts follows the fingers. */
+
+/** How far a finger moves before it's doing something, in pixels. Less than this is a tap. */
+const SLACK = 8;
+/** How much of the page has to be pulled across for it to turn when it's let go. */
+const FAR = 0.3;
+/** Pixels a millisecond. A flick this fast turns the page however short it is, and one back leaves it. */
+const FAST = 0.3;
+/** How far the page gives where there's nothing to turn to. */
+const GIVE = 0.22;
+
+/** Whether a finger has set off across the page, up or down it, or nowhere yet. */
+export function heading(x: number, y: number): "across" | "along" | null {
+  if (Math.hypot(x, y) < SLACK) return null;
+  return Math.abs(x) > 1.2 * Math.abs(y) ? "across" : "along";
+}
+
+/** Which way the page turns when it's let go, having been pulled `x` pixels at a speed. 0 leaves it where it was. */
+export function letGo(x: number, speed: number, width: number): 1 | -1 | 0 {
+  if (x === 0) return 0;
+  const by = x < 0 ? 1 : -1;
+  // Towards the turn is positive, whichever way that is.
+  const forward = -by * speed;
+  if (forward <= -FAST) return 0;
+  return forward >= FAST || Math.abs(x) >= FAR * width ? by : 0;
+}
+
+/** How far the page moves for a finger that has moved `x` pixels. */
+export const pulled = (x: number, open: boolean) => (open ? x : x * GIVE);
+
+/** The text size after two fingers have moved apart or together. */
+export function pinched(size: number, ratio: number): number {
+  const { least, most } = SCALES.size;
+  return Math.max(least, Math.min(most, Math.round(size * ratio)));
+}

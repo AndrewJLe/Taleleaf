@@ -3,6 +3,7 @@
 import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
 import { NUMBERS, type Numbers } from "@/lib/chapter-names";
 import { DEFAULTS, type Font, FONTS, type Settings } from "@/lib/settings";
+import { useNarrow } from "@/lib/use-narrow";
 import { updateSettings, useSettings } from "@/lib/use-settings";
 import { Choices, Slider, Switch } from "./fields";
 
@@ -156,7 +157,8 @@ function SpacingPanel() {
 }
 
 function PagePanel() {
-  const { layout, turnMotion, focus, numbers } = useSettings();
+  const { layout, turnMotion, focus, phoneFocus, numbers } = useSettings();
+  const phone = useNarrow(640);
   const paged = layout === "pages";
   return (
     <div className="space-y-5">
@@ -172,7 +174,11 @@ function PagePanel() {
           disabled={!paged}
           onChange={(on) => updateSettings({ turnMotion: on })}
         />
-        <Switch label="Focus mode" on={focus} onChange={(on) => updateSettings({ focus: on })} />
+        <Switch
+          label="Focus mode"
+          on={phone ? phoneFocus : focus}
+          onChange={(on) => updateSettings(phone ? { phoneFocus: on } : { focus: on })}
+        />
         <p className="text-sm text-muted">
           Hides the bars as you read. <span className="pointer-coarse:hidden">Click</span>
           <span className="hidden pointer-coarse:inline">Tap</span> the page to bring them back.

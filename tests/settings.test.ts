@@ -18,6 +18,7 @@ it("keeps valid settings and replaces anything else with the default", () => {
     layout: "scroll",
     turnMotion: false,
     focus: true,
+    phoneFocus: false,
     numbers: "words",
     theme: "village",
     themeMotion: false,
@@ -45,6 +46,11 @@ it("keeps valid settings and replaces anything else with the default", () => {
   expect(parseSettings(JSON.stringify(wrong))).toEqual(DEFAULTS);
   expect(parseSettings('{"size":99,"lineSpacing":0,"letterSpacing":-1,"leaves":1}')).toEqual(DEFAULTS);
   for (const bad of [null, "", "null", "{oops", "[]"]) expect(parseSettings(bad)).toEqual(DEFAULTS);
+});
+
+it("hides the bars on a phone, even for someone whose settings were saved before it could", () => {
+  const { focus, phoneFocus } = parseSettings('{"focus":false,"size":22}');
+  expect([focus, phoneFocus]).toEqual([false, true]);
 });
 
 it("understands leaves turned off before there were themes", () => {

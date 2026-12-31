@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Guide, GuideEntry } from "@/lib/guide";
-import { namedBy, namesOn } from "@/lib/named";
+import { nameAt, namedBy, namesOn } from "@/lib/named";
 import { restOfSentence, sentenceAround } from "@/lib/text";
 
 const entry = (id: string, kind: "character" | "place", ...names: (string | [string])[]): GuideEntry => ({
@@ -89,4 +89,25 @@ describe("the rest of a sentence on the next page", () => {
   it("isn't offered before the last word on the page", () => {
     expect(rest("Mortimer", "had", "had a pug")).toBeNull();
   });
+});
+
+it("finds the whole name around the word that was tapped", () => {
+  const text =
+    "And Holmes met Sir Henry Baskerville at Baskerville Hall. The doctor, Dr. Mortimer, thanked London’s man.";
+  const at = (word: string, nth = 0) => {
+    let i = text.indexOf(word);
+    while (nth-- > 0) i = text.indexOf(word, i + 1);
+    const found = nameAt(guide, text, i + 1);
+    return found && [text.slice(found.start, found.end), ...found.entries.map((e) => e.id)];
+  };
+  expect(at("Holmes")).toEqual(["Holmes", "holmes"]);
+  for (const word of ["Sir", "Henry", "Baskerville"]) expect(at(word)).toEqual(["Sir Henry Baskerville", "henry"]);
+  expect(at("Baskerville", 1)).toEqual(["Baskerville Hall", "hall"]);
+  expect(at("Hall")).toEqual(["Baskerville Hall", "hall"]);
+  expect(at("Mortimer")).toEqual(["Dr. Mortimer", "mortimer"]);
+  expect(at("London")).toEqual(["London’s", "london"]);
+  for (const word of ["And", "met", "The", "doctor", "man"]) expect(at(word)).toBeNull();
+  expect(nameAt(guide, text, text.indexOf(" met"))).toBeNull();
+  // A chapter's name and its first words are two names.
+  expect(nameAt(guide, "Mr. Sherlock Holmes\nMr. Sherlock Holmes, who", 6)).toMatchObject({ start: 0, end: 19 });
 });

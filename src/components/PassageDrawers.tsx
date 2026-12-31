@@ -168,6 +168,7 @@ export function WhoDrawer({
   entries,
   start = null,
   chapterLabel,
+  lastSeen,
   onOpen,
   onFirst,
   onEdit,
@@ -179,6 +180,8 @@ export function WhoDrawer({
   /** Who to open with, whose card is then being changed. */
   start?: string | null;
   chapterLabel: (chapter: number) => string;
+  /** Where someone was last seen, if that's known. */
+  lastSeen?: (entry: GuideEntry) => string | null;
   onOpen: (entry: GuideEntry) => void;
   /** Goes to where they're first named. */
   onFirst: (entry: GuideEntry) => void;
@@ -215,6 +218,7 @@ export function WhoDrawer({
   }
   const first = Math.min(...entry.names.map((n) => n.chapter));
   const kind = entry.kind === "character" ? "Character" : "Place";
+  const seen = lastSeen?.(entry);
   const edit = () => (onEdit ? onEdit(entry) : setEditing(true));
   return (
     <>
@@ -236,6 +240,11 @@ export function WhoDrawer({
           {roleOf(entry) && <span className="line-clamp-2 text-[17px] text-muted">{roleOf(entry)}</span>}
         </span>
       </button>
+      {seen && (
+        <p className="mt-1.5">
+          <span className="text-muted">Last seen:</span> {seen}
+        </p>
+      )}
       <button className="btn-main mt-3.5 min-h-10.5 w-full px-4" onClick={() => onOpen(entry)}>
         Open profile
       </button>

@@ -50,6 +50,8 @@ export interface Settings extends Record<Scale, number> {
   turnMotion: boolean;
   /** Whether the bars get out of the way while reading. */
   focus: boolean;
+  /** The same on a phone, where they'd take up too much of the screen to leave there. */
+  phoneFocus: boolean;
   /** How chapter numbers are written. */
   numbers: Numbers;
   /** What's behind the page. */
@@ -126,6 +128,7 @@ export const DEFAULTS: Settings = {
   layout: "pages",
   turnMotion: true,
   focus: false,
+  phoneFocus: true,
   numbers: "roman",
   theme: "leaves",
   themeMotion: true,
@@ -169,6 +172,7 @@ export function parseSettings(saved: string | null): Settings {
       | "matchDevice"
       | "turnMotion"
       | "focus"
+      | "phoneFocus"
       | "linkNotes"
       | "linkChapters"
       | "knownOpen"
@@ -195,6 +199,7 @@ export function parseSettings(saved: string | null): Settings {
     layout: one("layout", LAYOUTS),
     turnMotion: flag("turnMotion"),
     focus: flag("focus"),
+    phoneFocus: flag("phoneFocus"),
     numbers: one("numbers", NUMBERS),
     // There used to be only the leaves, which could be turned off.
     theme: value.theme === undefined && value.leaves === false ? "plain" : one("theme", THEMES),

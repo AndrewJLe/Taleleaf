@@ -1,7 +1,17 @@
 import "fake-indexeddb/auto";
 import { readFile } from "node:fs/promises";
 import { beforeEach, describe, expect, it } from "vitest";
-import { authorOf, coverColor, findBooks, percentRead, progressLabel, sortBooks, stateOf, titleOf } from "@/lib/books";
+import {
+  authorOf,
+  coverColor,
+  findBooks,
+  percentRead,
+  progressLabel,
+  readNext,
+  sortBooks,
+  stateOf,
+  titleOf,
+} from "@/lib/books";
 import { db, removeBook } from "@/lib/db";
 import { parseEpub } from "@/lib/epub";
 import { addFolder, BOOKS, castScope, fileBook, moved, orderFolders, renameFolder } from "@/lib/folders";
@@ -177,6 +187,15 @@ describe("the library", () => {
     expect(names(sortBooks(ranked, "mine"))).toEqual(["Dracula", "The Moonstone", "Emma"]);
     expect(names(findBooks(books, " aust EMM "))).toEqual(["Emma"]);
     expect(names(findBooks([book("Les Misérables")], "miserables"))).toHaveLength(1);
+  });
+
+  it("offers something to read next", () => {
+    const more = [...books, book("Persuasion", { lastReadAt: 20 }), book("Elsewhere", { lastReadAt: 30 })];
+    const here = new Set(more.map((b) => b.id).filter((id) => id !== "Elsewhere"));
+    // Those begun come first. The one just finished, others finished, and those without a file here are left out.
+    expect(names(readNext(more, "Persuasion", here))).toEqual(["Emma", "The Moonstone"]);
+    expect(names(readNext(more, "Dracula", here))).toEqual(["Persuasion", "Emma", "The Moonstone"]);
+    expect(readNext(books, "Emma", new Set())).toEqual([]);
   });
 
   it("says how far each has been read, and shows a reader's own title", () => {

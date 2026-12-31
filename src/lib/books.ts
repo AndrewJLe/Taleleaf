@@ -36,6 +36,12 @@ export function progressLabel(book: Book): string {
   return state === "next" ? "Not started" : state === "finished" ? "Finished" : `${percentRead(book)}% read`;
 }
 
+/** What to offer once a book is finished: those already begun, then those waiting, the latest first in each. */
+export function readNext(books: Book[], finished: string, onDevice: ReadonlySet<string>): Book[] {
+  const open = sortBooks(books, "recent").filter((b) => b.id !== finished && onDevice.has(b.id));
+  return (["reading", "next"] as const).flatMap((state) => open.filter((b) => stateOf(b) === state));
+}
+
 /** Colours for covers, deep enough for white words. */
 export const COVERS: Shade[] = [
   [155, 33, 27],

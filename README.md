@@ -68,7 +68,7 @@ otherwise.
 - Your choice of text size, spacing and page width
 - Pages or continuous scrolling, and a focus mode that hides everything but the book
 - Search, bookmarks, time left in the chapter, and a way to look through other pages without losing yours
-- Listen to the book in one of your device's own voices
+- Listen to the book in one of your device's own voices, with a sleep timer and a screen that stays on
 - Opens without the internet, once you've used it
 - Works on phones and computers
 

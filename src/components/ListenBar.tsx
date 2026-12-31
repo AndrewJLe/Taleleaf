@@ -1,10 +1,10 @@
 "use client";
 
-import { SPEEDS, type useListening } from "@/lib/use-listening";
+import { SLEEPS, SPEEDS, type useListening } from "@/lib/use-listening";
 
 /** What controls reading aloud, over the bottom of the page. */
 export function ListenBar({ listening, where }: { listening: ReturnType<typeof useListening>; where: string }) {
-  const { playing, failed, voices, choices, choose, pause, resume, next, previous, stop } = listening;
+  const { playing, failed, voices, choices, choose, sleepIn, setSleep, pause, resume, next, previous, stop } = listening;
   const field = "min-h-10 field px-2.5 font-semibold";
   return (
     <section
@@ -58,6 +58,20 @@ export function ListenBar({ listening, where }: { listening: ReturnType<typeof u
           ))}
         </select>
       )}
+      <select
+        aria-label="Sleep timer"
+        className={field}
+        value={sleepIn === null ? "off" : "on"}
+        onChange={(e) => setSleep(e.target.value === "off" ? null : Number(e.target.value))}
+      >
+        {sleepIn !== null && <option value="on">{sleepIn} min left</option>}
+        <option value="off">{sleepIn === null ? "Sleep timer" : "Turn off timer"}</option>
+        {SLEEPS.map((minutes) => (
+          <option key={minutes} value={minutes}>
+            {minutes} minutes
+          </option>
+        ))}
+      </select>
       <label className="flex min-h-10 items-center gap-2">
         <input
           type="checkbox"
@@ -70,7 +84,7 @@ export function ListenBar({ listening, where }: { listening: ReturnType<typeof u
       <button
         aria-label="Stop listening"
         title="Stop listening"
-        className="grid size-10 place-items-center rounded-lg text-muted hover:bg-shell hover:text-ink"
+        className="ml-auto grid size-10 place-items-center rounded-lg text-muted hover:bg-shell hover:text-ink"
         onClick={stop}
       >
         <svg width="13" height="13" viewBox="0 0 14 14" aria-hidden>

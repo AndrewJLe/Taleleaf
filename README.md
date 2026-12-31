@@ -33,7 +33,8 @@ the words in the book that it came from.
 ### Look up anyone, anywhere
 
 Open **Story world**. Every person and place has a page: who they are, where they were last seen, which chapters they're in and who they're
-connected to. You can also follow one person through the whole story so far.
+connected to, as a list or as a web that also shows how those people know each other. You can also follow one person through
+the whole story so far.
 
 <img src="docs/images/people.webp" alt="The People page, showing what you know about Dr. Mortimer" width="820">
 
@@ -103,7 +104,7 @@ Because books live in your browser, clearing its data removes them. Keep your or
 
 ## What we're working on
 
-- **A web of connections:** see how everyone in the story is linked, as a picture
+- **A web of the whole story:** see how everyone is linked at once, not only one person's connections
 
 Found a problem or have an idea? [Open an issue](https://github.com/AndrewJLe/Taleleaf/issues).
 

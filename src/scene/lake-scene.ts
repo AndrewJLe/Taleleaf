@@ -361,6 +361,8 @@ export function startLakeScene(root: HTMLElement, mode: Mode, still: boolean, co
   function drawWater(birds: Bird[]) {
     const k = u * dpr;
     const { width: w, height: h } = mirrorEl;
+    // It has no size while it's hidden.
+    if (!w || !h) return;
     const t = clock;
 
     // First, a still picture of what's above, upside down.

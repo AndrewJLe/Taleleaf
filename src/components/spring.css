@@ -98,6 +98,43 @@ html[data-theme-motion="off"] :is(.spring-talk, .spring-talk *, .spring-room) {
   }
 }
 
+/* What he sits on under the page, on a phone. */
+.reading-ledge {
+  --perch: -3px;
+  position: relative;
+  flex: none;
+  /* As tall as the village, however wide the phone is. */
+  height: max(52px, 13.4vw);
+}
+/* On its side, a phone has hardly any height for the text as it is. */
+@media (max-height: 480px) {
+  .reading-ledge {
+    display: none;
+  }
+}
+.reading-ledge .spring-perch {
+  z-index: 11;
+}
+/* His buttons are over the text here, so they're only there once he's been touched. They're also big enough for a thumb. */
+.reading-ledge .spring-perch-menu {
+  left: 0;
+  translate: 0 -2px;
+}
+.reading-ledge [data-side-of-page="right"] .spring-perch-menu {
+  left: auto;
+  right: 0;
+}
+.reading-ledge .spring-perch:not([data-open], :focus-within) .spring-perch-menu {
+  visibility: hidden;
+}
+.reading-ledge .spring-perch[data-open] .spring-perch-menu {
+  opacity: 1;
+}
+.reading-ledge .spring-perch-menu button {
+  width: 46px;
+  height: 44px;
+}
+
 /* Where he sits beside the page. */
 .spring-perch {
   transition: transform 0.3s cubic-bezier(0.3, 0.7, 0.3, 1);

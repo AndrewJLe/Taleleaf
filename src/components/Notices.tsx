@@ -85,7 +85,7 @@ function Bar({
 }) {
   return (
     <div
-      className="fixed bottom-34 left-1/2 z-40 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-1 rounded-lg border border-edge bg-panel py-0.5 pr-0.5 pl-4 text-ink shadow-lg sm:bottom-20 sm:max-w-md"
+      className="fixed bottom-34 left-1/2 z-40 flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-1 rounded-lg border border-edge bg-panel py-0.5 pr-0.5 pl-4 text-ink shadow-lg sm:bottom-20 sm:max-w-md"
       onPointerEnter={() => onHold?.(true)}
       onPointerLeave={() => onHold?.(false)}
     >

@@ -2,6 +2,7 @@
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { discardDraft, useDraft } from "@/lib/drafts";
+import { LONGEST, overBy } from "@/lib/limits";
 import type { Links, NoteLink } from "@/lib/note-link";
 import { pullTags, tagNamed } from "@/lib/note-tags";
 import type { Source } from "@/lib/types";
@@ -65,7 +66,9 @@ export function NoteForm(props: Props) {
   const [links, setLinks] = useState<Links>({ page: link?.page ?? true, chapter: link?.chapter ?? false });
   const box = useRef<HTMLTextAreaElement>(null);
   const text = draft.text.trim();
-  const ready = text !== "" || blank || (passage !== undefined && draft.tags.length > 0);
+  // It's never cut short, not even when something long is pasted, so that no words go missing.
+  const over = overBy(text, start?.text ?? "");
+  const ready = over === 0 && (text !== "" || blank || (passage !== undefined && draft.tags.length > 0));
 
   /** How many letters have been written, and whether one was just now. */
   const [letters, setLetters] = useState(0);
@@ -124,6 +127,7 @@ export function NoteForm(props: Props) {
         <textarea
           ref={box}
           aria-label={label}
+          aria-invalid={over > 0}
           placeholder={`${label}. Use # to add a tag`}
           rows={3}
           value={draft.text}
@@ -136,6 +140,13 @@ export function NoteForm(props: Props) {
           className="block w-full resize-y rounded-[10px] bg-transparent px-3.5 py-2.5 outline-none placeholder:text-muted placeholder:opacity-100"
         />
       </Listener>
+      <div role="status">
+        {over > 0 && (
+          <p className="mt-2 text-sm text-danger">
+            {`${over.toLocaleString()} ${over === 1 ? "character" : "characters"} too long. Notes can have up to ${LONGEST.note.toLocaleString()}, so shorten this one or split it in two.`}
+          </p>
+        )}
+      </div>
       <TagRow bookId={bookId} ids={draft.tags} onAdd={draft.addTag} onDrop={draft.dropTag} className="mt-2" />
       {children}
       {link && (

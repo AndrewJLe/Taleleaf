@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { LONGEST } from "@/lib/limits";
 
 /** A box for a folder's name. Clicking away saves it too. */
 export function NameForm({
@@ -36,7 +37,7 @@ export function NameForm({
         ref={box}
         aria-label="Folder name"
         defaultValue={name}
-        maxLength={60}
+        maxLength={LONGEST.folder}
         className="min-h-10.5 min-w-0 flex-1 field px-3 font-semibold"
         onKeyDown={(e) => {
           if (e.key !== "Escape") return;

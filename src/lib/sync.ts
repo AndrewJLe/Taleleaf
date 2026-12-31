@@ -1,6 +1,7 @@
 import type { TaleLeafDB } from "./db";
 import { rivals } from "./chain";
 import { canonical, fingerprint } from "./hash";
+import { mergeBooks } from "./merge-book";
 import type {
   Book,
   Bookmark,
@@ -22,7 +23,9 @@ import type {
  * Nothing else in the app has to know about it. A scan compares what's on this
  * device with a fingerprint of what was last synced, which shows what has been
  * added, changed or deleted. Changes are noted with the time they were found, even
- * offline, and if two devices changed the same thing, the later change wins.
+ * offline, and if two devices changed the same thing, the later change wins. A book holds several
+ * things that change by themselves, such as its place and whether it's a favorite, so those are
+ * put together one by one. See merge-book.ts.
  */
 
 export const KINDS = [
@@ -54,7 +57,8 @@ export interface Row {
 export interface Remote {
   /** Changes after a number, in order. An empty list means there are no more. */
   pull(after: number): Promise<Row[]>;
-  push(rows: Omit<Row, "seq">[]): Promise<void>;
+  /** Says which rows it took. It turns down any that it has a later change to. */
+  push(rows: Omit<Row, "seq">[]): Promise<Pick<Row, "kind" | "id">[]>;
 }
 
 /** What this device knows about one synced thing. */
@@ -65,8 +69,13 @@ export interface SyncState {
   /** Empty once deleted. */
   hash: string;
   changedAt: number;
-  /** 1 while this device has a change to send. */
-  dirty: 0 | 1;
+  /** 1 while this device has a change to send, or 2 if that can't be sent because it's too big. */
+  dirty: 0 | 1 | 2;
+  /**
+   * Only for books: the last copy that both this device and the account had, to tell what has changed since.
+   * Null if there's none, and missing if an older version of the app wrote this.
+   */
+  base?: Book | null;
 }
 
 const keyOf = (kind: Kind, id: string) => `${kind}:${id}`;
@@ -119,12 +128,20 @@ export async function scan(db: TaleLeafDB, kinds: readonly Kind[] = KINDS, now =
         const hash = hashOf(kind, item);
         const state = known.get(item.id);
         known.delete(item.id);
-        if (state?.hash === hash) continue;
+        if (state?.hash === hash) {
+          // From before copies were kept. It hasn't changed since it was synced, so it's the one to keep.
+          if (kind === "book" && state.base === undefined && !state.dirty)
+            changes.push({ ...state, base: clean(item) as Book });
+          continue;
+        }
         const changedAt = state ? Math.max(now, state.changedAt + 1) : ageOf(kind, item);
-        changes.push({ key: keyOf(kind, item.id), kind, id: item.id, hash, changedAt, dirty: 1 });
+        const base = kind === "book" && { base: state?.base ?? null };
+        changes.push({ key: keyOf(kind, item.id), kind, id: item.id, hash, changedAt, dirty: 1, ...base });
       }
       for (const state of known.values()) {
-        if (state.hash) changes.push({ ...state, hash: "", changedAt: Math.max(now, state.changedAt + 1), dirty: 1 });
+        if (!state.hash) continue;
+        const base = kind === "book" && { base: null };
+        changes.push({ ...state, hash: "", changedAt: Math.max(now, state.changedAt + 1), dirty: 1, ...base });
       }
       await db.synced.bulkPut(changes);
     });
@@ -134,8 +151,30 @@ export async function scan(db: TaleLeafDB, kinds: readonly Kind[] = KINDS, now =
 /** Brings this device and the account up to date with each other. */
 export async function sync(db: TaleLeafDB, remote: Remote): Promise<void> {
   await scan(db);
+  await measure(db);
   await receive(db, remote);
   await send(db, remote);
+}
+
+/** Everything that hasn't reached the account, and would be lost if this browser were cleared. */
+export const waiting = (db: TaleLeafDB): Promise<number> => db.synced.where("dirty").above(0).count();
+
+/** What can't be sent until it's made smaller. */
+export const tooBig = (db: TaleLeafDB): Promise<SyncState[]> => db.synced.where("dirty").equals(2).toArray();
+
+/** TaleLeaf used to leave out anything this long, in characters, and yet count it as sent. */
+const ONCE_LEFT_OUT = 65_000;
+
+/** Finds, once, what an older version of the app left out, so that it's sent or known to be too big. */
+async function measure(db: TaleLeafDB) {
+  if (await db.meta.get("measured")) return;
+  await db.transaction("rw", [...Object.values(tables(db)), db.synced, db.meta], async () => {
+    for (const state of await db.synced.where("dirty").equals(0).toArray()) {
+      const item = state.hash && (await tableOf(db, state.kind).get(state.id));
+      if (item && JSON.stringify(item).length >= ONCE_LEFT_OUT) await db.synced.update(state.key, { dirty: 1 });
+    }
+    await db.meta.put({ key: "measured", value: 1 });
+  });
 }
 
 async function receive(db: TaleLeafDB, remote: Remote) {
@@ -184,9 +223,10 @@ async function take(db: TaleLeafDB, { kind, id, data, changed_at }: Row, joined:
   const key = keyOf(kind, id);
   const state = await db.synced.get(key);
   const hash = data ? hashOf(kind, data) : "";
+  const base = kind === "book" && { base: data as Book | null };
   if (state?.hash === hash) {
     // The same already, often because it came from here. The account's time is the one to go by.
-    await db.synced.update(key, { changedAt: changed_at, dirty: 0 });
+    await db.synced.update(key, { changedAt: changed_at, dirty: 0, ...base });
     return;
   }
   if (!data && !joined && state?.hash) {
@@ -194,20 +234,46 @@ async function take(db: TaleLeafDB, { kind, id, data, changed_at }: Row, joined:
     await db.synced.update(key, { changedAt: Math.max(Date.now(), changed_at + 1), dirty: 1 });
     return;
   }
+  if (kind === "book" && data && state?.hash) {
+    const mine = clean(await db.books.get(id)) as Book;
+    const merged = mergeBooks(mine, data as Book, state.base ?? null, state.changedAt > changed_at);
+    const mergedHash = hashOf(kind, merged);
+    await db.books.put(merged);
+    // If that isn't what the account has, it has to be sent, as a later change than the account's.
+    const news = mergedHash !== hash;
+    const changedAt = news ? Math.max(state.changedAt, changed_at + 1) : changed_at;
+    await db.synced.put({ key, kind, id, hash: mergedHash, changedAt, dirty: news ? 1 : 0, ...base });
+    return;
+  }
   if (state && state.changedAt > changed_at) {
     // This device has something later, so make sure it gets sent.
     if (!state.dirty) await db.synced.update(key, { dirty: 1 });
     return;
   }
+  if (state?.hash && state.dirty && !fits(clean(await tableOf(db, kind).get(id)))) {
+    // This is the only copy there is, and it may have been waiting for a long time to be made shorter.
+    await db.synced.update(key, { changedAt: changed_at + 1 });
+    return;
+  }
   if (data) await tableOf(db, kind).put(data);
   else if (kind === "book") await db.forget(id);
   else await tableOf(db, kind).delete(id);
-  await db.synced.put({ key, kind, id, hash, changedAt: changed_at, dirty: 0 });
+  await db.synced.put({ key, kind, id, hash, changedAt: changed_at, dirty: 0, ...base });
 }
 
 const BATCH = 50;
-/** In characters. The database allows 200,000 bytes, and a character can take three. */
-const BIGGEST = 65_000;
+/** In bytes, as in schema.sql. */
+const BIGGEST = 200_000;
+
+/** Whether the database has room for something. */
+function fits(item: Item | null): boolean {
+  const json = JSON.stringify(item);
+  // A character takes three bytes at most.
+  if (json.length * 3 <= BIGGEST) return true;
+  // The database puts a space after each comma and colon. Counting those inside words too is close enough.
+  const spaces = json.match(/[,:]/g)?.length ?? 0;
+  return new TextEncoder().encode(json).length + spaces <= BIGGEST;
+}
 
 /** Drops the few characters that a database can't hold, such as half an emoji. */
 function clean(item: Item | undefined): Item | null {
@@ -233,12 +299,20 @@ async function send(db: TaleLeafDB, remote: Remote) {
     });
     if (rows.length === 0) return;
     // The database turns down anything this big, and that would hold up everything else.
-    await remote.push(rows.filter((r) => JSON.stringify(r.data).length < BIGGEST));
+    const small = rows.map((r) => fits(r.data));
+    const taken = await remote.push(rows.filter((_, i) => small[i]));
+    const took = new Set(taken.map((r) => keyOf(r.kind, r.id)));
     await db.transaction("rw", db.synced, async () => {
-      for (const sent of states) {
+      for (const [i, sent] of states.entries()) {
         // If it has changed again meanwhile, that still has to be sent.
         const state = await db.synced.get(sent.key);
-        if (state?.changedAt === sent.changedAt) await db.synced.update(sent.key, { dirty: 0 });
+        if (!state) continue;
+        const base = sent.kind === "book" &&
+          state.hash !== "" && {
+            base: took.has(sent.key) ? (rows[i]!.data as Book | null) : (state.base ?? null),
+          };
+        const dirty = state.changedAt === sent.changedAt && { dirty: small[i] ? (0 as const) : (2 as const) };
+        await db.synced.update(sent.key, { ...dirty, ...base });
       }
     });
   }

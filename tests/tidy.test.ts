@@ -1,6 +1,7 @@
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
+import { LONGEST, overBy } from "@/lib/limits";
 import { highlightsOf } from "@/lib/text";
 import type { Guide } from "@/lib/guide";
 import {
@@ -369,5 +370,30 @@ describe("who a note is about", () => {
     expect(prepareTidy(mine, known, story, here, () => "").request.facts[0]!.about).toBe(
       "Rigga (also called The old woman)",
     );
+  });
+});
+
+describe("the longest a note can be", () => {
+  const full = "x".repeat(LONGEST.note);
+
+  it("doesn't stop one that's longer already from being saved, unless it grows", () => {
+    expect(overBy(full)).toBe(0);
+    expect(overBy(`${full}yz`)).toBe(2);
+    expect(overBy(`${full}yz`, `${full}yz`)).toBe(0);
+    expect(overBy(`${full}yz!`, `${full}yz`)).toBe(1);
+  });
+
+  it("stops notes being combined into one that's too long, and leaves them as they were", async () => {
+    const at = { bookId: "b", chapter: 0, start: 0, end: 0, quote: "", createdAt: 1 };
+    const long = [
+      { ...at, id: "l1", text: full },
+      { ...at, id: "l2", text: "more" },
+    ];
+    await db.notes.bulkPut(long);
+    await expect(combineNotes(long, together(long), "all")).rejects.toThrow("too long");
+    expect(await db.notes.bulkGet(["l1", "l2"])).toEqual(long);
+    const fill: Suggestion = { kind: "fill", note: "l1", text: "more", source: { chapter: 0, offset: 0 } };
+    expect(stillFits(fill, long, () => true)).toBe(false);
+    expect(stillFits({ ...fill, note: "l2" }, long, () => true)).toBe(true);
   });
 });

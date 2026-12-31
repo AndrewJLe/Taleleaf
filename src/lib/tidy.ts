@@ -2,6 +2,7 @@ import { closest, findQuotes, type Piece, readSoFar } from "./ask";
 import type { Color } from "./colors";
 import { addNote, db } from "./db";
 import { type Guide, mentions } from "./guide";
+import { overBy } from "./limits";
 import { highlightsOf, inBookOrder, sameWords, withHighlights, wordsOf } from "./text";
 import type { TidyAnswer, TidyRequest } from "./tidy-schema";
 import type { Chapter, Note, Place, Source, Subject, Suggestion } from "./types";
@@ -204,9 +205,12 @@ export function toSuggestions(answer: TidyAnswer, prepared: Prepared, safe: (tex
 export function stillFits(s: Suggestion, notes: Note[], hasRead: (place: Place) => boolean): boolean {
   const get = (id: string) => notes.find((n) => n.id === id);
   if (s.kind !== "fill" && !(s.proof ?? []).every((p) => hasRead({ chapter: p.chapter, offset: p.end }))) return false;
-  if (s.kind === "combine") return s.notes.every((n) => get(n.id)?.text === n.text);
+  if (s.kind === "combine") {
+    return s.notes.every((n) => get(n.id)?.text === n.text) && !overBy(s.text, ...s.notes.map((n) => n.text));
+  }
   if (s.kind === "link") return s.notes.every((id) => get(id)?.text);
-  return Boolean(get(s.note)?.text) && hasRead(s.source);
+  const text = get(s.note)?.text;
+  return Boolean(text) && !overBy(`${text}\n${s.text}`) && hasRead(s.source);
 }
 
 /** Notes linked to this one, from either side. */
@@ -298,7 +302,7 @@ export async function removeHighlight(note: Note, at: Source): Promise<Change> {
   return { label: `Removed the highlight on ${brief(at.quote)}`, before: [note], after: [after] };
 }
 
-/** Turns some notes into one. Fails if any has changed since the reader saw them. */
+/** Turns some notes into one. Fails if any has changed since the reader saw them, or if it would be too long. */
 export async function combine(notes: { id: string; text: string }[], text: string, keep: Keep): Promise<Change> {
   return db.transaction("rw", db.notes, async () => {
     const ids = notes.map((n) => n.id);
@@ -306,6 +310,7 @@ export async function combine(notes: { id: string; text: string }[], text: strin
     if (before.length !== ids.length || notes.some((n, i) => before[i]!.text !== n.text)) {
       throw new Error("One of these notes has changed");
     }
+    if (overBy(text, ...before.map((n) => n.text))) throw new Error("Together these notes are too long");
     const highlights = allHighlights(before);
     const kept = keep === "all" ? highlights : highlights.slice(keep, keep + 1);
     // The combined note takes the place of the first one.

@@ -1,6 +1,7 @@
 "use client";
 
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { overBy } from "@/lib/limits";
 import { PLAIN } from "@/lib/colors";
 import { db } from "@/lib/db";
 import { draftOf, useDrafts } from "@/lib/drafts";
@@ -615,6 +616,7 @@ export function NotesPanel(props: Props) {
         <CombineDialog
           count={chosen.length}
           passages={allHighlights(chosen)}
+          over={overBy(together(chosen), ...chosen.map((n) => n.text))}
           onCombine={(keep) => void combineChosen(keep)}
           onCancel={() => setAsking(false)}
         />

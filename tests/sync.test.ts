@@ -7,7 +7,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { bestChain, rivals } from "@/lib/chain";
 import { bookKey, TaleLeafDB } from "@/lib/db";
 import { canonical } from "@/lib/hash";
-import { type Remote, type Row, scan, sync } from "@/lib/sync";
+import { LONGEST } from "@/lib/limits";
+import { type Remote, type Row, scan, sync, tooBig, waiting } from "@/lib/sync";
 import type { Book, GuidePart, Note } from "@/lib/types";
 
 /** A real Postgres with TaleLeaf's own schema, and just enough of Supabase around it. */
@@ -57,14 +58,18 @@ function account(user: string): Remote & { pushed: number } {
     async push(rows) {
       check();
       this.pushed += rows.length;
-      await as(user, async (tx) => {
+      return as(user, async (tx) => {
+        const kept: Pick<Row, "kind" | "id">[] = [];
         for (const r of rows) {
-          await tx.query(
+          const { rows: written } = await tx.query<Pick<Row, "kind" | "id">>(
             `insert into items (kind, id, data, changed_at) values ($1, $2, $3, $4)
-             on conflict (user_id, kind, id) do update set data = excluded.data, changed_at = excluded.changed_at`,
+             on conflict (user_id, kind, id) do update set data = excluded.data, changed_at = excluded.changed_at
+             returning kind, id`,
             [r.kind, r.id, r.data && JSON.stringify(r.data), r.changed_at],
           );
+          kept.push(...written);
         }
+        return kept;
       });
     },
   };
@@ -210,6 +215,118 @@ describe("two devices", () => {
   });
 });
 
+describe("a book changed on two devices", () => {
+  const at = (chapter: number, offset: number) => ({ chapter, offset });
+  const read = (db: TaleLeafDB, chapter: number, offset: number, lastReadAt: number) =>
+    db.books.update(id, { place: at(chapter, offset), marker: at(chapter, offset), lastReadAt });
+  const get = async (db: TaleLeafDB) => (await db.books.get(id))!;
+  const settled = async () => {
+    await both();
+    await both();
+    expect(await get(phone)).toEqual(await get(laptop));
+    const { pushed } = ada;
+    await both();
+    expect(ada.pushed).toBe(pushed);
+    return get(phone);
+  };
+  beforeEach(async () => {
+    await phone.books.add(book({ lastReadAt: 50, place: at(0, 5), marker: at(0, 5) }));
+    await both();
+  });
+
+  it("keeps reading done offline when it's made a favorite elsewhere", async () => {
+    await read(phone, 1, 9, 100);
+    await scan(phone, ["book"], Date.now() - 5000);
+    await laptop.books.update(id, { favorite: true });
+    await sync(laptop, ada);
+    expect(await settled()).toMatchObject({ favorite: true, place: at(1, 9), marker: at(1, 9), lastReadAt: 100 });
+  });
+
+  it("keeps the favorite when the reading is the later change", async () => {
+    await laptop.books.update(id, { favorite: true });
+    await scan(laptop, ["book"], Date.now() - 5000);
+    await read(phone, 1, 9, 100);
+    await sync(phone, ada);
+    await sync(laptop, ada);
+    expect(await settled()).toMatchObject({ favorite: true, place: at(1, 9) });
+  });
+
+  it("keeps the later of two changes to the same detail, and takes things away too", async () => {
+    await phone.books.update(id, { favorite: true, look: { title: "Older" } });
+    await both();
+    await phone.books.update(id, { look: { title: "Old" } });
+    await scan(phone, ["book"], Date.now() - 5000);
+    await laptop.books.update(id, { favorite: undefined, look: { title: "New" } });
+    await sync(laptop, ada);
+    const { favorite, look } = await settled();
+    expect(favorite).toBeUndefined();
+    expect(look).toEqual({ title: "New" });
+  });
+
+  it("lets something just sent be taken back elsewhere", async () => {
+    await phone.books.update(id, { favorite: true });
+    await sync(phone, ada);
+    await sync(laptop, ada);
+    await laptop.books.update(id, { favorite: undefined });
+    await sync(laptop, ada);
+    expect((await settled()).favorite).toBeUndefined();
+  });
+
+  it("goes to the latest page, but remembers the furthest that's been read", async () => {
+    await read(phone, 1, 50, 100);
+    await laptop.books.update(id, { place: at(0, 2), lastReadAt: 200 });
+    await sync(laptop, ada);
+    expect(await settled()).toMatchObject({ place: at(0, 2), marker: at(1, 50) });
+    // Both read on from there.
+    await read(phone, 1, 90, 300);
+    await read(laptop, 1, 60, 400);
+    await sync(laptop, ada);
+    expect(await settled()).toMatchObject({ place: at(1, 60), marker: at(1, 90) });
+  });
+
+  it("merges again if the account turned a change down", async () => {
+    await read(phone, 1, 9, 100);
+    await scan(phone, ["book"], Date.now() - 5000);
+    // The laptop gets in between the phone asking for news and sending its own.
+    const slow: Remote = {
+      pull: (after) => ada.pull(after),
+      async push(rows) {
+        await laptop.books.update(id, { favorite: true });
+        await sync(laptop, ada);
+        return ada.push(rows);
+      },
+    };
+    await sync(phone, slow);
+    expect(await settled()).toMatchObject({ favorite: true, place: at(1, 9) });
+  });
+
+  it("keeps a place that a device with an older version sends back", async () => {
+    await read(phone, 1, 9, 100);
+    await sync(phone, ada);
+    // An older version sends the whole book as it knew it, because its own change was later.
+    const old = book({ lastReadAt: 50, place: at(0, 5), marker: at(0, 5), favorite: true });
+    await ada.push([{ kind: "book", id, data: old, changed_at: Date.now() }]);
+    expect(await settled()).toMatchObject({ favorite: true, place: at(1, 9), marker: at(1, 9) });
+  });
+
+  it("works for books synced before this was possible", async () => {
+    const forget = (db: TaleLeafDB) =>
+      db.synced.toCollection().modify((s) => {
+        delete (s as { base?: unknown }).base;
+      });
+    await forget(phone);
+    await forget(laptop);
+    // The laptop is updated first and then changed. The phone had already been read on.
+    await scan(laptop);
+    await read(phone, 1, 9, 100);
+    await scan(phone, ["book"], Date.now() - 5000);
+    await forget(phone);
+    await laptop.books.update(id, { favorite: true });
+    await sync(laptop, ada);
+    expect(await settled()).toMatchObject({ favorite: true, place: at(1, 9) });
+  });
+});
+
 describe("odd cases", () => {
   it("keeps what's here when signing in for the first time, even if it was deleted elsewhere", async () => {
     await phone.books.add(book({ lastReadAt: 5 }));
@@ -249,7 +366,7 @@ describe("odd cases", () => {
   });
 
   it("isn't held up by text the database can't hold", async () => {
-    await phone.notes.bulkAdd([note("a", "half \ud83d and \0"), note("b"), note("big", "x".repeat(100_000))]);
+    await phone.notes.bulkAdd([note("a", "half \ud83d and \0"), note("b"), note("big", "x".repeat(250_000))]);
     await both();
     expect(await texts(laptop)).toEqual(["b", "half \ufffd and "]);
     expect(await phone.notes.count()).toBe(3);
@@ -450,5 +567,76 @@ describe("public profiles", () => {
     expect((await seen("ada-0123456789")).rows).toEqual([{ data: { name: "x" } }]);
     await as(ADA, (tx) => tx.query("delete from profiles where user_id = $1", [ADA]));
     expect((await seen("ada-0123456789")).rows).toEqual([{ data: null }]);
+  });
+});
+
+describe("things too big for the account", () => {
+  const big = "x".repeat(250_000);
+
+  it("still count as unsent, so clearing this browser warns before losing them", async () => {
+    await phone.notes.bulkAdd([note("a"), note("big", big)]);
+    await both();
+    expect(await texts(laptop)).toEqual(["a"]);
+    expect(await waiting(phone)).toBe(1);
+    expect(await waiting(laptop)).toBe(0);
+    expect((await tooBig(phone)).map((s) => s.id)).toEqual(["big"]);
+  });
+
+  it("arrive once they've been made shorter", async () => {
+    await phone.notes.add(note("big", big));
+    await both();
+    await phone.notes.update("big", { text: "short" });
+    await both();
+    expect(await texts(laptop)).toEqual(["short"]);
+    expect(await waiting(phone)).toBe(0);
+  });
+
+  it("don't include a long note that the database has room for", async () => {
+    const long = "x".repeat(70_000);
+    await phone.notes.add(note("long", long));
+    await both();
+    expect(await texts(laptop)).toEqual([long]);
+  });
+
+  it("are measured the way the database does", async () => {
+    // Three bytes each, and quotes and new lines take two.
+    await phone.notes.bulkAdd([note("wide", "字".repeat(66_000)), note("lines", '"\n'.repeat(49_000))]);
+    await phone.notes.add(note("over", "字".repeat(67_000)));
+    await both();
+    expect((await laptop.notes.toArray()).map((n) => n.id).sort()).toEqual(["lines", "wide"]);
+    expect((await tooBig(phone)).map((s) => s.id)).toEqual(["over"]);
+  });
+
+  it("aren't replaced or deleted by a change from another device", async () => {
+    await phone.notes.bulkAdd([note("a"), note("b")]);
+    await both();
+    await phone.notes.update("a", { text: big });
+    await phone.notes.update("b", { text: big });
+    await scan(phone, ["note"], Date.now() - 5000);
+    await sync(phone, ada);
+    await laptop.notes.update("a", { text: "changed later" });
+    await laptop.notes.delete("b");
+    await both();
+    expect(await texts(phone)).toEqual([big, big]);
+    expect(await waiting(phone)).toBe(2);
+    await phone.notes.update("a", { text: "made shorter" });
+    await phone.notes.update("b", { text: "made shorter too" });
+    await both();
+    expect(await texts(laptop)).toEqual(["made shorter", "made shorter too"]);
+  });
+
+  it("are found again after an older version marked them as sent", async () => {
+    await phone.notes.bulkAdd([note("a"), note("big", big), note("long", "x".repeat(70_000))]);
+    await scan(phone);
+    await phone.synced.toCollection().modify({ dirty: 0 });
+    await both();
+    expect((await tooBig(phone)).map((s) => s.id)).toEqual(["big"]);
+    expect((await laptop.notes.toArray()).map((n) => n.id)).toEqual(["long"]);
+  });
+
+  it("don't include any note within the cap, whatever it's written in", async () => {
+    await phone.notes.add({ ...note("full", "字".repeat(LONGEST.note)), quote: "字".repeat(20_000) });
+    await both();
+    expect(await laptop.notes.count()).toBe(1);
   });
 });

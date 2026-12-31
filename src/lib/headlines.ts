@@ -5,6 +5,7 @@ import { useMemo } from "react";
 import { db } from "./db";
 import { type Guide, type GuideEntry, savedName } from "./guide";
 import { fingerprint } from "./hash";
+import { LONGEST } from "./limits";
 import { chapterText } from "./text";
 import type { Chapter, Headline, LeafLook, Place } from "./types";
 
@@ -14,8 +15,6 @@ import type { Chapter, Headline, LeafLook, Place } from "./types";
  * by the guide's name for them, so any of it can be reset without losing anything.
  */
 
-export const LONGEST_HEADLINE = 120;
-export const LONGEST_NAME = 60;
 /** More than this and they'd be too small to read on a leaf. */
 export const LETTERS = 2;
 
@@ -168,11 +167,11 @@ export const usualCard = (entry: GuideEntry): Card => ({
 
 /** What to keep of a headline: nothing if it's empty or what the guide says. */
 const ownText = (entry: GuideEntry, text: string) => {
-  const next = tidy(text, LONGEST_HEADLINE);
+  const next = tidy(text, LONGEST.headline);
   return next === usualCard(entry).headline ? "" : next;
 };
 const ownName = (entry: GuideEntry, name: string) => {
-  const next = tidy(name, LONGEST_NAME);
+  const next = tidy(name, LONGEST.name);
   return next && next !== savedName(entry) && next !== usualCard(entry).name ? next : undefined;
 };
 const ownLeaf = ({ shape, color, letters }: LeafLook): LeafLook | undefined => {

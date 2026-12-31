@@ -45,15 +45,6 @@ export function Section({
   );
 }
 
-export function Soon({ children }: { children: ReactNode }) {
-  return (
-    <span className="flex items-center gap-2 text-[15px] text-muted">
-      {children}
-      <span className="rounded-full bg-shell px-2.5 py-0.5 text-sm">Coming soon</span>
-    </span>
-  );
-}
-
 export function Chevron({ className = "" }: { className?: string }) {
   return (
     <svg

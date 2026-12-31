@@ -28,6 +28,7 @@ it("keeps valid settings and replaces anything else with the default", () => {
     linkNotes: false,
     linkChapters: true,
     knownOpen: true,
+    linksAsWeb: true,
     bookView: "cards",
     bookGroup: "tag",
     paper: "dots",

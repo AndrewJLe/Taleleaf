@@ -1,6 +1,7 @@
 import { hueName } from "./color-names";
 import { ALL_COLORS, type Color, COLORS, OLD_SHADES, PLAIN } from "./colors";
 import { db } from "./db";
+import { LONGEST } from "./limits";
 import { newId } from "./browser";
 import { css, paint } from "./shade";
 import { tagColor } from "./tag-color";
@@ -15,7 +16,6 @@ import type { HighlightTheme, Ink, NoteTag, Shade, Tag } from "./types";
 export const USUAL = "classic";
 /** More than this and they no longer fit in the highlight menu. */
 export const MOST_INKS = 8;
-const LONGEST_NAME = 40;
 
 const capital = (word: string) => word[0]!.toUpperCase() + word.slice(1);
 
@@ -106,7 +106,7 @@ async function edit(theme: HighlightTheme, change: (now: HighlightTheme) => High
 }
 
 export const renameTheme = (theme: HighlightTheme, name: string) =>
-  edit(theme, (now) => ({ ...now, name: name.trim().slice(0, LONGEST_NAME) || now.name }));
+  edit(theme, (now) => ({ ...now, name: name.trim().slice(0, LONGEST.theme) || now.name }));
 
 export const changeInk = (theme: HighlightTheme, id: Color, change: Pick<Ink, "shade" | "gone">) =>
   edit(theme, (now) => ({ ...now, inks: now.inks.map((ink) => (ink.id === id ? { ...ink, ...change } : ink)) }));

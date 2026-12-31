@@ -1,5 +1,6 @@
 "use client";
 
+import { LONGEST } from "@/lib/limits";
 import { askFirst } from "@/lib/ask-first";
 import { useLiveQuery } from "dexie-react-hooks";
 import { type CSSProperties, useEffect, useId, useRef, useState } from "react";
@@ -192,7 +193,7 @@ function ThemeEditor({ bookId, onClose }: { bookId: string | null; onClose: () =
                 key={`${theme.id}:${theme.name}`}
                 aria-label="Theme name"
                 defaultValue={theme.name}
-                maxLength={40}
+                maxLength={LONGEST.theme}
                 className="-ml-2.5 h-11 min-w-0 flex-1 field field-quiet px-2.5 font-serif text-[22px] font-semibold"
                 onBlur={(e) => {
                   if (e.target.value.trim() !== theme.name) keep(renameTheme(theme, e.target.value));

@@ -5,12 +5,11 @@ import { useMemo } from "react";
 import { newId } from "./browser";
 import { db } from "./db";
 import { newerTags, tagging } from "./tag-color";
+import { LONGEST } from "./limits";
 import type { Note, NoteTag, Shade } from "./types";
 import { offerUndo } from "./undo";
 
 /** Tags for notes. Each book has its own, and a note keeps their ids, so renaming one changes it everywhere. */
-
-const LONGEST = 30;
 
 /** Given to new tags in turn, so that those in a book are easy to tell apart. */
 export const TAG_COLORS: Shade[] = [
@@ -31,7 +30,7 @@ const clean = (name: string) =>
     .replace(/^[\s#]+/, "")
     .replace(/\s+/g, " ")
     .trim()
-    .slice(0, LONGEST);
+    .slice(0, LONGEST.tag);
 const alike = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 const byName = (a: NoteTag, b: NoteTag) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
 

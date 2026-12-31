@@ -81,6 +81,8 @@ export interface Settings extends Record<Scale, number> {
   showPlaces: boolean;
   /** Whether what the guide knows is open on a character's or place's page. */
   knownOpen: boolean;
+  /** Whether someone's connections are shown as a web, rather than a list. */
+  linksAsWeb: boolean;
 }
 
 /** Notes are listed as their passages come in the book, or as the reader has arranged them. */
@@ -136,6 +138,7 @@ export const DEFAULTS: Settings = {
   linkNotes: true,
   linkChapters: false,
   knownOpen: false,
+  linksAsWeb: false,
   bookView: "list",
   bookGroup: "chapter",
   paper: "plain",
@@ -169,6 +172,7 @@ export function parseSettings(saved: string | null): Settings {
       | "linkNotes"
       | "linkChapters"
       | "knownOpen"
+      | "linksAsWeb"
       | "showPassages"
       | "showTags"
       | "showPlaces",
@@ -205,6 +209,7 @@ export function parseSettings(saved: string | null): Settings {
     linkNotes: flag("linkNotes"),
     linkChapters: flag("linkChapters"),
     knownOpen: flag("knownOpen"),
+    linksAsWeb: flag("linksAsWeb"),
     bookView: one("bookView", BOOK_VIEWS),
     bookGroup: one("bookGroup", BOOK_GROUPS),
     paper: one("paper", PAPERS),

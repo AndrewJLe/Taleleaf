@@ -3,6 +3,7 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import Link from "next/link";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { LONGEST } from "@/lib/limits";
 import { goPrivate, goPublic, startAccount, syncNow, useAccount } from "@/lib/account";
 import { authorOf, coverColor, sortBooks, titleOf } from "@/lib/books";
 import { db } from "@/lib/db";
@@ -148,7 +149,7 @@ function NameField({ name }: { name: string }) {
       className="flex max-w-md flex-wrap gap-2"
       onSubmit={(e) => {
         e.preventDefault();
-        void saveProfile({ name: box.current!.value.trim().slice(0, 60) || undefined }).then(() => syncNow());
+        void saveProfile({ name: box.current!.value.trim().slice(0, LONGEST.profile) || undefined }).then(() => syncNow());
         setEditing(false);
       }}
     >
@@ -156,7 +157,7 @@ function NameField({ name }: { name: string }) {
         ref={box}
         aria-label="Your name"
         defaultValue={name}
-        maxLength={60}
+        maxLength={LONGEST.profile}
         className="min-h-11 min-w-0 flex-1 field px-3 text-lg"
         onKeyDown={(e) => {
           if (e.key === "Escape") setEditing(false);

@@ -351,7 +351,8 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
     const read = !samePlace(toKeep.marker, kept.current.marker);
     kept.current = toKeep;
     if (!moved && !read) return;
-    const now = Date.now();
+    // Always later than what's known, even if another device's clock runs ahead, as the latest reading counts.
+    const now = Math.max(Date.now(), ...[...savedAt.current].map((at) => (at ?? 0) + 1));
     savedAt.current.add(now);
     saveReading(book.id, { ...(moved && { place: toKeep.place }), ...(read && { marker: toKeep.marker }) }, now).catch(
       (e) => console.error("Could not save your place", e),

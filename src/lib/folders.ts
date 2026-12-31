@@ -1,13 +1,13 @@
 import { askFirst } from "./ask-first";
 import { newId } from "./browser";
 import { db } from "./db";
+import { LONGEST } from "./limits";
 import type { Folder } from "./types";
 import { offerUndo } from "./undo";
 
 /** Folders of books, and of a book's characters and places. */
 
 const STEP = 1024;
-const LONGEST_NAME = 60;
 
 export const BOOKS = "books";
 export const castScope = (bookId: string, tab: "people" | "places") => `${bookId}:${tab}`;
@@ -32,7 +32,7 @@ export async function addFolder(scope: string, name: string, items: string[] = [
   return folder;
 }
 
-const clean = (name: string) => name.trim().slice(0, LONGEST_NAME);
+const clean = (name: string) => name.trim().slice(0, LONGEST.folder);
 
 export async function renameFolder(id: string, name: string): Promise<void> {
   if (clean(name)) await db.folders.update(id, { name: clean(name), changedAt: Date.now() });

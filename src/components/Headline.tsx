@@ -2,7 +2,7 @@
 
 import { draftOf } from "@/lib/drafts";
 import { type GuideEntry, savedName } from "@/lib/guide";
-import { LONGEST_NAME } from "@/lib/headlines";
+import { LONGEST } from "@/lib/limits";
 import { EditLine } from "./EditLine";
 
 /** What's written under someone's name, which the reader can change by clicking it. */
@@ -25,7 +25,7 @@ export function Headline({
       value={entry.role ?? ""}
       label={`Headline for ${entry.name}`}
       title={entry.role ? "Change this headline" : "Add a headline"}
-      most={120}
+      most={LONGEST.headline}
       draft={draftOf.line(bookId, "headline", entry.kind, savedName(entry))}
       changed={!!entry.headline}
       editing={editing}
@@ -57,7 +57,7 @@ export function EntryName({
       value={entry.name}
       label={`What to call ${entry.name}`}
       title={entry.renamed ? `Change this name. The guide says “${savedName(entry)}”` : "Change this name"}
-      most={LONGEST_NAME}
+      most={LONGEST.name}
       draft={draftOf.line(bookId, "name", entry.kind, savedName(entry))}
       changed={!!entry.renamed}
       onSave={onSave}

@@ -25,9 +25,12 @@ import { LeafEditor } from "./LeafEditor";
 import { updateSettings, useSettings } from "@/lib/use-settings";
 import { FolderIcon, PlusIcon } from "../icons";
 import { NameForm } from "../NameForm";
-import { ChapterMark, Chevron, midway, type Pick, Section, Soon } from "./parts";
+import { ChapterMark, Chevron, midway, type Pick, Section } from "./parts";
+import { Web } from "./Web";
 
 const LINKS = 6;
+/** How many connections it takes to make a web. */
+const WEB = 2;
 
 interface Props {
   bookId: string;
@@ -89,7 +92,8 @@ function EntryPage({
   const seen = told.places.find((p) => p.id === entry.last?.place);
   const here = person ? [] : crowdAt(told, entry.id);
   const links = person ? linksOf(guide, entry.id) : [];
-  const { knownOpen } = useSettings();
+  const { knownOpen, linksAsWeb } = useSettings();
+  const asWeb = linksAsWeb && links.length >= WEB;
   const others = [...new Set(otherNames(entry).map(midway))];
   // The book may not use the name that the reader has given them.
   const asked = entry.renamed ? `${name} (“${savedName(entry)}”)` : name;
@@ -178,17 +182,41 @@ function EntryPage({
       )}
 
       {links.length > 0 && (
-        <Section title={`Connected to ${name}`} count={links.length} aside={<Soon>See as a web</Soon>}>
-          <Faces
-            people={[...links].reverse().flatMap(({ id, how, before }) => {
-              const other = told.people.find((p) => p.id === id);
-              const was = before && `Before: ${before.how}, ${chapterLabel(before.chapter)}`;
-              return other ? [{ person: other, how, was }] : [];
-            })}
-            all={allLinks}
-            onAll={() => setAllLinks(true)}
-            onPick={onPick}
-          />
+        <Section
+          title={`Connected to ${name}`}
+          count={links.length}
+          aside={
+            links.length >= WEB && (
+              <button className="btn-text" onClick={() => updateSettings({ linksAsWeb: !asWeb })}>
+                {asWeb ? "See as a list" : "See as a web"}
+              </button>
+            )
+          }
+        >
+          {asWeb ? (
+            <Web
+              entry={entry}
+              guide={guide}
+              told={told}
+              chapterLabel={chapterLabel}
+              onPick={onPick}
+              onList={() => {
+                setAllLinks(true);
+                updateSettings({ linksAsWeb: false });
+              }}
+            />
+          ) : (
+            <Faces
+              people={[...links].reverse().flatMap(({ id, how, before }) => {
+                const other = told.people.find((p) => p.id === id);
+                const was = before && `Before: ${before.how}, ${chapterLabel(before.chapter)}`;
+                return other ? [{ person: other, how, was }] : [];
+              })}
+              all={allLinks}
+              onAll={() => setAllLinks(true)}
+              onPick={onPick}
+            />
+          )}
         </Section>
       )}
 

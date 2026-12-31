@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
+import { LONGEST } from "@/lib/limits";
 import { hueName } from "@/lib/color-names";
 import { freshShade, TAG_COLORS, tagNamed, tagNote, tagsOf, untagNote, useTags } from "@/lib/note-tags";
 import { css, paint } from "@/lib/shade";
@@ -215,7 +216,7 @@ export function TagChooser({
         aria-label="Find or make a tag"
         placeholder={left.length > 0 ? "Find or make a tag" : "Name a new tag"}
         value={query}
-        maxLength={30}
+        maxLength={LONGEST.tag}
         onChange={(e) => setQuery(e.target.value)}
         onKeyDown={(e) => {
           if (e.key !== "Enter") return;

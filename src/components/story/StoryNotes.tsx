@@ -106,7 +106,7 @@ export function StoryNotes({ bookId, about, name, notes, place, hereLabel, chapt
     >
       <div className="space-y-2">
         {writing && (
-          <div className="rounded-xl bg-tint p-3.5">
+          <div data-spring-box className="rounded-xl bg-tint p-3.5">
             <NoteForm
               bookId={bookId}
               draft={key}
@@ -141,7 +141,7 @@ export function StoryNotes({ bookId, about, name, notes, place, hereLabel, chapt
               )}
               <li data-item={id} className={`relative pb-2 ${id === lifted ? "z-1" : ""}`}>
                 {editing === id ? (
-                  <div className="rounded-xl bg-tint p-3.5">
+                  <div data-spring-box className="rounded-xl bg-tint p-3.5">
                     <NoteForm
                       bookId={bookId}
                       draft={draftOf.note(bookId, id)}

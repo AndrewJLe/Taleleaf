@@ -35,7 +35,7 @@ export function ReadingSpring(props: Props) {
   }, [column]);
   return (
     <div ref={room} className="pointer-events-none absolute inset-x-0 bottom-0 z-11 h-0">
-      {/* On the other side he's somewhere new, so he runs there. */}
+      {/* On the other side he's somewhere new, so he goes there. */}
       {roomy && spring === "always" && <Perch key={springSide} {...props} side={springSide} />}
     </div>
   );

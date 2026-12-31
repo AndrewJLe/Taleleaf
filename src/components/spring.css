@@ -6,11 +6,9 @@
   -webkit-user-select: none;
   user-select: none;
 }
-/* Over the page while he runs out of a box, and cut off where the box was. */
+/* Over the page while he runs or dives out of a box, and cut off where the box was. */
 .spring-passage {
   position: fixed;
-  top: 0;
-  bottom: 0;
   z-index: 60;
   overflow: clip;
   pointer-events: none;

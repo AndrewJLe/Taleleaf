@@ -1056,6 +1056,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
 
         <div className="flex min-h-0 flex-1">
           <div
+            data-spring-box
             className="reading-area relative isolate flex min-w-0 flex-1 flex-col"
             onWheel={scrolling ? hideBars : undefined}
             onTouchMove={scrolling ? hideBars : undefined}

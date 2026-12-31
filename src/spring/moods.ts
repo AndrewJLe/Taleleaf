@@ -15,7 +15,8 @@ export type SpringMood =
   | "writing"
   | "pointing"
   | "asleep"
-  | "running";
+  | "running"
+  | "diving";
 
 /** Where each part rests, how stiff its spring is, and how quickly it settles. */
 export const PARTS = {
@@ -268,7 +269,32 @@ export const MOODS: Record<SpringMood, (t: number, glance: Point) => Pose> = {
       ...{ stride: 1, fan: 0.4, bend: -16 },
     };
   },
+  /** Arms up, so that they follow him into the ground and come out of it first. */
+  diving: () => ({
+    ...{ faceY: -3, eyes: 1.08, mouthWidth: 10, mouthCurve: 7, mouthOpen: 8 },
+    ...{ armLeft: 115, armRight: 115, fan: 0.4 },
+  }),
 };
+
+/** How far down he has to be for none of him to show. */
+export const UNDER = 215;
+/** A jump, as far below the ground as he is at some time. It's one curve, so it's as quick below the ground as above. */
+const jump = (t: number, top: number, high: number, wide: number) => high * (((t - top) / wide) ** 2 - 1);
+
+/** Partway through a dive, from 0 to 1: how far below the ground he is, and how open the hole is that he goes through. */
+export function dive(way: "in" | "out", t: number): { depth: number; hole: number } {
+  if (way === "in") {
+    return {
+      depth: t < 0.18 ? 0 : Math.min(UNDER, jump(t, 0.33, 26, 0.15)),
+      hole: ease(t / 0.2) * (1 - ease((t - 0.8) / 0.2)),
+    };
+  }
+  // It has closed again by the time he lands.
+  return {
+    depth: t > 0.72 ? 0 : Math.min(UNDER, jump(t, 0.58, 30, 0.14)),
+    hole: ease(t / 0.18) * (1 - ease((t - 0.52) / 0.2)),
+  };
+}
 
 /** Parts that point the other way when he does. */
 export const FACING = ["x", "lean", "tilt", "faceX", "lookX", "mouthX", "bend"] as const satisfies Part[];
@@ -294,6 +320,7 @@ const TEMPERS: Partial<Record<SpringMood, Partial<Temper>>> = {
   sorry: { droop: 1 },
   asleep: { droop: 1 },
   running: { speed: 1, size: 1, bounce: 1, pages: 0.6, wobble: 0.4, droop: 1 },
+  diving: { speed: 1, size: 1, bounce: 1, pages: 0.6, wobble: 0.4 },
 };
 export const temperOf = (mood: SpringMood): Temper => ({ ...CALM, ...TEMPERS[mood] });
 

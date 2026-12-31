@@ -49,6 +49,8 @@ interface Props {
   onView: (view: View, how: { still: boolean; moved: boolean }) => void;
   /** What goes beside the text, and moves with it. */
   children?: ReactNode;
+  /** What comes after the last words of the book. */
+  end?: ReactNode;
 }
 
 /**
@@ -69,6 +71,7 @@ export function ScrollText({
   onLeave,
   onView,
   children,
+  end,
 }: Props) {
   const [range, setRange] = useState({ first: place.chapter, last: place.chapter });
   /** The last place reported, to tell it from being sent somewhere. */
@@ -276,6 +279,7 @@ export function ScrollText({
             </section>
           );
         })}
+        {range.last === chapters.length - 1 && end}
       </div>
     </main>
   );

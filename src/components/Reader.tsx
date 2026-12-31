@@ -103,6 +103,7 @@ import { ReadingLedge, ReadingSpring } from "./ReadingSpring";
 import { SearchPanel } from "./SearchPanel";
 import { SidePanel, type Tab } from "./SidePanel";
 import { AWAY, daysSince, StorySoFar } from "./StorySoFar";
+import { TheEnd } from "./TheEnd";
 import { BackArrow } from "./story/parts";
 import { StoryScreen, type StoryStart } from "./story/StoryScreen";
 import { UndoBar } from "./UndoBar";
@@ -254,6 +255,8 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
   const [away] = useState(() => daysSince(book.lastReadAt));
   /** Whether the story so far is showing, and whether that's because someone has come back. */
   const [recap, setRecap] = useState<"asked" | "back" | "done" | null>(null);
+  /** Whether the book has just been finished. */
+  const [ending, setEnding] = useState(false);
   const known = guide.opened !== null && guide.guide.story.length > 0;
   if (recap === null && away >= AWAY && known) setRecap("back");
   const { font, size: textSize, align, lineSpacing, paragraphSpacing, wordSpacing, letterSpacing, width } = settings;
@@ -483,16 +486,31 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
   const atStart = place.chapter === 0 && page === 0;
   const atEnd = place.chapter === chapters.length - 1 && pages !== null && page >= pages.count - 1;
 
+  /** Turns past the last page. Skipping to it isn't finishing the book. */
+  const finish = useCallback(() => {
+    if (ahead || !view) return;
+    // However quickly it was turned, so that it's saved before another book is opened.
+    setReading((r) => settle(r, view, view, lengths));
+    // Someone who was reading it again has now done so.
+    if (latest?.finished === false) {
+      db.books.update(book.id, { finished: undefined }).catch((e) => console.error("Could not finish the book", e));
+    }
+    setEnding(true);
+  }, [ahead, book.id, latest?.finished, lengths, view]);
+
   const turn = useCallback(
     (by: 1 | -1) => {
       hideBars();
       setLastSeen(null);
       if (scrolling) {
         const el = frame.current;
+        const over = scrolled?.to.chapter === chapters.length - 1 && scrolled.to.offset >= lengths.at(-1)!;
+        if (by === 1 && over && el && el.scrollHeight - el.scrollTop - el.clientHeight < 2) return finish();
         el?.scrollBy({ top: by * 0.88 * el.clientHeight, behavior: calm() ? "auto" : "smooth" });
         return;
       }
       if (!pages) return;
+      if (by === 1 && atEnd) return finish();
       if (settings.turnMotion && !calm()) setTurning({ by, chapter: place.chapter });
       const go = (next: Place) => setReading((r) => turnTo(r, next, view, lengths));
       const now = pages.pageOf(place.offset);
@@ -507,7 +525,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
         go({ chapter: before, offset: Math.max(0, lengths[before]! - 1) });
       }
     },
-    [chapters.length, hideBars, lengths, pages, place, scrolling, settings.turnMotion, view],
+    [atEnd, chapters.length, finish, hideBars, lengths, pages, place, scrolled, scrolling, settings.turnMotion, view],
   );
 
   // What's on screen counts as read once it's been there for a moment.
@@ -599,6 +617,12 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
     // The page turns as soon as the voice gets to the next one.
     if (!view || !inView(view, start)) setReading((r) => turnTo(r, start, view, lengths));
   });
+  // The controls for it are under the ending.
+  const { stop: stopListening } = listening;
+  const heard = ending && listening.at !== null;
+  useEffect(() => {
+    if (heard) stopListening();
+  }, [heard, stopListening]);
   /** Words that something was opened for stand out too, as they're no longer selected. */
   const pointed =
     held && !held.noteId && !notes.some((n) => highlightsOf(n).some((h) => sameWords(h, held.passage)))
@@ -1208,6 +1232,19 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
                   leftAt.current = top;
                 }}
                 onView={onView}
+                end={
+                  <div className={`text-center font-sans text-base ${ahead ? "invisible" : ""}`}>
+                    <button
+                      className="btn-main px-6"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        finish();
+                      }}
+                    >
+                      Finish the book
+                    </button>
+                  </div>
+                }
               >
                 {sideNotes}
               </ScrollText>
@@ -1374,7 +1411,13 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
                 <span className="max-sm:hidden">Look around</span>
               </button>
               <ListenButton className="sm:hidden" on={listening.at !== null} onClick={listen} />
-              {!scrolling && <TurnButton label="Next" disabled={atEnd} onClick={() => turn(1)} />}
+              {!scrolling && (
+                <TurnButton
+                  label={atEnd && !ahead ? "Finish" : "Next"}
+                  disabled={atEnd && ahead}
+                  onClick={() => turn(1)}
+                />
+              )}
             </nav>
           </div>
           <SidePanel
@@ -1638,6 +1681,25 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
           onClose={() => setRecap("done")}
         />
       )}
+      {ending && (
+        <TheEnd
+          book={latest ?? book}
+          notes={notes}
+          onNotes={() => {
+            setEnding(false);
+            openPart("notebook");
+          }}
+          onStory={
+            known
+              ? () => {
+                  setEnding(false);
+                  setStory({ tab: "story" });
+                }
+              : undefined
+          }
+          onClose={() => setEnding(false)}
+        />
+      )}
       {going && (
         <GoToPassage
           where={chapterTitle(going.chapter)}
@@ -1719,7 +1781,7 @@ function TurnButton({
   disabled,
   onClick,
 }: {
-  label: "Previous" | "Next";
+  label: "Previous" | "Next" | "Finish";
   disabled: boolean;
   onClick: () => void;
 }) {
@@ -1729,8 +1791,16 @@ function TurnButton({
       disabled={disabled}
       onClick={onClick}
     >
-      <span className="max-sm:sr-only">{label}</span>
-      <svg width="10" height="16" viewBox="0 0 10 16" fill="none" aria-hidden className="sm:hidden">
+      {/* An arrow would look as if there were another page. */}
+      <span className={label === "Finish" ? "font-semibold text-leaf" : "max-sm:sr-only"}>{label}</span>
+      <svg
+        width="10"
+        height="16"
+        viewBox="0 0 10 16"
+        fill="none"
+        aria-hidden
+        className={label === "Finish" ? "hidden" : "sm:hidden"}
+      >
         <path
           d={label === "Next" ? "M1.5 1.5L8 8l-6.5 6.5" : "M8.5 1.5L2 8l6.5 6.5"}
           stroke="currentColor"

@@ -236,7 +236,7 @@ export function AccountSettings() {
               >
                 {waiting > 0
                   ? `${waiting === 1 ? "1 change hasn’t" : `${waiting} changes haven’t`} reached your account yet, and would be lost.`
-                  : "This removes your books, notes and AI key from this browser. Your places, notes and guides stay in your account, but you’ll need to add your book files again."}
+                  : "This removes your books, notes and AI key from this browser. Your places, notes and guides stay in your account, but you’ll need to add your book files again. A backup, in Settings, would keep those too."}
               </Confirm>
             ) : asking === "delete" ? (
               <Confirm

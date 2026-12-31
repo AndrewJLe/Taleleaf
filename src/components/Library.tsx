@@ -9,6 +9,7 @@ import { BOOKS, byRank, fileBook, ranked } from "@/lib/folders";
 import type { BookOrder } from "@/lib/settings";
 import type { Book } from "@/lib/types";
 import { type Spot, useCarry } from "@/lib/use-carry";
+import { showBackup } from "@/lib/show-backup";
 import { useOpenBook } from "@/lib/use-open-book";
 import { useNarrow } from "@/lib/use-narrow";
 import { updateSettings, useSettings } from "@/lib/use-settings";
@@ -219,6 +220,13 @@ export function Library() {
                   Try a sample book
                 </button>
               </div>
+              <button
+                className="mt-4 min-h-11 px-3 font-semibold text-leaf hover:underline"
+                disabled={opening}
+                onClick={() => showBackup()}
+              >
+                Restore a backup
+              </button>
             </main>
           )}
 

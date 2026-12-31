@@ -3,6 +3,7 @@
 import { useId } from "react";
 import { useAccount } from "@/lib/account";
 import { useConnection } from "@/lib/ai/connection";
+import { showBackup } from "@/lib/show-backup";
 import { openAccount, SyncStatus } from "./AccountSettings";
 import { openAiSettings } from "./AiSettings";
 
@@ -73,6 +74,22 @@ export function SettingsMenu() {
             </button>
           </div>
         )}
+
+        <div className="mt-4 flex items-center justify-between gap-3 border-t border-line pt-4">
+          <span className="min-w-0">
+            <span className="block font-semibold">Backup</span>
+            <span className="block text-sm text-muted">Your library in one file</span>
+          </span>
+          <button
+            type="button"
+            popoverTarget={id}
+            popoverTargetAction="hide"
+            className="btn-plain shrink-0 px-4"
+            onClick={() => showBackup()}
+          >
+            Open
+          </button>
+        </div>
       </div>
     </>
   );

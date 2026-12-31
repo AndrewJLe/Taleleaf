@@ -43,6 +43,15 @@ export default function PrivacyPage() {
           </p>
         </Part>
 
+        <Part title="If you save a backup">
+          <p>
+            A backup is a file that your browser makes and gives to you. It isn’t sent to TaleLeaf. It holds your books,
+            covers, notes, highlights, story guides, questions, bookmarks, looked-up words, folders and places, and the
+            name on your profile. It isn’t locked, so anyone who has the file can read it. Your AI key, your email and
+            your sign-in are never in it.
+          </p>
+        </Part>
+
         <Part title="If you sign in">
           <p>
             Accounts are optional. When you sign in with Google, it shares your name, email address and profile picture.
@@ -116,7 +125,7 @@ export default function PrivacyPage() {
             Ask on {link("https://github.com/AndrewJLe/taleleaf/issues", "TaleLeaf’s GitHub page")}. It’s public, so
             leave out anything personal. If this page changes in a way that matters, the date below will too.
           </p>
-          <p className="text-base text-muted">Last changed 29 December 2026</p>
+          <p className="text-base text-muted">Last changed 31 December 2026</p>
         </Part>
       </main>
     </div>

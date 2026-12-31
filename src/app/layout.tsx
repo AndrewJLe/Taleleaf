@@ -17,6 +17,7 @@ import { headers } from "next/headers";
 import type { ReactNode } from "react";
 import { AccountSettings } from "@/components/AccountSettings";
 import { AiSettings } from "@/components/AiSettings";
+import { BackupDialog } from "@/components/BackupDialog";
 import { Offline } from "@/components/Offline";
 import { AskFirstHost } from "@/components/AskFirst";
 import { ThemeEditorHost } from "@/components/ThemeEditor";
@@ -45,6 +46,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <AskFirstHost />
         <AiSettings />
         <AccountSettings />
+        <BackupDialog />
       </body>
     </html>
   );

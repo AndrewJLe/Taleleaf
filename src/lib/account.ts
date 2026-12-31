@@ -249,14 +249,16 @@ function remote(id: string): Remote {
       return data as Row[];
     },
     async push(rows) {
-      if (rows.length === 0) return;
-      await supabase!
+      if (rows.length === 0) return [];
+      const { data } = await supabase!
         .from("items")
         .upsert(
           rows.map((row) => ({ ...row, user_id: id })),
           { onConflict: "user_id,kind,id" },
         )
+        .select("kind, id")
         .throwOnError();
+      return data as Pick<Row, "kind" | "id">[];
     },
   };
 }

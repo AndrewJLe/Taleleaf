@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { beforeAll, describe, expect, it } from "vitest";
-import { check, pickPassages, prepare, readSoFar } from "@/lib/ask";
+import { check, endingOf, pickPassages, prepare, readSoFar } from "@/lib/ask";
 import { parseEpub } from "@/lib/epub";
 import { guideAt } from "@/lib/guide";
 import { chapterText } from "@/lib/text";
@@ -94,5 +94,16 @@ describe("what is shown", () => {
     expect(sources).toHaveLength(1);
     const source = sources[0]!;
     expect(chapterText(chapters[source.chapter]!).slice(source.start, source.end)).toBe(source.quote);
+  });
+});
+
+describe("how a question turned out", () => {
+  it("is told from what's left of the answer", () => {
+    expect(endingOf({ answer: "He’s a doctor.", trimmed: false }, true)).toBe("found");
+    // Something was still said, so it's an answer even without the sentence that was left out.
+    expect(endingOf({ answer: "He’s a doctor.", trimmed: true }, true)).toBe("found");
+    expect(endingOf({ answer: "", trimmed: true }, true)).toBe("secret");
+    expect(endingOf({ answer: "You can’t tell from what you’ve read so far.", trimmed: false }, false)).toBe("sorry");
+    expect(endingOf({ answer: "", trimmed: false }, false)).toBe("sorry");
   });
 });

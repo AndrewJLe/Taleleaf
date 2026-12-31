@@ -38,8 +38,7 @@ export function CardForm({
   });
   useEffect(() => tell.current?.(draft.unsaved), [draft.unsaved]);
 
-  const field =
-    "mt-1 block min-h-10.5 w-full rounded-lg border border-edge bg-page px-3 font-normal placeholder:text-muted placeholder:opacity-100";
+  const field = "mt-1 block min-h-10.5 w-full field px-3 font-normal";
   return (
     <form
       onSubmit={(e) => {

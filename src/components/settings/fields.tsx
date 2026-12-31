@@ -245,3 +245,21 @@ export function ThemeField() {
     </fieldset>
   );
 }
+
+/** Where the leaf who lives in TaleLeaf can be. */
+export function SpringField() {
+  const { spring } = useSettings();
+  return (
+    <Choices
+      legend="Spring, the little leaf"
+      name={useId()}
+      value={spring}
+      choices={[
+        { value: "always", label: "Always" },
+        { value: "menus", label: "In menus" },
+        { value: "never", label: "Never" },
+      ]}
+      onChange={(value) => updateSettings({ spring: value })}
+    />
+  );
+}

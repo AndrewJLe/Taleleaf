@@ -18,8 +18,6 @@ import { TagChooser, TagRow } from "./Tags";
 /** What opens under the menu: a note, tags, a word's meaning, whose notes to add it to, or who someone is. */
 export type Drawer = "note" | "tag" | "define" | "assign" | "who";
 
-const FIELD =
-  "border border-edge bg-page placeholder:text-muted placeholder:opacity-100 focus-visible:border-leaf focus-visible:outline-1 focus-visible:outline-offset-0 focus-visible:outline-leaf";
 const LINK = "min-h-9 font-semibold text-leaf hover:underline";
 
 /** What a word means. */
@@ -301,7 +299,7 @@ export function AssignDrawer({
         onKeyDown={(e) => {
           if (e.key === "Enter" && wanted.length > 0 && matches[0]) onPick(matches[0]);
         }}
-        className={`block min-h-11 w-full rounded-lg px-3.5 ${FIELD}`}
+        className="field block min-h-11 w-full px-3.5"
       />
       <p role="status" className="mt-3 mb-0.5 text-[15px] text-muted">
         {wanted.length > 0

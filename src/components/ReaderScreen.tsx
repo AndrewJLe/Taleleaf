@@ -10,6 +10,7 @@ import type { Book, Chapter, Extras } from "@/lib/types";
 import { BookId } from "@/lib/use-themes";
 import { Backdrop } from "./Backdrop";
 import { Reader } from "./Reader";
+import { Spring } from "./Spring";
 
 type State =
   | { status: "loading" | "missing" | "no-file" | "broken" }
@@ -71,9 +72,14 @@ function Message({ status }: { status: "loading" | keyof typeof MESSAGES }) {
     <main className="relative isolate flex min-h-dvh flex-col items-center justify-center gap-5 bg-page px-6 text-center">
       {status !== "loading" && <Backdrop column={440} />}
       {status === "loading" ? (
-        <p className="text-muted">Opening your book…</p>
+        // Most books open before there's time to see him.
+        <div className="spring-late flex flex-col items-center gap-2">
+          <Spring mood="reading" size={132} />
+          <p className="text-muted">Opening your book…</p>
+        </div>
       ) : (
         <>
+          <Spring mood="sorry" size={148} className="-mb-2" />
           <h1 className="font-serif text-2xl font-semibold">{MESSAGES[status][0]}</h1>
           <p className="max-w-sm text-muted">{MESSAGES[status][1]}</p>
           <Link href="/library" className="btn-main">

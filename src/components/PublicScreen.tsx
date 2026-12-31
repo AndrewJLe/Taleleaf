@@ -7,6 +7,7 @@ import type { PublicProfile } from "@/lib/public-profile";
 import { Backdrop } from "./Backdrop";
 import { Logo } from "./Logo";
 import { ProfileHead, ProfileShelf } from "./PublicView";
+import { Spring } from "./Spring";
 
 /** Someone's profile, for whoever they've given the link to. */
 export function PublicScreen({ handle }: { handle: string }) {
@@ -38,7 +39,8 @@ export function PublicScreen({ handle }: { handle: string }) {
             Loading…
           </p>
         ) : typeof profile === "string" ? (
-          <div className="py-16 text-center">
+          <div className="py-10 text-center">
+            <Spring mood="sorry" size={148} className="mx-auto mb-2" />
             <h1 className="font-serif text-2xl font-semibold">
               {profile === "none" ? "There’s no profile here" : "This profile couldn’t be loaded"}
             </h1>

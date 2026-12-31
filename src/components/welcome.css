@@ -20,6 +20,31 @@
     top: 86px;
   }
 }
+/* On top of the book, at its left, once there's room for him beside the words above it. */
+.welcome-spring {
+  position: relative;
+  z-index: 1;
+  max-width: 620px;
+  margin: 1.5rem auto -46px;
+  padding-inline: 28px;
+}
+@media (min-width: 1160px) {
+  .welcome-spring {
+    width: 1080px;
+    max-width: none;
+    margin-top: -54px;
+    margin-bottom: -58px;
+    padding-inline: 58px;
+    pointer-events: none;
+  }
+  /* Short of the buttons. */
+  .welcome-spring .spring-bubble {
+    max-width: 178px;
+  }
+  .welcome-spring .spring {
+    pointer-events: auto;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .welcome-word {
     opacity: 1;

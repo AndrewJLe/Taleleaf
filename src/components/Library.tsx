@@ -22,6 +22,8 @@ import { LooksMenu } from "./LooksMenu";
 import { UndoNotice } from "./Notices";
 import { SettingsMenu } from "./SettingsMenu";
 import { SortMenu } from "./SortMenu";
+import { Listener } from "./Listener";
+import { Spring } from "./Spring";
 
 const ORDER_NAMES: Record<BookOrder, string> = {
   recent: "Last read",
@@ -128,6 +130,8 @@ export function Library() {
     void arrange(ids);
   }
 
+  const none = books !== undefined && rest.length === 0 && current.length === 0;
+
   const cardFor = (book: Book) => ({
     book,
     folders,
@@ -198,7 +202,8 @@ export function Library() {
           )}
 
           {books && all.length === 0 && (
-            <main className="mx-auto max-w-xl pt-[12vh] text-center">
+            <main className="mx-auto max-w-xl pt-[5vh] text-center">
+              <Spring mood={opening ? "reading" : error ? "sorry" : "hello"} size={176} className="mx-auto mb-3" />
               <h1 className="font-serif text-4xl font-medium tracking-tight sm:text-5xl">Add your first book</h1>
               <p className="mt-4 text-lg text-muted">
                 Drop an EPUB file anywhere on this page, or choose one. It stays on this device, and its text only goes
@@ -224,18 +229,28 @@ export function Library() {
               onOpen={setPlace}
             />
             <main ref={main} className="min-w-0 max-md:mt-5">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
-                <h1 className="mr-auto truncate font-serif text-[32px] leading-[1.35] font-semibold tracking-tight">
+              <div className="flex flex-wrap items-end gap-x-3 gap-y-3">
+                <h1 className="mr-auto truncate max-sm:basis-full font-serif text-[32px] leading-[1.35] font-semibold tracking-tight">
                   {folder?.name ?? (open === FAVORITES ? "Favorites" : "My Library")}
                 </h1>
-                <input
-                  type="search"
-                  aria-label="Find a book"
-                  placeholder="Title or author"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  className="min-h-11 w-56 rounded-[10px] border border-edge bg-page px-3.5 placeholder:text-muted placeholder:opacity-100 max-sm:w-auto max-sm:flex-1"
-                />
+                <div className="-mt-3 w-72 max-sm:w-auto max-sm:flex-1">
+                  <Listener
+                    roomy
+                    mood={query.trim() ? (none ? "sorry" : "found") : "hello"}
+                    says={query.trim() ? (none ? "No books match that" : "Here you go") : "What shall we read?"}
+                    beat={query.length}
+                    size={84}
+                  >
+                    <input
+                      type="search"
+                      aria-label="Find a book"
+                      placeholder="Title or author"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      className="block min-h-11 w-full rounded-[10px] bg-transparent px-3.5 outline-none placeholder:text-muted placeholder:opacity-100"
+                    />
+                  </Listener>
+                </div>
                 <SortMenu
                   names={ORDER_NAMES}
                   order={bookOrder}
@@ -297,8 +312,8 @@ export function Library() {
                   ))}
                 </ul>
               )}
-              {books && rest.length === 0 && current.length === 0 && (
-                <p className="py-4 text-muted">
+              {none && (
+                <p className="max-w-md py-4 text-muted">
                   {query.trim() || state
                     ? "No books here match that."
                     : open === FAVORITES

@@ -71,7 +71,7 @@ export function TagManager({ bookId, notes, onClose }: { bookId: string; notes: 
             maxLength={30}
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="min-h-10.5 min-w-0 flex-1 rounded-lg border border-edge bg-page px-3 placeholder:text-muted placeholder:opacity-100"
+            className="min-h-10.5 min-w-0 flex-1 field px-3"
           />
           <button className="btn-main min-h-10.5 px-4" disabled={!name.trim()}>
             Add
@@ -129,7 +129,7 @@ function Row({
           onKeyDown={(e) => {
             if (e.key === "Enter") e.currentTarget.blur();
           }}
-          className="min-h-10 min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-2 hover:border-edge focus:border-edge focus:bg-page"
+          className="min-h-10 min-w-0 flex-1 field field-quiet px-2"
         />
         <span className="shrink-0 text-[15px] text-muted">{count === 1 ? "1 note" : `${count} notes`}</span>
         <button

@@ -18,6 +18,7 @@ import { PublicProfileView } from "./PublicScreen";
 import { ProfileHead, ProfileShelf } from "./PublicView";
 import { LooksMenu } from "./LooksMenu";
 import { SettingsMenu } from "./SettingsMenu";
+import { SpringTalk } from "./Spring";
 import { Switch } from "./settings/fields";
 import { BackArrow } from "./story/parts";
 
@@ -74,6 +75,19 @@ export function ProfileScreen() {
                   name={name}
                   title={<NameField name={name} />}
                   counts={SHOWS.map((show) => ({ show, count: books.filter((b) => isOn(b, show)).length }))}
+                  friend={
+                    <SpringTalk
+                      mood="hello"
+                      says={
+                        books.some((b) => isOn(b, "finished"))
+                          ? "Look how far we’ve read!"
+                          : books.some((b) => isOn(b, "reading"))
+                            ? "I wonder how it ends!"
+                            : "What shall we read first?"
+                      }
+                      size={96}
+                    />
+                  }
                 />
                 {SHOWS.map((show) => (
                   <ProfileShelf
@@ -141,7 +155,7 @@ function NameField({ name }: { name: string }) {
         aria-label="Your name"
         defaultValue={name}
         maxLength={60}
-        className="min-h-11 min-w-0 flex-1 rounded-lg border border-edge bg-page px-3 text-lg"
+        className="min-h-11 min-w-0 flex-1 field px-3 text-lg"
         onKeyDown={(e) => {
           if (e.key === "Escape") setEditing(false);
         }}
@@ -217,7 +231,7 @@ function Sharing({ handle, hidden, onLook }: { handle?: string; hidden: Show[]; 
               readOnly
               aria-label="Link to your profile"
               value={link}
-              className="min-h-11 min-w-0 flex-1 rounded-lg border border-edge bg-page px-3 text-[15px]"
+              className="min-h-11 min-w-0 flex-1 field px-3 text-[15px]"
               onFocus={(e) => e.target.select()}
             />
             <button

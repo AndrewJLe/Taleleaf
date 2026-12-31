@@ -7,6 +7,8 @@ import { inFolders } from "@/lib/story";
 import type { Folder } from "@/lib/types";
 import { useCarry } from "@/lib/use-carry";
 import { useReorder } from "@/lib/use-reorder";
+import { Listener } from "../Listener";
+import type { SpringMood } from "@/spring/moods";
 import { CrossIcon, FolderIcon, GripIcon, PencilIcon, PlusIcon } from "../icons";
 import { CarriedName } from "../CarriedName";
 import { NameForm } from "../NameForm";
@@ -49,6 +51,8 @@ interface Props {
   order: Order;
   onOrder: (order: Order) => void;
   query: string;
+  /** Whether the guide is still catching up. */
+  updating: boolean;
   onQuery: (query: string) => void;
   onPick: (pick: Pick) => void;
 }
@@ -58,11 +62,16 @@ const FIND: Record<StoryTab, string> = {
   places: "Find a place or person",
   story: "Find a chapter or person",
 };
+const MISSING: Record<StoryTab, string> = {
+  people: "Nobody you’ve met is called that",
+  places: "Nowhere you’ve been is called that",
+  story: "That hasn’t come up in what you’ve read",
+};
 const ALL: Record<StoryTab, string> = { people: "Everyone", places: "Everywhere", story: "All chapters" };
 
 export function StoryList(props: Props) {
   const { tab, picked, told, noted, chapterLabel, chapterTitle, order, onOrder, query, onQuery, onPick } = props;
-  const { folders, onNewFolder, onFile } = props;
+  const { folders, onNewFolder, onFile, updating } = props;
   /** A folder that's being named. */
   const [naming, setNaming] = useState<string | null>(null);
   const custom = order === "mine" && tab !== "story";
@@ -169,38 +178,49 @@ export function StoryList(props: Props) {
           ["notes", "With notes", items.filter((e) => noted({ tab, id: e.id })).length],
         ];
 
+  const { mood, says } = ((): { mood: SpringMood; says: string } => {
+    if (updating) return { mood: "writing", says: "Updating your guide…" };
+    if (q) return groups.length === 0 ? { mood: "sorry", says: MISSING[tab] } : { mood: "found", says: "Here you go" };
+    if (tab === "story") return { mood: "reading", says: "Here’s what’s happened so far" };
+    return { mood: "idle", says: tab === "people" ? "Here’s everyone you’ve met" : "Here’s everywhere you’ve been" };
+  })();
+
   return (
-    <div className="flex min-h-0 flex-col border-line max-md:h-full md:border-r">
+    <div data-spring-box className="flex min-h-0 flex-col border-line max-md:h-full md:border-r">
       <div className="shrink-0 border-b border-line px-4 pt-3.5 pb-2.5 max-md:bg-shell/85 md:px-7 md:pt-5 md:pb-3">
-        <div className="flex gap-2.5">
-          <label className="flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-[10px] border border-edge bg-panel pr-1.5 pl-3.5 transition-colors focus-within:border-leaf focus-within:ring-1 focus-within:ring-leaf">
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              className="shrink-0"
-              aria-hidden
-            >
-              <circle cx="7" cy="7" r="5" />
-              <path d="M11 11l3.6 3.6" />
-            </svg>
-            <input
-              aria-label={FIND[tab]}
-              placeholder={FIND[tab]}
-              value={query}
-              onChange={(e) => onQuery(e.target.value)}
-              className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted placeholder:opacity-100"
-            />
-            {query && (
-              <button className="btn-text mx-0" onClick={() => onQuery("")}>
-                Clear
-              </button>
-            )}
-          </label>
+        <div className="flex items-end gap-2.5">
+          <div className="min-w-0 flex-1">
+            <Listener roomy mood={mood} says={says} beat={query.length}>
+              <label className="flex h-11 items-center gap-2.5 pr-1.5 pl-3.5">
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  className="shrink-0"
+                  aria-hidden
+                >
+                  <circle cx="7" cy="7" r="5" />
+                  <path d="M11 11l3.6 3.6" />
+                </svg>
+                <input
+                  aria-label={FIND[tab]}
+                  placeholder={FIND[tab]}
+                  value={query}
+                  onChange={(e) => onQuery(e.target.value)}
+                  className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted placeholder:opacity-100"
+                />
+                {query && (
+                  <button className="btn-text mx-0" onClick={() => onQuery("")}>
+                    Clear
+                  </button>
+                )}
+              </label>
+            </Listener>
+          </div>
           {tab !== "story" && <SortMenu names={ORDER_NAMES} order={order} onChange={onOrder} />}
         </div>
         <div role="group" aria-label="Show" className="-mx-1 mt-3 flex gap-1.5 overflow-x-auto [scrollbar-width:none]">

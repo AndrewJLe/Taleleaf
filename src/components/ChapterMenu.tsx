@@ -32,7 +32,7 @@ export function ChapterMenu({ titles, current, position, marked, onPick }: Props
         type="button"
         popoverTarget="chapters"
         title={titles[current]}
-        className="btn-quiet min-w-0 flex-1 justify-between gap-2 font-normal max-sm:px-2 sm:max-w-44"
+        className="btn-quiet min-w-0 flex-1 justify-between gap-2 font-normal max-md:px-2 sm:max-w-44"
       >
         <span className="sr-only">Chapters. Now on</span>
         <span className="truncate">{shortName(titles[current] ?? "")}</span>

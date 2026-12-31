@@ -14,6 +14,7 @@ import { GuideDemo } from "./GuideDemo";
 import { Leaves } from "./Leaves";
 import { Logo } from "./Logo";
 import { ModePicker } from "./ModePicker";
+import { SpringTalk } from "./Spring";
 import { BookTour } from "./tour/BookTour";
 import "./welcome.css";
 
@@ -122,6 +123,9 @@ export function Welcome() {
           )}
         </main>
 
+        <div className="welcome-spring">
+          <SpringTalk mood="hello" says="Hi, I’m Spring! Let’s read together." size={112} />
+        </div>
         <BookTour opening={opening} onKeepReading={openSample} />
 
         <a

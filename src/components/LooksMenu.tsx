@@ -3,7 +3,7 @@
 import { useId } from "react";
 import { useMode } from "@/lib/use-settings";
 import { ModeIcon } from "./ModePicker";
-import { ThemeField, ModeField } from "./settings/fields";
+import { ModeField, SpringField, ThemeField } from "./settings/fields";
 
 /** Reading modes and themes. */
 export function LooksMenu() {
@@ -28,6 +28,7 @@ export function LooksMenu() {
         <h2 className="text-lg font-semibold">Colors and theme</h2>
         <ModeField />
         <ThemeField />
+        <SpringField />
       </div>
     </>
   );

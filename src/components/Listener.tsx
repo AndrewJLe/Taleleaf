@@ -1,83 +1,71 @@
-import type { ReactNode } from "react";
+"use client";
+
+import { type ReactNode, useState } from "react";
+import { useSettings } from "@/lib/use-settings";
+import type { SpringMood } from "@/spring/moods";
+import { RANK, Talk, useSpring } from "./Spring";
 import "./listener.css";
 
-/** Waiting for a question, hearing one being written, or looking for its answer. */
-export type Mood = "ready" | "listening" | "thinking";
-
-/** A leaf of its own, so that the browser can turn it without drawing it again. */
-const Leaf = ({ side, children }: { side: "left" | "right"; children: ReactNode }) => (
-  <span className={`sprout-flutter sprout-${side}`}>
-    <span className="sprout-perk">
-      <svg viewBox="0 0 48 48" className="sprout-leaf">
-        {children}
-      </svg>
-    </span>
-  </span>
-);
-
-/**
- * Something alive in the page. It breathes while it waits, perks up to listen, nods along as words are written, and
- * sways while it thinks. Each movement has its own layer, so that one never makes another jump.
- */
-export function Sprout({ mood, beat = 0 }: { mood: Mood; /** Changes with every letter written. */ beat?: number }) {
-  return (
-    <span className="sprout" data-mood={mood} aria-hidden>
-      <span className="sprout-glow">
-        <span />
-      </span>
-      <span className="sprout-sway">
-        {/* Two the same, so that each letter starts the other one's nod. */}
-        <span className="sprout-nod" data-beat={beat === 0 ? undefined : beat % 2}>
-          <svg viewBox="0 0 48 48">
-            <path className="sprout-stem" d="M24 41c0-7 .3-10.500 0-16.500" />
-          </svg>
-          <Leaf side="left">
-            <path d="M24 26.500C13.500 27.500 8.500 21.500 8 12.500c9.500 0 15.500 4.500 16 14z" />
-            <path className="sprout-vein" d="M23 25.500c-3.500-5-7-7.800-10.500-9.300" />
-          </Leaf>
-          <Leaf side="right">
-            <path d="M24 24.500c-.3-9.500 4.500-15 14.500-16 .8 9.500-4.500 15.800-14.500 16z" />
-            <path className="sprout-vein" d="M25 23.500c2.500-5 5.500-8.300 9.300-10.600" />
-          </Leaf>
-        </span>
-      </span>
-    </span>
-  );
+interface Props {
+  mood: SpringMood;
+  /** What he's saying, which is also what his mood means. */
+  says: string;
+  /** Whether that's worth reading without him. */
+  telling?: boolean;
+  /** Whether to keep his place while he's away, so that a list below doesn't move. */
+  roomy?: boolean;
+  /** Changes with every letter written. */
+  beat?: number;
+  /** Whether someone has come here to write, so that he follows them even from a box that's still in use. */
+  writing?: boolean;
+  size?: number;
+  /** When the pointer comes near, which wakes him. */
+  onNear?: () => void;
+  children: ReactNode;
 }
 
-/** Where questions are asked. The sprout beside it, and a light going round it, show that someone's there. */
+/** A box to write in. Spring stands on it, and a light goes round the one he's at, to show that someone's there. */
 export function Listener({
   mood,
   says,
-  beat,
+  telling,
+  roomy,
+  beat = 0,
+  writing = false,
+  size = 96,
+  onNear,
   children,
-}: {
-  mood: Mood;
-  says: string;
-  beat?: number;
-  children: ReactNode;
-}) {
+}: Props) {
+  const [focused, setFocused] = useState(0);
+  const [inside, setInside] = useState(false);
+  const spring = useSpring({
+    ...{ mood, beat },
+    rank: writing || inside ? RANK.writing : RANK.usual,
+    wanted: focused + beat,
+  });
+  const never = useSettings().spring === "never";
+  // Elsewhere he may only be reading to himself.
+  const thinking = telling === true && (mood === "thinking" || mood === "reading");
+  const lit = never ? inside : spring.here;
   return (
-    <div className="listener" data-mood={mood}>
-      <div className="flex items-center gap-2 pb-1.5 pl-1">
-        <Sprout mood={mood} beat={beat} />
-        <p
-          key={says}
-          role={mood === "thinking" ? "status" : undefined}
-          className="listener-says font-serif text-[17px] text-muted"
-        >
-          {says}
-        </p>
-      </div>
+    <div
+      className="listener"
+      data-busy={!lit ? "no" : thinking ? "yes" : "calm"}
+      onPointerEnter={onNear}
+      onFocus={(e) => {
+        if (!e.target.matches("input, textarea")) return;
+        setInside(true);
+        setFocused((n) => n + 1);
+      }}
+      onBlur={() => setInside(false)}
+    >
+      <Talk {...{ says, telling, roomy, size, spring }} live={thinking} />
       <div className="listener-box">
-        <span className="listener-halo" aria-hidden>
-          <span />
-        </span>
         <span className="listener-light" aria-hidden>
           <span />
           <span />
         </span>
-        <div className="relative rounded-[13px] bg-page">{children}</div>
+        <div className="relative rounded-[10px] bg-page">{children}</div>
       </div>
     </div>
   );

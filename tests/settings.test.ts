@@ -36,6 +36,8 @@ it("keeps valid settings and replaces anything else with the default", () => {
     showPassages: false,
     showTags: false,
     showPlaces: false,
+    spring: "menus",
+    springSide: "right",
   };
   expect(parseSettings(JSON.stringify(all))).toEqual(all);
   const wrong = Object.fromEntries(Object.keys(DEFAULTS).map((key) => [key, "neon"]));

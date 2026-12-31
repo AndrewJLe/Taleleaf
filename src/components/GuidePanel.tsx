@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useConnection } from "@/lib/ai/connection";
 import { type GuideEntry, mentions, otherNames } from "@/lib/guide";
 import type { Note, Place } from "@/lib/types";
@@ -8,11 +8,13 @@ import { roleOf, shortName } from "@/lib/story";
 import type { GuideState } from "@/lib/use-guide";
 import { openAiSettings } from "./AiSettings";
 import { ConnectAi } from "./ConnectAi";
-import { dollars, GuideOffer } from "./GuideOffer";
+import { dollars, GuideOffer, isBehind } from "./GuideOffer";
 import { Problem } from "./Problem";
 import { type Fact, FactList, keyOf } from "./FactList";
-import type { StoryTab } from "./story/parts";
+import { midway, type StoryTab } from "./story/parts";
 import { Leaf } from "./Leaf";
+import { Spring, SpringTalk } from "./Spring";
+import type { SpringMood } from "@/spring/moods";
 import { Learned, writingTime } from "./Typed";
 
 interface Props {
@@ -83,6 +85,7 @@ export function GuidePanel(props: Props) {
     ...story.flatMap(({ chapter, pieces }) => pieces.map((piece) => ({ ...piece, chapter, name: null }))),
   ];
   const news = useNews(facts, state.opened, onPage);
+  const caughtUp = useJustFinished(catchingUp, !!error);
   if (on === undefined) return null;
   if (parts.length === 0 && !catchingUp && !error) return <Invitation state={state} />;
 
@@ -96,8 +99,27 @@ export function GuidePanel(props: Props) {
   const empty = characters.length + places.length + story.length === 0;
   const gaps = parts.filter((p) => p.skipped && p.chapter <= (story.at(-1)?.chapter ?? -1));
 
+  const waiting = (on || readyMade) && empty && !catchingUp && !state.ended && !error;
+  const met = present.map((e) => midway(e.name));
+  const { mood, says } = ((): { mood: SpringMood; says: string } => {
+    if (error) return { mood: "sorry", says: "That didn’t work" };
+    if (on && !state.connected) return { mood: "pointing", says: "I need an AI to keep up" };
+    if (catchingUp) {
+      return { mood: "writing", says: state.updating ? "Improving your guide…" : "Catching up to your place…" };
+    }
+    if (caughtUp) return { mood: "found", says: "All caught up!" };
+    if (!on && !readyMade) return { mood: "asleep", says: "Zzz…" };
+    if (isBehind(state)) return { mood: "pointing", says: "You’re further on than I am" };
+    if (waiting) return { mood: "reading", says: "Let’s see who turns up" };
+    if (news.size > 0) return { mood: "pointing", says: "Here’s something new" };
+    if (met.length === 0) return { mood: "reading", says: "Nobody I know is on this page" };
+    if (met.length > 2) return { mood: "idle", says: `${met.length} familiar names on this page` };
+    return { mood: "idle", says: `${upper(met.join(" and "))} ${met.length > 1 ? "are" : "is"} on this page` };
+  })();
+
   return (
     <div>
+      <SpringTalk telling live mood={mood} says={says} className="mb-4" />
       <div role="status">
         {error ? (
           <Problem code={error} onRetry={state.retry} />
@@ -111,8 +133,7 @@ export function GuidePanel(props: Props) {
         ) : catchingUp ? (
           <div className="mb-5">
             <p className="text-muted">
-              {state.updating ? "Improving your guide" : "Catching up to your place"}: {progress.done} of{" "}
-              {progress.needed} parts read
+              {progress.done} of {progress.needed} parts read
             </p>
             <progress
               className="mt-2 h-1.5 w-full appearance-none overflow-hidden rounded-full bg-line [&::-moz-progress-bar]:bg-leaf [&::-webkit-progress-bar]:bg-line [&::-webkit-progress-value]:bg-leaf"
@@ -138,8 +159,8 @@ export function GuidePanel(props: Props) {
         </div>
       )}
 
-      {(on || readyMade) && empty && !catchingUp && !state.ended && !error && (
-        <p className="text-muted">Characters, places and events will show here once you’ve read about them.</p>
+      {waiting && !caughtUp && (
+        <p className="mb-5 text-muted">Characters, places and events will show here once you’ve read about them.</p>
       )}
 
       {revealed.map((r) => (
@@ -151,29 +172,25 @@ export function GuidePanel(props: Props) {
         </section>
       ))}
 
-      {!empty && (
+      {present.length > 0 && (
         <section className="mb-6">
           <h2 className="mb-1 font-semibold text-muted">On this page</h2>
-          {present.length > 0 ? (
-            <ul className="-mx-2.5">
-              {present.slice(0, MOST_HERE).map((item) => (
-                <Entry
-                  key={item.id}
-                  entry={item}
-                  notes={notes.filter((n) => mentions(n, item, "full"))}
-                  chapterTitle={chapterTitle}
-                  onOpenFact={onOpenFact}
-                  onOpenNote={onOpenNote}
-                  news={news}
-                  fresh={item.facts.filter(onPage)}
-                  onTrace={(fact) => onTrace(fact && onPage(fact) ? fact : null)}
-                  onMore={() => onOpenStory(item.kind === "character" ? "people" : "places", item.id)}
-                />
-              ))}
-            </ul>
-          ) : (
-            <p className="text-muted">Nobody the guide knows is named here.</p>
-          )}
+          <ul className="-mx-2.5">
+            {present.slice(0, MOST_HERE).map((item) => (
+              <Entry
+                key={item.id}
+                entry={item}
+                notes={notes.filter((n) => mentions(n, item, "full"))}
+                chapterTitle={chapterTitle}
+                onOpenFact={onOpenFact}
+                onOpenNote={onOpenNote}
+                news={news}
+                fresh={item.facts.filter(onPage)}
+                onTrace={(fact) => onTrace(fact && onPage(fact) ? fact : null)}
+                onMore={() => onOpenStory(item.kind === "character" ? "people" : "places", item.id)}
+              />
+            ))}
+          </ul>
         </section>
       )}
 
@@ -238,10 +255,28 @@ export function GuidePanel(props: Props) {
   );
 }
 
+const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** Whether something that takes a while has only just been done. */
+function useJustFinished(busy: boolean, failed: boolean): boolean {
+  const [done, setDone] = useState(false);
+  const was = useRef(busy);
+  useEffect(() => {
+    const finished = was.current && !busy && !failed;
+    was.current = busy;
+    if (!finished) return setDone(false);
+    setDone(true);
+    const timer = setTimeout(() => setDone(false), 5000);
+    return () => clearTimeout(timer);
+  }, [busy, failed]);
+  return done;
+}
+
 function Invitation({ state }: { state: GuideState }) {
   const ai = useConnection();
   const pitch = (
     <>
+      <Spring mood="pointing" size={112} className="-ml-2 mb-1" />
       <h2 className="text-lg font-semibold">Keep track of the story</h2>
       <p className="mt-2">
         An AI can note the characters, places and events in this book as you read. You’ll only see things from pages

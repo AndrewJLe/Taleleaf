@@ -173,6 +173,7 @@ export function StoryScreen(props: Props) {
       ref={root}
       role="region"
       aria-label="Story world"
+      data-over
       tabIndex={-1}
       className="fixed inset-0 top-15.25 z-30 flex flex-col bg-shell outline-none max-sm:bottom-14"
     >
@@ -216,6 +217,7 @@ export function StoryScreen(props: Props) {
             order={order}
             onOrder={(next) => updateSettings(tab === "places" ? { placeOrder: next } : { peopleOrder: next })}
             query={query}
+            updating={state.catchingUp}
             onQuery={setQuery}
             onPick={pick}
           />

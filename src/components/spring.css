@@ -1,0 +1,147 @@
+.spring {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  -webkit-user-select: none;
+  user-select: none;
+}
+/* Over the page while he runs out of a box, and cut off where the box was. */
+.spring-passage {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  z-index: 60;
+  overflow: clip;
+  pointer-events: none;
+}
+.spring-passage > .spring {
+  position: absolute;
+  height: auto;
+  aspect-ratio: 1;
+}
+/* Him and what he's saying. He stands on the bottom edge, so that he's right on top of what's under it. */
+.spring-talk {
+  --said: color-mix(in srgb, var(--color-ink) 8%, transparent);
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  transition: height 0.26s cubic-bezier(0.3, 0.7, 0.3, 1);
+}
+/* There's a little empty space under his feet. */
+.spring-stands {
+  translate: 0 7%;
+}
+.spring-room {
+  flex: none;
+  transition:
+    width 0.26s cubic-bezier(0.3, 0.7, 0.3, 1),
+    height 0.26s cubic-bezier(0.3, 0.7, 0.3, 1);
+}
+/* Its point is towards his mouth. */
+.spring-bubble {
+  position: relative;
+  /* Level with his face, however many lines it has. */
+  align-self: center;
+  max-width: 100%;
+  border-radius: 15px;
+  /* See-through, so that it shows on a card of any color. */
+  background: var(--said);
+  padding: 8px 14px;
+  font-family: var(--font-serif);
+  font-size: 17px;
+  transition: opacity 0.2s;
+}
+.spring-bubble::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: -7px;
+  margin-top: -7px;
+  border: 7px solid transparent;
+  border-left: 0;
+  border-right-color: var(--said);
+}
+.spring-talk[data-open="false"] .spring-bubble {
+  visibility: hidden;
+  opacity: 0;
+}
+.spring-says {
+  display: block;
+  line-height: 1.35;
+  animation: spring-says 0.35s ease-out;
+}
+@keyframes spring-says {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+html[data-theme-motion="off"] :is(.spring-talk, .spring-talk *, .spring-room) {
+  animation: none;
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .spring-talk,
+  .spring-talk *,
+  .spring-room {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* Comes in only if there's still something to wait for. */
+.spring-late {
+  animation: spring-late 0.4s 0.35s ease-out backwards;
+}
+@keyframes spring-late {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Where he sits beside the page. */
+.spring-perch {
+  transition: transform 0.3s cubic-bezier(0.3, 0.7, 0.3, 1);
+}
+.spring-perch-menu {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  display: flex;
+  translate: -50% 10px;
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  background: var(--color-panel);
+  opacity: 0;
+  box-shadow: 0 3px 12px rgb(20 25 20 / 0.12);
+  transition: opacity 0.15s;
+}
+/* So that the pointer can get to it. */
+.spring-perch-menu::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 12px;
+}
+.spring-perch:is(:hover, :focus-within) .spring-perch-menu {
+  opacity: 1;
+}
+.spring-perch-menu button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 32px;
+  border-radius: 9px;
+  color: var(--color-muted);
+}
+.spring-perch-menu button:hover {
+  background: var(--color-shell);
+  color: var(--color-ink);
+}
+@media (prefers-reduced-motion: reduce) {
+  .spring-perch,
+  .spring-perch-menu {
+    transition: none;
+  }
+}

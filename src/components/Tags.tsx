@@ -224,7 +224,7 @@ export function TagChooser({
           if (exact) pick(exact.id);
           else if (isNew) void make();
         }}
-        className="block min-h-10.5 w-full rounded-lg border border-edge bg-page px-3 placeholder:text-muted placeholder:opacity-100"
+        className="block min-h-10.5 w-full field px-3"
       />
       {shown.length > 0 && (
         // All of them at once, so that nobody has to remember what they called one.

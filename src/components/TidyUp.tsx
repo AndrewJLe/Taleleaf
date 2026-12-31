@@ -28,6 +28,7 @@ import { openAiSettings } from "./AiSettings";
 import { KeepHighlights } from "./KeepHighlights";
 import { Problem } from "./Problem";
 import { Quote } from "./Quote";
+import { RANK, SpringSays } from "./Spring";
 
 export interface TidyUpProps {
   book: Book;
@@ -107,28 +108,36 @@ export function TidyUp(props: TidyUpProps) {
 
   return (
     <section aria-label="Tidy up" className="mt-5 border-t border-line pt-4">
-      <h3 className="font-semibold">Tidy up your notes</h3>
-      <div role="status">
-        {state !== "idle" && state !== "working" && (
-          <div className="mt-3">
-            <Problem code={state} onRetry={() => void run()} />
-          </div>
-        )}
-        {state === "idle" && (
-          <p className="mt-1 text-sm text-muted">
-            {suggestions.length > 0
-              ? `${suggestions.length === 1 ? "1 suggestion" : `${suggestions.length} suggestions`}. Your notes only change if you say so.`
-              : tidy === null
-                ? `${ai?.name ?? "An AI"} can suggest notes to combine, link or fill in. This sends it your notes and highlights, the scenes they’re about, and what your guide knows. Your notes only change if you say so.`
-                : tidy.found === 0
-                  ? "There was nothing new to combine, link or fill in. Try again once you’ve written more."
-                  : "That’s every suggestion dealt with. You can check again once you’ve written more."}
-          </p>
-        )}
-        {state === "working" && (
-          <p className="mt-1 text-sm text-muted">Looking for notes to combine, link or fill in…</p>
-        )}
-      </div>
+      <SpringSays
+        rank={RANK.needed}
+        mood={
+          state === "working" ? "writing" : state !== "idle" ? "sorry" : suggestions.length > 0 ? "pointing" : "idle"
+        }
+        className="items-start"
+      >
+        <h3 className="font-semibold">Tidy up your notes</h3>
+        <div role="status">
+          {state !== "idle" && state !== "working" && (
+            <div className="mt-3">
+              <Problem code={state} onRetry={() => void run()} />
+            </div>
+          )}
+          {state === "idle" && (
+            <p className="mt-1 text-sm text-muted">
+              {suggestions.length > 0
+                ? `${suggestions.length === 1 ? "1 suggestion" : `${suggestions.length} suggestions`}. Your notes only change if you say so.`
+                : tidy === null
+                  ? `${ai?.name ?? "An AI"} can suggest notes to combine, link or fill in. This sends it your notes and highlights, the scenes they’re about, and what your guide knows. Your notes only change if you say so.`
+                  : tidy.found === 0
+                    ? "There was nothing new to combine, link or fill in. Try again once you’ve written more."
+                    : "That’s every suggestion dealt with. You can check again once you’ve written more."}
+            </p>
+          )}
+          {state === "working" && (
+            <p className="mt-1 text-sm text-muted">Looking for notes to combine, link or fill in…</p>
+          )}
+        </div>
+      </SpringSays>
       {(state === "working" || (state === "idle" && suggestions.length === 0)) && (
         <button
           className="btn-plain mt-3"

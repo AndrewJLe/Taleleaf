@@ -5,6 +5,7 @@ import type { Guide, GuideEntry } from "@/lib/guide";
 import { roleOf } from "@/lib/story";
 import type { Note } from "@/lib/types";
 import { Leaf } from "./Leaf";
+import { Spring } from "./Spring";
 
 /** Less than this and the chapter before is needed too. */
 const ENOUGH = 260;
@@ -56,12 +57,17 @@ export function StorySoFar({ guide, days, where, here, note, chapterTitle, onMor
       className="m-auto w-[600px] max-w-[calc(100vw-1.5rem)] rounded-2xl bg-panel p-0 text-ink shadow-2xl backdrop:bg-black/50"
     >
       <div className="max-h-[calc(100dvh-2rem)] overflow-y-auto px-5 pt-5 pb-4 sm:px-8 sm:pt-7 sm:pb-6">
-        <p className="text-muted">
-          {days > 0 ? `It’s been ${days} days. You’re ${where}.` : `Up to where you are: ${where}.`}
-        </p>
-        <h2 id="so-far" className="mt-0.5 font-serif text-[27px] leading-tight font-semibold tracking-tight">
-          The story so far
-        </h2>
+        <div className="flex items-center gap-4">
+          <div className="min-w-0 flex-1">
+            <p className="text-muted">
+              {days > 0 ? `It’s been ${days} days. You’re ${where}.` : `Up to where you are: ${where}.`}
+            </p>
+            <h2 id="so-far" className="mt-0.5 font-serif text-[27px] leading-tight font-semibold tracking-tight">
+              The story so far
+            </h2>
+          </div>
+          <Spring mood={days > 0 ? "hello" : "reading"} size={104} className="-my-2" />
+        </div>
         {shown.map(({ chapter, text }) => (
           <section key={chapter} className="mt-4">
             <h3 className="font-semibold text-muted">{chapterTitle(chapter)}</h3>

@@ -5,7 +5,7 @@ import { SPEEDS, type useListening } from "@/lib/use-listening";
 /** What controls reading aloud, over the bottom of the page. */
 export function ListenBar({ listening, where }: { listening: ReturnType<typeof useListening>; where: string }) {
   const { playing, failed, voices, choices, choose, pause, resume, next, previous, stop } = listening;
-  const field = "min-h-10 rounded-lg border border-edge bg-panel px-2.5 font-semibold";
+  const field = "min-h-10 field px-2.5 font-semibold";
   return (
     <section
       aria-label="Listening"

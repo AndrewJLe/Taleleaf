@@ -9,24 +9,28 @@ export function ProfileHead({
   name,
   title,
   counts,
+  friend,
 }: {
   name: string;
   /** Shown in place of the name, where it can be changed. */
   title?: ReactNode;
   counts: { show: Show; count: number }[];
+  /** Who's standing on the line below. */
+  friend?: ReactNode;
 }) {
   const labels: Partial<Record<Show, string>> = { finished: "Read", reading: "Reading", next: "Want to read" };
   const shown = (["finished", "reading", "next"] as const).flatMap((show) => counts.find((c) => c.show === show) ?? []);
   return (
     <>
-      <div className="flex items-center gap-5">
+      <div className="flex flex-wrap items-center gap-x-5">
         <Face name={name} className="size-18 text-3xl sm:size-21 sm:text-4xl" />
         <div className="min-w-0 flex-1">
           {title ?? <h1 className="font-serif text-[32px] leading-tight font-semibold wrap-break-word">{name}</h1>}
         </div>
+        {friend && <div className="ml-auto self-end">{friend}</div>}
       </div>
       {shown.length > 0 && (
-        <dl className="mt-7 flex gap-10 border-y border-line py-4">
+        <dl className={`${friend ? "max-sm:mt-0 sm:mt-0" : "mt-7"} flex gap-10 border-y border-line py-4`}>
           {shown.map(({ show, count }) => (
             <div key={show}>
               <dt className="text-muted">{labels[show]}</dt>

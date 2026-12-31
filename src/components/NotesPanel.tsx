@@ -27,6 +27,7 @@ import { Quote } from "./Quote";
 import { PanelActions } from "./SidePanel";
 import { Chevron } from "./story/parts";
 import { NoteTags, TagLabel, TagPicker } from "./Tags";
+import { Listener } from "./Listener";
 import { TidyUp, type TidyUpProps } from "./TidyUp";
 import { UndoBar } from "./UndoBar";
 
@@ -406,19 +407,26 @@ export function NotesPanel(props: Props) {
             onClose={() => setWriting(false)}
           />
         ) : (
-          <div className="flex gap-2">
-            <button
-              className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-lg border border-edge bg-page px-3.5 text-left text-muted hover:border-leaf hover:text-leaf"
-              onClick={() => setWriting(true)}
-            >
-              <PencilIcon />
-              Write a note
-            </button>
+          <div className="flex items-end gap-2">
+            <div className="min-w-0 flex-1">
+              <Listener
+                mood={notes.length === 0 ? "pointing" : "idle"}
+                says={notes.length === 0 ? "Write one here, or select words on the page" : "Anything to jot down?"}
+              >
+                <button
+                  className="flex min-h-11 w-full items-center gap-2.5 rounded-[10px] px-3.5 text-left text-muted hover:text-leaf"
+                  onClick={() => setWriting(true)}
+                >
+                  <PencilIcon />
+                  Write a note
+                </button>
+              </Listener>
+            </div>
             {notes.length > 0 && query === null && (
               <button
                 aria-label="Search your notes"
                 title="Search your notes"
-                className="grid size-11 shrink-0 place-items-center rounded-lg border border-edge bg-page text-muted hover:border-leaf hover:text-leaf"
+                className="grid size-12 shrink-0 place-items-center rounded-[14px] border border-edge bg-page text-muted hover:border-leaf hover:text-leaf"
                 onClick={() => setQuery("")}
               >
                 <LensIcon />
@@ -427,34 +435,46 @@ export function NotesPanel(props: Props) {
           </div>
         )}
         {query !== null && (
-          <div className="relative mt-2">
-            <input
-              // Opened to be typed in.
-              autoFocus
-              aria-label="Search your notes"
-              placeholder="Search your notes"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key !== "Escape") return;
-                e.stopPropagation();
-                setQuery(null);
-              }}
-              className="block min-h-11 w-full rounded-lg border border-edge bg-page pr-28 pl-3.5 placeholder:text-muted placeholder:opacity-100"
-            />
-            <span className="absolute inset-y-0 right-0.5 flex items-center">
-              <span role="status" className="text-sm text-muted">
-                {looking && (shown.length === 1 ? "1 note" : `${shown.length} notes`)}
+          <div className="mt-2.5">
+            <Listener
+              mood={!looking ? "listening" : shown.length === 0 ? "sorry" : "found"}
+              says={
+                !looking
+                  ? "What are you looking for?"
+                  : shown.length === 0
+                    ? "No notes have that in them"
+                    : "Here you go"
+              }
+              size={84}
+            >
+              <input
+                // Opened to be typed in.
+                autoFocus
+                aria-label="Search your notes"
+                placeholder="Search your notes"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key !== "Escape") return;
+                  e.stopPropagation();
+                  setQuery(null);
+                }}
+                className="block min-h-11 w-full rounded-[10px] bg-transparent pr-28 pl-3.5 outline-none placeholder:text-muted placeholder:opacity-100"
+              />
+              <span className="absolute inset-y-0 right-0.5 flex items-center">
+                <span role="status" className="text-sm text-muted">
+                  {looking && (shown.length === 1 ? "1 note" : `${shown.length} notes`)}
+                </span>
+                <button
+                  aria-label="Stop searching"
+                  title="Stop searching"
+                  className="btn-icon"
+                  onClick={() => setQuery(null)}
+                >
+                  <CrossIcon size={14} />
+                </button>
               </span>
-              <button
-                aria-label="Stop searching"
-                title="Stop searching"
-                className="btn-icon"
-                onClick={() => setQuery(null)}
-              >
-                <CrossIcon size={14} />
-              </button>
-            </span>
+            </Listener>
           </div>
         )}
       </div>
@@ -486,9 +506,11 @@ export function NotesPanel(props: Props) {
       )}
 
       {notes.length === 0 ? (
-        <p className="mt-5 px-2.5 text-muted">
-          Your notes for this book will show here. Select text on the page to highlight it or write a note about it.
-        </p>
+        <div className="mt-5 px-2.5 text-muted">
+          <p>
+            Your notes for this book will show here. Select text on the page to highlight it or write a note about it.
+          </p>
+        </div>
       ) : mine && !filter && !looking && !ticked ? (
         <ul ref={order.list} className="relative mt-2">
           {order.shown.map((id) => {

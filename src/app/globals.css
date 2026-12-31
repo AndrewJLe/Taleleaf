@@ -63,6 +63,14 @@
   --gray-line: #5f6b66;
 }
 
+/* Spring's own greens, which are his in every reading mode, and the line round a box that isn't in use. */
+:root,
+[data-mode] {
+  --fresh: #2fae63;
+  --bright: #b5ee8a;
+  --box-line: color-mix(in srgb, var(--color-edge) 60%, var(--color-panel));
+}
+
 [data-mode="light"] {
   --color-page: #fbfcfb;
   --color-ink: #17231e;
@@ -314,6 +322,32 @@
   :focus-visible {
     outline: 3px solid #e0a100;
     outline-offset: 2px;
+  }
+}
+
+/*
+ * Every box to write in, wherever it is. It has the same border as the ones Spring stands on, which turns his green
+ * while it's being written in.
+ */
+@utility field {
+  border: 2px solid var(--box-line);
+  border-radius: 12px;
+  background: var(--color-page);
+  transition: border-color 0.2s;
+  &::placeholder {
+    color: var(--color-muted);
+    opacity: 1;
+  }
+  &:focus {
+    outline: none;
+    border-color: var(--fresh);
+  }
+}
+/* One that only looks like a box while it's pointed at or written in. */
+@utility field-quiet {
+  &:not(:hover, :focus) {
+    border-color: transparent;
+    background: transparent;
   }
 }
 

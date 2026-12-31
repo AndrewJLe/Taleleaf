@@ -3,7 +3,7 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { type Ready, readyQuestions } from "@/lib/sample";
-import { check, prepare } from "@/lib/ask";
+import { check, type Ending, endingOf, prepare } from "@/lib/ask";
 import { askAi } from "@/lib/ai/ask-ai";
 import { useConnection } from "@/lib/ai/connection";
 import type { AiErrorCode } from "@/lib/ai/providers";
@@ -18,11 +18,13 @@ import type { Passage } from "@/lib/selection";
 import type { Asked, Book, Chapter, Place } from "@/lib/types";
 import { askFirst } from "@/lib/ask-first";
 import { offerUndo } from "@/lib/undo";
+import { useAttention } from "@/lib/use-attention";
+import type { SpringMood } from "@/spring/moods";
 import { shortName } from "@/lib/story";
 import { openAiSettings } from "./AiSettings";
 import { ConnectAi } from "./ConnectAi";
-import { BinIcon, CrossIcon, PencilIcon, TickIcon } from "./icons";
-import { Listener, type Mood } from "./Listener";
+import { BinIcon, CrossIcon } from "./icons";
+import { Listener } from "./Listener";
 import { Problem } from "./Problem";
 import { Quote } from "./Quote";
 import { useSome } from "./More";
@@ -42,11 +44,21 @@ interface Props {
   start: { text: string } | null;
   chapterTitle: (chapter: number) => string;
   onOpenPlace: (place: Place & { end?: number }) => void;
-  onSaveNote: (text: string) => Promise<unknown>;
 }
 
 /** How many questions show before the older ones are asked for. */
 const PAST_SHOWN = 8;
+
+/** How long he thinks before opening the book, says hello for, and shows how it turned out, in milliseconds. */
+const PONDER = 1200;
+const GREETING = 3600;
+const ENDING = 5000;
+
+const SAYS: Record<Ending, string> = {
+  found: "Found it!",
+  secret: "No spoilers from me!",
+  sorry: "I couldn’t find that",
+};
 
 interface Asking {
   question: string;
@@ -54,8 +66,7 @@ interface Asking {
 }
 
 export function AskPanel(props: Props) {
-  const { open, book, chapters, marker, guide, about, onDropAbout, start, chapterTitle, onOpenPlace, onSaveNote } =
-    props;
+  const { open, book, chapters, marker, guide, about, onDropAbout, start, chapterTitle, onOpenPlace } = props;
   const ai = useConnection();
   const draft = useDraft(draftOf.question(book.id));
   const { text, write: setText } = draft;
@@ -91,7 +102,10 @@ export function AskPanel(props: Props) {
     .slice(-3)
     .reverse();
 
-  const arrived = (id: string) => {
+  /** How the last question turned out, while he's still showing it. */
+  const [ending, setEnding] = useState<Ending | null>(null);
+  const arrived = (id: string, ending: Ending) => {
+    setEnding(ending);
     setFresh(id);
     setPicked(undefined);
   };
@@ -102,7 +116,7 @@ export function AskPanel(props: Props) {
     setPicked(null);
     setFailed(null);
     // Long enough to see that it's looking back through the book.
-    await new Promise((done) => setTimeout(done, 1100));
+    await new Promise((done) => setTimeout(done, PONDER + 900));
     const record: Asked = {
       ...{ question, answer, sources, marker },
       id: newId(),
@@ -116,9 +130,46 @@ export function AskPanel(props: Props) {
       console.error("Could not keep the answer", e);
       setFailed({ code: problemWith(e), asking: { question, about: "" } });
     });
-    arrived(record.id);
+    arrived(record.id, "found");
     setWaiting(null);
   }
+
+  /** The question he's done thinking about, and is looking up. */
+  const [pondered, setPondered] = useState<Asking | null>(null);
+  useEffect(() => {
+    if (!waiting) return;
+    setEnding(null);
+    const timer = setTimeout(() => setPondered(waiting), PONDER);
+    return () => clearTimeout(timer);
+  }, [waiting]);
+  useEffect(() => {
+    if (!ending) return;
+    const timer = setTimeout(() => setEnding(null), ENDING);
+    return () => clearTimeout(timer);
+  }, [ending]);
+  const [greeted, setGreeted] = useState(false);
+  useEffect(() => {
+    if (!open || greeted) return;
+    const timer = setTimeout(() => setGreeted(true), GREETING);
+    return () => clearTimeout(timer);
+  }, [open, greeted]);
+  const [attention, wake] = useAttention(open, text, focused, waiting, ending);
+
+  const spring = ((): { mood: SpringMood; says: string } => {
+    if (waiting) {
+      return waiting !== pondered
+        ? { mood: "thinking", says: "Hmm, let me think…" }
+        : { mood: "reading", says: "Looking back through the book…" };
+    }
+    if (text.trim() && attention === "here") return { mood: "listening", says: "Go on, I’m listening" };
+    // An answer that couldn't be fetched explains itself below.
+    if (failed) return { mood: "sorry", says: "That didn’t work" };
+    if (ending) return { mood: ending, says: SAYS[ending] };
+    if (attention === "away") return { mood: "asleep", says: "Zzz…" };
+    if (!greeted) return { mood: "hello", says: "Hello! What are you wondering?" };
+    if (ai && focused && attention === "here") return { mood: "listening", says: "I’m listening" };
+    return { mood: "idle", says: "Ready when you are" };
+  })();
 
   useEffect(() => {
     if (start) setText(start.text);
@@ -150,7 +201,7 @@ export function AskPanel(props: Props) {
       await db.transaction("rw", db.books, db.asked, async () => {
         if (await db.books.get(book.id)) await db.asked.add(record);
       });
-      arrived(record.id);
+      arrived(record.id, endingOf(record, answer?.answered ?? false));
     } catch (error) {
       console.error("Could not answer", error);
       setFailed({ code: problemWith(error), asking });
@@ -171,13 +222,14 @@ export function AskPanel(props: Props) {
   const someone = guide.characters[0]?.name;
   const ideas = [someone && `Who is ${someone}?`, "What just happened?", "Remind me of the story so far"];
   const past = useSome(visible.toReversed(), PAST_SHOWN, "questions");
-  const mood: Mood = waiting ? "thinking" : focused ? "listening" : "ready";
   const latest = visible.at(-1)?.id;
   const shown = picked === undefined ? latest : picked;
 
+  const { mood, says } = spring;
+
   if (!ai && ready.length === 0) {
     return (
-      <Listener mood="ready" says="Ready when you are">
+      <Listener telling mood={mood} says={says} onNear={wake}>
         <div className="p-4">
           <ConnectAi>
             <p>
@@ -209,19 +261,7 @@ export function AskPanel(props: Props) {
           </button>
         </PanelActions>
       )}
-      <Listener
-        mood={mood}
-        beat={text.length}
-        says={
-          waiting
-            ? "Looking back through the book…"
-            : ai && focused
-              ? text.trim()
-                ? "Go on, I’m listening"
-                : "I’m listening"
-              : "Ready when you are"
-        }
-      >
+      <Listener telling mood={mood} says={says} beat={text.length} onNear={wake}>
         {ai ? (
           <form onSubmit={submit}>
             {about && (
@@ -257,7 +297,7 @@ export function AskPanel(props: Props) {
                     submit();
                   }
                 }}
-                className="ask-words block max-h-60 w-full resize-none rounded-[13px] bg-transparent py-3 pr-14 pl-3.5 outline-none placeholder:text-muted placeholder:opacity-100"
+                className="ask-words block max-h-60 w-full resize-none rounded-[10px] bg-transparent py-3 pr-14 pl-3.5 outline-none placeholder:text-muted placeholder:opacity-100"
               />
               <button
                 aria-label="Ask"
@@ -335,7 +375,6 @@ export function AskPanel(props: Props) {
             }}
             chapterTitle={chapterTitle}
             onOpenPlace={onOpenPlace}
-            onSaveNote={() => onSaveNote(`${item.question}\n${item.answer}`)}
           />
         ))}
       </ul>
@@ -370,16 +409,13 @@ function Answer({
   onFlip,
   chapterTitle,
   onOpenPlace,
-  onSaveNote,
 }: Pick<Props, "chapterTitle" | "onOpenPlace"> & {
   item: Asked;
   open: boolean;
   /** Whether it has only just arrived, and comes out a word at a time. */
   fresh: boolean;
   onFlip: () => void;
-  onSaveNote: () => Promise<unknown>;
 }) {
-  const [noted, setNoted] = useState<"saved" | "failed" | null>(null);
   /** The chapter whose quotes are showing. */
   const [from, setFrom] = useState<number | null>(null);
   const chapters = [...new Set(item.sources.map((s) => s.chapter))];
@@ -431,22 +467,6 @@ function Answer({
                   </button>
                 ))}
             </span>
-            {item.answer && (
-              <button
-                aria-label={noted === "saved" ? "Saved to notes" : "Save to notes"}
-                title={noted === "saved" ? "Saved to notes" : "Save to notes"}
-                className={`btn-icon size-9 ${noted === "saved" ? "text-leaf" : "on-hover"}`}
-                disabled={noted === "saved"}
-                onClick={() =>
-                  void onSaveNote().then(
-                    () => setNoted("saved"),
-                    () => setNoted("failed"),
-                  )
-                }
-              >
-                {noted === "saved" ? <TickIcon /> : <PencilIcon />}
-              </button>
-            )}
             <button
               aria-label="Delete"
               title="Delete"
@@ -454,7 +474,7 @@ function Answer({
               onClick={async () => {
                 const ok = await askFirst({
                   title: "Delete this answer?",
-                  body: `“${item.question}” and its answer go for good. You can save it to your notes first.`,
+                  body: `“${item.question}” and its answer go for good.`,
                   yes: "Delete answer",
                 });
                 if (!ok) return;
@@ -465,9 +485,6 @@ function Answer({
               <BinIcon />
             </button>
           </div>
-          <p role="status" className="text-sm text-danger empty:hidden">
-            {noted === "failed" && "That didn’t save. Please try again."}
-          </p>
           {quotes.map((source) => (
             <Source key={source.start}>
               <p className="line-clamp-5 font-serif leading-normal">“{source.quote.replace(/^[“"]|[”"]$/g, "")}”</p>

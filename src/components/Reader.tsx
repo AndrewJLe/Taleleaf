@@ -81,6 +81,7 @@ import type { Written } from "./NoteForm";
 import { DraftNotice, UndoNotice } from "./Notices";
 import { SettingsMenu } from "./SettingsMenu";
 import { type Beside, SideNotes } from "./SideNotes";
+import { ReadingSpring } from "./ReadingSpring";
 import { SearchPanel } from "./SearchPanel";
 import { SidePanel, type Tab } from "./SidePanel";
 import { AWAY, daysSince, StorySoFar } from "./StorySoFar";
@@ -1017,16 +1018,16 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
               : "visible"
           }`}
         >
-          <div className="flex shrink-0 items-center gap-4 sm:min-w-0 sm:shrink">
+          <div className="flex shrink-0 items-center gap-4 md:min-w-24 md:shrink">
             <Link
               href="/library"
               className="flex min-h-11 shrink-0 items-center font-semibold text-leaf hover:underline"
             >
-              <span className="max-sm:sr-only">My&nbsp;</span>Library
+              <span className="max-[900px]:sr-only">My&nbsp;</span>Library
             </Link>
             <h1 className="hidden truncate font-semibold md:block">{titleOf(latest ?? book)}</h1>
           </div>
-          <div className="flex min-w-0 items-center gap-1 max-sm:gap-0 sm:shrink-0 max-sm:[&_.btn-quiet.w-11]:w-10">
+          <div className="flex min-w-0 items-center gap-1 max-[900px]:gap-0 max-[900px]:[&_.btn-quiet.w-11]:w-10 max-[900px]:[&_.btn-quiet.shrink-0]:px-1.5">
             <ChapterMenu
               titles={names}
               current={place.chapter}
@@ -1109,6 +1110,11 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
             onTouchMove={scrolling ? hideBars : undefined}
           >
             <Backdrop column={width + 50} quiet />
+            <ReadingSpring
+              // The controls at the bottom are wider than narrow text. In focus mode their bar passes behind him.
+              column={Math.max(width, lost && !strip ? 900 : 720)}
+              page={`${place.chapter}:${page}`}
+            />
             {strip && (
               <div
                 data-strip
@@ -1434,16 +1440,6 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
                   onDropAbout={() => setAskAbout(null)}
                   chapterTitle={chapterTitle}
                   onOpenPlace={openPlace}
-                  onSaveNote={(text) =>
-                    addNote({
-                      bookId: book.id,
-                      chapter: place.chapter,
-                      start: place.offset,
-                      end: place.offset,
-                      quote: "",
-                      text,
-                    })
-                  }
                 />
               ),
               notes: (

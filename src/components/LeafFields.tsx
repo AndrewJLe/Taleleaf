@@ -77,7 +77,7 @@ export function LeafFields({
             // Some letters take several keys to write, so it's cut to length afterwards.
             maxLength={16}
             onChange={(e) => set({ letters: firstLetters(e.target.value) })}
-            className="min-h-10 w-14 rounded-lg border border-edge bg-page px-2 text-center font-serif text-lg placeholder:text-muted placeholder:opacity-100"
+            className="min-h-10 w-14 field px-2 text-center font-serif text-lg"
           />
         </label>
       </div>

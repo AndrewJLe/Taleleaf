@@ -19,6 +19,10 @@ export const FONTS = {
 } as const;
 export type Font = keyof typeof FONTS;
 
+/** Where Spring can be: anywhere, only in menus and beside boxes, or nowhere. */
+export const COMPANY = ["always", "menus", "never"] as const;
+export const SIDES = ["left", "right"] as const;
+
 export const ALIGNMENTS = ["left", "justify"] as const;
 export const LAYOUTS = ["pages", "scroll"] as const;
 
@@ -52,6 +56,9 @@ export interface Settings extends Record<Scale, number> {
   theme: Theme;
   /** Whether that moves. */
   themeMotion: boolean;
+  /** Where Spring keeps the reader company, and which side of the page he sits on. */
+  spring: (typeof COMPANY)[number];
+  springSide: (typeof SIDES)[number];
   /** How people and places are listed. */
   peopleOrder: Order;
   placeOrder: Order;
@@ -120,6 +127,8 @@ export const DEFAULTS: Settings = {
   numbers: "roman",
   theme: "leaves",
   themeMotion: true,
+  spring: "always",
+  springSide: "left",
   peopleOrder: "az",
   placeOrder: "az",
   noteOrder: "book",
@@ -187,6 +196,8 @@ export function parseSettings(saved: string | null): Settings {
     theme: value.theme === undefined && value.leaves === false ? "plain" : one("theme", THEMES),
     themeMotion:
       value.themeMotion === undefined && value.leafMotion === false ? false : one("themeMotion", [true, false]),
+    spring: one("spring", COMPANY),
+    springSide: one("springSide", SIDES),
     peopleOrder: one("peopleOrder", ORDERS),
     placeOrder: one("placeOrder", ORDERS),
     noteOrder: one("noteOrder", NOTE_ORDERS),

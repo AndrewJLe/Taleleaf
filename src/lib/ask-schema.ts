@@ -13,6 +13,7 @@ export interface AskRequest {
 export const AskAnswer = z.object({
   answer: z.string().describe("Plain text, without quote marks around the whole answer"),
   quotes: z.array(z.string()).describe("Up to three exact quotes from the passages that support the answer"),
+  answered: z.boolean().describe("False if the passages and notes don't answer the question"),
 });
 
 export type AskAnswer = z.infer<typeof AskAnswer>;

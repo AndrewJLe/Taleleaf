@@ -6,6 +6,7 @@ import type { Links, NoteLink } from "@/lib/note-link";
 import { pullTags, tagNamed } from "@/lib/note-tags";
 import type { Source } from "@/lib/types";
 import { LinkBoxes } from "./LinkBox";
+import { Listener } from "./Listener";
 import { TagRow } from "./Tags";
 
 export interface Written {
@@ -40,6 +41,8 @@ interface Props {
 }
 
 const NO_TAGS: string[] = [];
+/** How long after the last letter Spring puts his pencil down, in milliseconds. */
+const PAUSE = 1800;
 
 /** Where every note is written and changed: its words, its tags and what it goes with. */
 export function NoteForm(props: Props) {
@@ -64,6 +67,16 @@ export function NoteForm(props: Props) {
   const text = draft.text.trim();
   const ready = text !== "" || blank || (passage !== undefined && draft.tags.length > 0);
 
+  /** How many letters have been written, and whether one was just now. */
+  const [letters, setLetters] = useState(0);
+  const [writing, setWriting] = useState(false);
+  useEffect(() => {
+    if (!letters) return;
+    setWriting(true);
+    const timer = setTimeout(() => setWriting(false), PAUSE);
+    return () => clearTimeout(timer);
+  }, [letters]);
+
   const tell = useRef(onUnsaved);
   useEffect(() => {
     tell.current = onUnsaved;
@@ -76,6 +89,7 @@ export function NoteForm(props: Props) {
   }, []);
 
   function write(value: string) {
+    setLetters((n) => n + 1);
     const { text, names } = pullTags(value);
     draft.write(text);
     for (const name of names) void tagNamed(bookId, name).then((id) => id && draft.addTag(id));
@@ -100,20 +114,28 @@ export function NoteForm(props: Props) {
         void save();
       }}
     >
-      <textarea
-        ref={box}
-        aria-label={label}
-        placeholder={`${label}. Use # to add a tag`}
-        rows={3}
-        value={draft.text}
-        onChange={(e) => write(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey)) return;
-          e.preventDefault();
-          void save();
-        }}
-        className="block w-full resize-y rounded-lg border border-edge bg-page px-3.5 py-2.5 placeholder:text-muted placeholder:opacity-100 focus-visible:border-leaf focus-visible:outline-1 focus-visible:outline-offset-0 focus-visible:outline-leaf"
-      />
+      <Listener
+        writing
+        mood={writing ? "writing" : "listening"}
+        says={writing ? "Getting it all down…" : start?.text ? "What shall we change?" : "What’s on your mind?"}
+        beat={letters}
+        size={84}
+      >
+        <textarea
+          ref={box}
+          aria-label={label}
+          placeholder={`${label}. Use # to add a tag`}
+          rows={3}
+          value={draft.text}
+          onChange={(e) => write(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey)) return;
+            e.preventDefault();
+            void save();
+          }}
+          className="block w-full resize-y rounded-[10px] bg-transparent px-3.5 py-2.5 outline-none placeholder:text-muted placeholder:opacity-100"
+        />
+      </Listener>
       <TagRow bookId={bookId} ids={draft.tags} onAdd={draft.addTag} onDrop={draft.dropTag} className="mt-2" />
       {children}
       {link && (

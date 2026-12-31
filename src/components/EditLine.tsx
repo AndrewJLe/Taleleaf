@@ -103,7 +103,7 @@ export function EditLine({
           e.stopPropagation();
           setOpen(false);
         }}
-        className="block min-h-10.5 w-full rounded-lg border border-edge bg-page px-3 font-sans text-[17px] font-normal tracking-normal text-ink"
+        className="block min-h-10.5 w-full field px-3 font-sans text-[17px] font-normal tracking-normal text-ink"
       />
       <span className="mt-2 flex flex-wrap items-center gap-2 font-sans text-base tracking-normal">
         <button className="btn-main min-h-10 px-4">Save</button>

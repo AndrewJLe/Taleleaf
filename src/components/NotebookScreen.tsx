@@ -35,6 +35,7 @@ import { tagColor, tagging } from "@/lib/tag-color";
 import { useThemes } from "@/lib/use-themes";
 import { Backdrop } from "./Backdrop";
 import { BinIcon, GripIcon, NotebookIcon } from "./icons";
+import { Listener } from "./Listener";
 import { ModuleBar } from "./ModuleBar";
 import { LongText, useSome } from "./More";
 import { NoteForm, type Written } from "./NoteForm";
@@ -205,6 +206,7 @@ export function NotebookScreen(props: Props) {
 
   const ours = (words ?? []).filter((w) => shelf === null || w.bookId === shelf);
   const found = ours.filter((w) => has(w.word, w.meaning, w.sentence));
+  const missed = (tab === "notes" ? shown : found).length === 0;
   // This book comes first, even before it has any.
   const withWords = (books ?? [])
     .map((b) => ({ id: b.id, name: titleOf(b), count: (words ?? []).filter((w) => w.bookId === b.id).length }))
@@ -222,7 +224,7 @@ export function NotebookScreen(props: Props) {
     const highlights = highlightsOf(note);
     if (editing === note.id) {
       return (
-        <article className="note-card font-sans text-base" data-pinned={!!note.pinned}>
+        <article data-spring-box className="note-card font-sans text-base" data-pinned={!!note.pinned}>
           {highlights.map((h) => (
             <p key={`${h.chapter}:${h.start}`} className="mb-2 font-serif text-lg leading-[1.65]">
               <span data-color={h.color ?? PLAIN} className="marked box-decoration-clone py-0.5">
@@ -361,6 +363,7 @@ export function NotebookScreen(props: Props) {
       role="region"
       aria-label="Notebook"
       tabIndex={-1}
+      data-over
       className="notebook fixed inset-0 top-15.25 z-30 flex flex-col bg-shell outline-none max-sm:bottom-14"
     >
       <ModuleBar
@@ -380,17 +383,34 @@ export function NotebookScreen(props: Props) {
         </div>
         <div className="mx-auto h-full max-w-[1180px] overflow-hidden bg-panel max-md:overflow-y-auto md:grid md:grid-cols-[248px_minmax(0,1fr)] md:rounded-xl md:border md:border-line md:shadow-[0_18px_44px_-22px_rgb(10_30_20/0.45)] print:block print:h-auto print:overflow-visible print:border-0 print:shadow-none">
           <nav
+            data-spring-box
             aria-label={tab === "notes" ? "Which notes to show" : "Whose words to show"}
             className="border-line px-3 py-3 max-md:border-b md:overflow-y-auto md:border-r md:py-4 md:[scrollbar-width:thin] print:hidden"
           >
-            <input
-              type="search"
-              aria-label={tab === "notes" ? "Find a note" : "Find a word"}
-              placeholder={tab === "notes" ? "Find a note" : "Find a word"}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              className="block min-h-11 w-full rounded-lg border border-edge bg-page px-3 placeholder:text-muted placeholder:opacity-100"
-            />
+            <Listener
+              roomy
+              mood={query.trim() ? (missed ? "sorry" : "found") : "idle"}
+              says={
+                query.trim()
+                  ? missed
+                    ? "Nothing matches that"
+                    : "Here you go"
+                  : tab === "notes"
+                    ? "Looking for a note?"
+                    : "Looking for a word?"
+              }
+              beat={query.length}
+              size={84}
+            >
+              <input
+                type="search"
+                aria-label={tab === "notes" ? "Find a note" : "Find a word"}
+                placeholder={tab === "notes" ? "Find a note" : "Find a word"}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                className="block min-h-11 w-full rounded-[10px] bg-transparent px-3 outline-none placeholder:text-muted placeholder:opacity-100"
+              />
+            </Listener>
             {tab === "notes" && (
               <div className="mt-2 max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-1">
                 <Filter on={only === null} label="All notes" count={notes.length} onClick={() => setOnly(null)} />
@@ -515,7 +535,7 @@ export function NotebookScreen(props: Props) {
               >
                 <h2 className="mb-4 hidden font-serif text-3xl font-semibold print:block">{titleOf(book)}</h2>
                 {(writing || newKey in drafts) && (
-                  <article ref={newNote} className="note-card mb-4 font-sans text-base print:hidden">
+                  <article ref={newNote} data-spring-box className="note-card mb-4 font-sans text-base print:hidden">
                     <NoteForm
                       bookId={book.id}
                       draft={newKey}

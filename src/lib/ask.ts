@@ -188,7 +188,7 @@ export function nameCheck(chapters: Chapter[], marker: Place, own: string): (tex
 
 /** Removes sentences that name something the reader hasn't met, and finds the quotes in the book. */
 export function check(
-  given: AskAnswer,
+  given: Pick<AskAnswer, "answer" | "quotes">,
   asking: { question: string; about: string },
   chapters: Chapter[],
   marker: Place,
@@ -204,6 +204,14 @@ export function check(
     trimmed: kept.length < sentences.length,
     sources: findQuotes(given.quotes.slice(0, 3), passages),
   };
+}
+
+/** How a question turned out: answered, left out so as not to spoil anything, or not answered by what's been read. */
+export type Ending = "found" | "secret" | "sorry";
+
+export function endingOf({ answer, trimmed }: Pick<Asked, "answer" | "trimmed">, answered: boolean): Ending {
+  if (!answer && trimmed) return "secret";
+  return answer && answered ? "found" : "sorry";
 }
 
 /** Finds quotes in some pieces of the book. Any that aren't there are dropped. */

@@ -37,7 +37,7 @@ export function NameForm({
         aria-label="Folder name"
         defaultValue={name}
         maxLength={60}
-        className="min-h-10.5 min-w-0 flex-1 rounded-lg border border-edge bg-page px-3 font-semibold"
+        className="min-h-10.5 min-w-0 flex-1 field px-3 font-semibold"
         onKeyDown={(e) => {
           if (e.key !== "Escape") return;
           e.stopPropagation();

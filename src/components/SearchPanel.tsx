@@ -4,6 +4,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { fold, type Found, MOST_FOUND, search } from "@/lib/search";
 import { highlightsOf } from "@/lib/text";
 import type { Chapter, Note, Place } from "@/lib/types";
+import { Listener } from "./Listener";
 
 interface Props {
   open: boolean;
@@ -45,28 +46,34 @@ export function SearchPanel({ open, chapters, marker, notes, chapterTitle, onOpe
       <label htmlFor="search-book" className="sr-only">
         Search this book
       </label>
-      <input
-        id="search-book"
-        ref={box}
-        type="search"
-        autoComplete="off"
-        placeholder="Search this book"
-        value={query}
-        onChange={(e) => {
-          setQuery(e.target.value);
-          setWhole(false);
-        }}
-        className="block min-h-11.5 w-full rounded-lg border border-edge bg-page px-3.5 placeholder:text-muted placeholder:opacity-100 focus-visible:border-leaf focus-visible:outline-1 focus-visible:outline-offset-0 focus-visible:outline-leaf"
-      />
-      <p role="status" className="mt-3 text-muted">
-        {!wanted.trim()
-          ? "Find a line, a name or something you wrote."
-          : total === 0
-            ? `Nothing you’ve ${whole ? "got" : "read"} has “${wanted.trim()}” in it.`
-            : more
-              ? `More than ${MOST_FOUND} matches. These are the first.`
-              : `Found ${total === 1 ? "once" : `${total} times`}`}
-      </p>
+      <Listener
+        telling
+        mood={!wanted.trim() ? "listening" : total === 0 ? "sorry" : "found"}
+        says={
+          !wanted.trim()
+            ? "What are you looking for?"
+            : total === 0
+              ? `Nothing you’ve ${whole ? "got" : "read"} has that in it`
+              : more
+                ? `More than ${MOST_FOUND}! Here are the first`
+                : `Found it ${total === 1 ? "once" : `${total} times`}`
+        }
+        beat={query.length}
+      >
+        <input
+          id="search-book"
+          ref={box}
+          type="search"
+          autoComplete="off"
+          placeholder="A line, a name or something you wrote"
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setWhole(false);
+          }}
+          className="block min-h-12 w-full rounded-[10px] bg-transparent px-3.5 outline-none placeholder:text-muted placeholder:opacity-100"
+        />
+      </Listener>
 
       {mine.length > 0 && (
         <section className="mt-4">

@@ -197,7 +197,7 @@ export function AiSettings() {
               spellCheck={false}
               value={key}
               onChange={(e) => setKey(e.target.value)}
-              className="min-h-11 min-w-0 flex-1 basis-60 rounded-lg border border-edge bg-page px-3"
+              className="min-h-11 min-w-0 flex-1 basis-60 field px-3"
             />
             <button className="btn-main" disabled={!key.trim() || trying}>
               {trying ? "Checking…" : "Connect"}

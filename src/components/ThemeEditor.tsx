@@ -193,7 +193,7 @@ function ThemeEditor({ bookId, onClose }: { bookId: string | null; onClose: () =
                 aria-label="Theme name"
                 defaultValue={theme.name}
                 maxLength={40}
-                className="-ml-2.5 h-11 min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-2.5 font-serif text-[22px] font-semibold hover:border-line focus:border-edge focus:bg-page"
+                className="-ml-2.5 h-11 min-w-0 flex-1 field field-quiet px-2.5 font-serif text-[22px] font-semibold"
                 onBlur={(e) => {
                   if (e.target.value.trim() !== theme.name) keep(renameTheme(theme, e.target.value));
                 }}

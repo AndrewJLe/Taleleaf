@@ -156,7 +156,7 @@ function Field({
         placeholder={original}
         maxLength={200}
         onChange={(e) => onChange(e.target.value)}
-        className="mt-1 block min-h-11 w-full rounded-lg border border-edge bg-page px-3 placeholder:text-muted placeholder:opacity-100"
+        className="mt-1 block min-h-11 w-full field px-3"
       />
     </label>
   );

@@ -20,6 +20,8 @@ import type { Chapter, Note, Place, Source, Subject, Suggestion } from "./types"
  */
 
 const NOTES_LENGTH = 30_000;
+/** As much of one note as is sent. */
+const NOTE_LENGTH = 10_000;
 const FACTS_LENGTH = 8000;
 const SCENES_LENGTH = 24_000;
 /** About a page. A note made without selecting text only knows which page it was written on. */
@@ -88,7 +90,7 @@ export function prepareTidy(
         id,
         chapter: chapterTitle(n.chapter),
         quote: quoteFor(n),
-        text: n.text.slice(0, 5000),
+        text: n.text.slice(0, NOTE_LENGTH),
         scenes: (scenesFor.get(n) ?? []).map(sceneId),
       })),
       scenes: scenes.map((s) => ({ id: sceneId(s), chapter: chapterTitle(s.chapter), text: s.text.trim() })),
@@ -170,6 +172,8 @@ export function toSuggestions(answer: TidyAnswer, prepared: Prepared, safe: (tex
     const withWords = real.filter((n) => n.text);
     // Highlights without a note are the reader's own business until there's a note to attach them to.
     if (withWords.length === 0) continue;
+    // The AI only saw the start of a note this long, so what it wrote would leave out the rest.
+    if (withWords.length > 1 && withWords.some((n) => n.text.length > NOTE_LENGTH)) continue;
     // One long note about someone who's in every chapter would help nobody.
     if (why === "same subject" && new Set(real.map((n) => n.chapter)).size > 1) continue;
     real.forEach((n) => combined.add(n));

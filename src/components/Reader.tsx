@@ -1018,6 +1018,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
               : "visible"
           }`}
         >
+          {/* The title gives way before the chapter does. */}
           <div className="flex shrink-0 items-center gap-4 md:min-w-24 md:shrink">
             <Link
               href="/library"
@@ -1027,7 +1028,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
             </Link>
             <h1 className="hidden truncate font-semibold md:block">{titleOf(latest ?? book)}</h1>
           </div>
-          <div className="flex min-w-0 items-center gap-1 max-[900px]:gap-0 max-[900px]:[&_.btn-quiet.w-11]:w-10 max-[900px]:[&_.btn-quiet.shrink-0]:px-1.5">
+          <div className="flex min-w-0 items-center gap-1 md:shrink-0 max-[900px]:gap-0 max-[900px]:[&_.btn-quiet.w-11]:w-10 max-[900px]:[&_.btn-quiet.shrink-0]:px-1.5">
             <ChapterMenu
               titles={names}
               current={place.chapter}

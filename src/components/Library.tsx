@@ -89,6 +89,7 @@ export function Library() {
 
   const [room, setRoom] = useState(1);
   const main = useRef<HTMLElement>(null);
+  const finder = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = main.current;
     if (!el) return;
@@ -96,14 +97,14 @@ export function Library() {
     watcher.observe(el);
     return () => watcher.disconnect();
   }, []);
-  // As many as fit side by side, the latest first. Someone looking for something isn't after a reminder.
-  const current =
-    open === ALL && !query.trim() && !state
-      ? sortBooks(all, "recent")
-          .filter((b) => stateOf(b) === "reading")
-          .slice(0, room)
-      : [];
-  const rest = shown.filter((b) => !current.includes(b));
+  // As many as fit side by side, the latest first. They stay whatever is looked for, as the search box is below them
+  // and would move while it's being used.
+  const current = sortBooks(all, "recent")
+    .filter((b) => stateOf(b) === "reading")
+    .slice(0, room);
+  // Someone looking for something should find it in the results as well.
+  const looking = open !== ALL || !!query.trim() || !!state;
+  const rest = looking ? shown : shown.filter((b) => !current.includes(b));
 
   /** Keeps books in a new order. */
   async function arrange(ids: string[]) {
@@ -133,7 +134,13 @@ export function Library() {
     void arrange(ids);
   }
 
-  const none = books !== undefined && rest.length === 0 && current.length === 0;
+  function search(text: string) {
+    // A phone's keyboard would cover the books that are found.
+    if (phone && !query && text) finder.current?.scrollIntoView();
+    setQuery(text);
+  }
+
+  const none = books !== undefined && rest.length === 0 && (looking || current.length === 0);
 
   const cardFor = (book: Book) => ({
     book,
@@ -230,20 +237,48 @@ export function Library() {
             </main>
           )}
 
-          <div className={all.length > 0 ? "gap-9 md:grid md:grid-cols-[216px_minmax(0,1fr)]" : "hidden"}>
-            <Shelves
-              folders={folders}
-              open={open}
-              counts={counts}
-              over={carried?.spot?.zone ?? null}
-              onOpen={setPlace}
-            />
-            <main ref={main} className="min-w-0 max-md:mt-5">
+          {/* Hidden until it's known which books can be opened, so that nothing is pushed down as they come in. */}
+          <div
+            className={
+              all.length > 0 && files
+                ? "gap-x-9 md:grid md:grid-cols-[216px_minmax(0,1fr)] md:grid-rows-[auto_1fr]"
+                : "hidden"
+            }
+          >
+          {current.length > 0 && (
+            <section aria-label="Reading now" className="mb-7 md:col-start-2 md:mb-9">
+              <h2 className="sr-only">Reading now</h2>
+              <ul
+                className="grid gap-5"
+                style={{ gridTemplateColumns: `repeat(${current.length}, minmax(0, 1fr))` }}
+              >
+                {current.map((book) => (
+                  <li
+                    key={book.id}
+                    {...hold(book.id)}
+                    className={`min-w-0 select-none ${carried?.id === book.id ? "opacity-45" : ""}`}
+                  >
+                    <CurrentCard {...cardFor(book)} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+            <div className="md:col-start-1 md:row-span-2 md:row-start-1">
+              <Shelves
+                folders={folders}
+                open={open}
+                counts={counts}
+                over={carried?.spot?.zone ?? null}
+                onOpen={setPlace}
+              />
+            </div>
+            <main ref={main} className="min-w-0 max-md:mt-5 md:col-start-2 md:row-start-2">
               <div className="flex flex-wrap items-end gap-x-3 gap-y-3">
                 <h1 className="mr-auto truncate max-sm:basis-full font-serif text-[32px] leading-[1.35] font-semibold tracking-tight">
                   {folder?.name ?? (open === FAVORITES ? "Favorites" : "My Library")}
                 </h1>
-                <div className="-mt-3 w-72 max-sm:w-auto max-sm:flex-1">
+                <div ref={finder} className="-mt-3 w-72 scroll-mt-3 max-sm:w-auto max-sm:flex-1">
                   <Listener
                     roomy
                     mood={query.trim() ? (none ? "sorry" : "found") : "hello"}
@@ -256,7 +291,7 @@ export function Library() {
                       aria-label="Find a book"
                       placeholder="Title or author"
                       value={query}
-                      onChange={(e) => setQuery(e.target.value)}
+                      onChange={(e) => search(e.target.value)}
                       className="block min-h-11 w-full rounded-[10px] bg-transparent px-3.5 outline-none placeholder:text-muted placeholder:opacity-100"
                     />
                   </Listener>
@@ -279,26 +314,6 @@ export function Library() {
                   </button>
                 ))}
               </div>
-
-              {current.length > 0 && files && (
-                <section aria-label="Reading now" className="mb-9">
-                  <h2 className="sr-only">Reading now</h2>
-                  <ul
-                    className="grid gap-5"
-                    style={{ gridTemplateColumns: `repeat(${current.length}, minmax(0, 1fr))` }}
-                  >
-                    {current.map((book) => (
-                      <li
-                        key={book.id}
-                        {...hold(book.id)}
-                        className={`min-w-0 select-none ${carried?.id === book.id ? "opacity-45" : ""}`}
-                      >
-                        <CurrentCard {...cardFor(book)} />
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
 
               {files && (
                 <ul

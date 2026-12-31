@@ -1,6 +1,7 @@
 import type { TaleLeafDB } from "./db";
 import { rivals } from "./chain";
 import { canonical, fingerprint } from "./hash";
+import { mergeBooks } from "./merge-book";
 import type {
   Book,
   Bookmark,
@@ -22,7 +23,9 @@ import type {
  * Nothing else in the app has to know about it. A scan compares what's on this
  * device with a fingerprint of what was last synced, which shows what has been
  * added, changed or deleted. Changes are noted with the time they were found, even
- * offline, and if two devices changed the same thing, the later change wins.
+ * offline, and if two devices changed the same thing, the later change wins. A book holds several
+ * things that change by themselves, such as its place and whether it's a favorite, so those are
+ * put together one by one. See merge-book.ts.
  */
 
 export const KINDS = [
@@ -54,7 +57,8 @@ export interface Row {
 export interface Remote {
   /** Changes after a number, in order. An empty list means there are no more. */
   pull(after: number): Promise<Row[]>;
-  push(rows: Omit<Row, "seq">[]): Promise<void>;
+  /** Says which rows it took. It turns down any that it has a later change to. */
+  push(rows: Omit<Row, "seq">[]): Promise<Pick<Row, "kind" | "id">[]>;
 }
 
 /** What this device knows about one synced thing. */
@@ -67,6 +71,11 @@ export interface SyncState {
   changedAt: number;
   /** 1 while this device has a change to send, or 2 if that can't be sent because it's too big. */
   dirty: 0 | 1 | 2;
+  /**
+   * Only for books: the last copy that both this device and the account had, to tell what has changed since.
+   * Null if there's none, and missing if an older version of the app wrote this.
+   */
+  base?: Book | null;
 }
 
 const keyOf = (kind: Kind, id: string) => `${kind}:${id}`;
@@ -119,12 +128,20 @@ export async function scan(db: TaleLeafDB, kinds: readonly Kind[] = KINDS, now =
         const hash = hashOf(kind, item);
         const state = known.get(item.id);
         known.delete(item.id);
-        if (state?.hash === hash) continue;
+        if (state?.hash === hash) {
+          // From before copies were kept. It hasn't changed since it was synced, so it's the one to keep.
+          if (kind === "book" && state.base === undefined && !state.dirty)
+            changes.push({ ...state, base: clean(item) as Book });
+          continue;
+        }
         const changedAt = state ? Math.max(now, state.changedAt + 1) : ageOf(kind, item);
-        changes.push({ key: keyOf(kind, item.id), kind, id: item.id, hash, changedAt, dirty: 1 });
+        const base = kind === "book" && { base: state?.base ?? null };
+        changes.push({ key: keyOf(kind, item.id), kind, id: item.id, hash, changedAt, dirty: 1, ...base });
       }
       for (const state of known.values()) {
-        if (state.hash) changes.push({ ...state, hash: "", changedAt: Math.max(now, state.changedAt + 1), dirty: 1 });
+        if (!state.hash) continue;
+        const base = kind === "book" && { base: null };
+        changes.push({ ...state, hash: "", changedAt: Math.max(now, state.changedAt + 1), dirty: 1, ...base });
       }
       await db.synced.bulkPut(changes);
     });
@@ -206,14 +223,26 @@ async function take(db: TaleLeafDB, { kind, id, data, changed_at }: Row, joined:
   const key = keyOf(kind, id);
   const state = await db.synced.get(key);
   const hash = data ? hashOf(kind, data) : "";
+  const base = kind === "book" && { base: data as Book | null };
   if (state?.hash === hash) {
     // The same already, often because it came from here. The account's time is the one to go by.
-    await db.synced.update(key, { changedAt: changed_at, dirty: 0 });
+    await db.synced.update(key, { changedAt: changed_at, dirty: 0, ...base });
     return;
   }
   if (!data && !joined && state?.hash) {
     // Deleted long ago elsewhere, but someone signing in for the first time shouldn't lose what they have here.
     await db.synced.update(key, { changedAt: Math.max(Date.now(), changed_at + 1), dirty: 1 });
+    return;
+  }
+  if (kind === "book" && data && state?.hash) {
+    const mine = clean(await db.books.get(id)) as Book;
+    const merged = mergeBooks(mine, data as Book, state.base ?? null, state.changedAt > changed_at);
+    const mergedHash = hashOf(kind, merged);
+    await db.books.put(merged);
+    // If that isn't what the account has, it has to be sent, as a later change than the account's.
+    const news = mergedHash !== hash;
+    const changedAt = news ? Math.max(state.changedAt, changed_at + 1) : changed_at;
+    await db.synced.put({ key, kind, id, hash: mergedHash, changedAt, dirty: news ? 1 : 0, ...base });
     return;
   }
   if (state && state.changedAt > changed_at) {
@@ -229,7 +258,7 @@ async function take(db: TaleLeafDB, { kind, id, data, changed_at }: Row, joined:
   if (data) await tableOf(db, kind).put(data);
   else if (kind === "book") await db.forget(id);
   else await tableOf(db, kind).delete(id);
-  await db.synced.put({ key, kind, id, hash, changedAt: changed_at, dirty: 0 });
+  await db.synced.put({ key, kind, id, hash, changedAt: changed_at, dirty: 0, ...base });
 }
 
 const BATCH = 50;
@@ -271,12 +300,19 @@ async function send(db: TaleLeafDB, remote: Remote) {
     if (rows.length === 0) return;
     // The database turns down anything this big, and that would hold up everything else.
     const small = rows.map((r) => fits(r.data));
-    await remote.push(rows.filter((_, i) => small[i]));
+    const taken = await remote.push(rows.filter((_, i) => small[i]));
+    const took = new Set(taken.map((r) => keyOf(r.kind, r.id)));
     await db.transaction("rw", db.synced, async () => {
       for (const [i, sent] of states.entries()) {
         // If it has changed again meanwhile, that still has to be sent.
         const state = await db.synced.get(sent.key);
-        if (state?.changedAt === sent.changedAt) await db.synced.update(sent.key, { dirty: small[i] ? 0 : 2 });
+        if (!state) continue;
+        const base = sent.kind === "book" &&
+          state.hash !== "" && {
+            base: took.has(sent.key) ? (rows[i]!.data as Book | null) : (state.base ?? null),
+          };
+        const dirty = state.changedAt === sent.changedAt && { dirty: small[i] ? (0 as const) : (2 as const) };
+        await db.synced.update(sent.key, { ...dirty, ...base });
       }
     });
   }

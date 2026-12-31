@@ -26,3 +26,19 @@
     opacity: 0.9;
   }
 }
+
+/* The drawing fits its width here, so everything in it is measured in that. The shore is at the parent's end. */
+.village-band {
+  position: absolute;
+  z-index: -1;
+  inset: auto 0 -16vw;
+  height: 48vw;
+  overflow: clip;
+  pointer-events: none;
+  /* The hills fade out towards the words above, and the water towards the controls below. */
+  mask-image: linear-gradient(transparent 18%, rgb(0 0 0 / 0.45) 38%, #000 52%, #000 67%, transparent 78%);
+}
+/* They'd be right behind the words. */
+.village-band :is(.lk-sun, .lk-glow) {
+  display: none;
+}

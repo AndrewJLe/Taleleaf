@@ -1,12 +1,15 @@
 "use client";
 
-import { type PointerEvent, useEffect, useRef, useState } from "react";
+import { type ComponentProps, type PointerEvent, useEffect, useRef, useState } from "react";
 import { offerUndo } from "@/lib/undo";
 import { updateSettings, useSettings } from "@/lib/use-settings";
 import { CrossIcon } from "./icons";
+import { VillageBand } from "./Backdrop";
 import { RANK, Stand, useSpring } from "./Spring";
 
 const SIZE = 104;
+/** And on a phone. */
+const SMALL = 58;
 /** Space to leave between him and the text, in pixels. */
 const GAP = 18;
 /** Further than this and he's being dragged, not pressed. */
@@ -36,16 +39,42 @@ export function ReadingSpring(props: Props) {
   return (
     <div ref={room} className="pointer-events-none absolute inset-x-0 bottom-0 z-11 h-0">
       {/* On the other side he's somewhere new, so he goes there. */}
-      {roomy && spring === "always" && <Perch key={springSide} {...props} side={springSide} />}
+      {roomy && spring === "always" && <Perch key={springSide} page={props.page} side={springSide} />}
     </div>
   );
 }
 
-function Perch({ page, side }: Props & { side: "left" | "right" }) {
+/**
+ * A phone has no room beside the text, so there he sits on a strip under it, in front of the village if that's the
+ * theme. Without either, the text gets the space.
+ */
+export function ReadingLedge({
+  page,
+  ...press
+}: Pick<Props, "page"> & Pick<ComponentProps<"div">, "onPointerDown" | "onClick">) {
+  const { spring, springSide, theme } = useSettings();
+  if (spring !== "always" && theme !== "village") return null;
+  return (
+    <div className="reading-ledge" {...press}>
+      <VillageBand />
+      {spring === "always" && <Perch key={springSide} page={page} side={springSide} size={SMALL} />}
+    </div>
+  );
+}
+
+function Perch({ page, side, size = SIZE }: { page: string; side: "left" | "right"; size?: number }) {
   const { ref, here, act } = useSpring({ mood: "reading", rank: RANK.company, pace: 0.45 });
   const box = useRef<HTMLDivElement>(null);
   const from = useRef<{ x: number; y: number } | null>(null);
   const [moved, setMoved] = useState<{ x: number; y: number } | null>(null);
+  /** Whether a touch has brought up his buttons. A mouse only has to be over him. */
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: Event) => !box.current?.contains(e.target as Node) && setOpen(false);
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [open]);
   const other = side === "left" ? "right" : "left";
 
   const last = useRef(page);
@@ -64,7 +93,10 @@ function Perch({ page, side }: Props & { side: "left" | "right" }) {
   function drop() {
     if (!from.current) return;
     from.current = null;
-    if (!moved) return act((rig) => rig.poke());
+    if (!moved) {
+      setOpen(!open);
+      return act((rig) => rig.poke());
+    }
     const him = box.current!.getBoundingClientRect();
     const area = box.current!.parentElement!.getBoundingClientRect();
     const now = (him.left + him.right) / 2 < (area.left + area.right) / 2 ? "left" : "right";
@@ -76,14 +108,18 @@ function Perch({ page, side }: Props & { side: "left" | "right" }) {
     <div
       ref={box}
       data-side-of-page={side}
+      data-open={open || undefined}
       className={`spring-perch pointer-events-auto absolute ${here ? "" : "invisible"}`}
       style={{
         [side]: 10,
-        bottom: 8,
+        bottom: "var(--perch, 8px)",
         transform: moved ? `translate(${moved.x}px, ${moved.y}px)` : undefined,
         transition: moved ? "none" : undefined,
       }}
+      // Pressing him isn't pressing the page.
+      onClick={(e) => e.stopPropagation()}
       onPointerDown={(e) => {
+        e.stopPropagation();
         if (e.button !== 0 || (e.target as Element).closest("button")) return;
         from.current = { x: e.clientX, y: e.clientY };
         // However quickly he's pulled, he comes along. It also means that a press isn't a click on him.
@@ -93,7 +129,7 @@ function Perch({ page, side }: Props & { side: "left" | "right" }) {
       onPointerUp={drop}
       onPointerCancel={drop}
     >
-      <Stand at={ref} size={SIZE} className="visible cursor-grab touch-none active:cursor-grabbing" />
+      <Stand at={ref} size={size} className="visible cursor-grab touch-none active:cursor-grabbing" />
       <div className="spring-perch-menu" role="group" aria-label="Spring, who reads along with you">
         <button
           aria-label={`Move Spring to the ${other}`}

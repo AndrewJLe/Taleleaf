@@ -68,6 +68,7 @@ import { canListen, useListening } from "@/lib/use-listening";
 import { useGuide } from "@/lib/use-guide";
 import { newId } from "@/lib/browser";
 import { timeLeft, useReadingSpeed } from "@/lib/speed";
+import { useNarrow } from "@/lib/use-narrow";
 import { updateSettings, useSettings } from "@/lib/use-settings";
 import { AskPanel } from "./AskPanel";
 import { FootnoteBox, PictureDialog } from "./BookExtras";
@@ -97,7 +98,7 @@ import type { Written } from "./NoteForm";
 import { DraftNotice, UndoNotice } from "./Notices";
 import { SettingsMenu } from "./SettingsMenu";
 import { type Beside, SideNotes } from "./SideNotes";
-import { ReadingSpring } from "./ReadingSpring";
+import { ReadingLedge, ReadingSpring } from "./ReadingSpring";
 import { SearchPanel } from "./SearchPanel";
 import { SidePanel, type Tab } from "./SidePanel";
 import { AWAY, daysSince, StorySoFar } from "./StorySoFar";
@@ -209,6 +210,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
     return all;
   }, [notes]);
   const settings = useSettings();
+  const phone = useNarrow(640);
   const scrolling = settings.layout === "scroll";
   // With a panel open there's nothing to focus on, and phones need the tabs to leave it.
   const focus = settings.focus && !tab && !covered;
@@ -1062,7 +1064,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
             onWheel={scrolling ? hideBars : undefined}
             onTouchMove={scrolling ? hideBars : undefined}
           >
-            <Backdrop column={width + 50} quiet />
+            <Backdrop column={width + 50} quiet banded={phone} />
             <ReadingSpring
               // The controls at the bottom are wider than narrow text. In focus mode their bar passes behind him.
               column={Math.max(width, lost && !strip ? 900 : 720)}
@@ -1238,6 +1240,10 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
                   </div>
                 </div>
               </main>
+            )}
+
+            {phone && (
+              <ReadingLedge page={`${place.chapter}:${page}`} onPointerDown={onPointerDown} onClick={onTap} />
             )}
 
             {done && (

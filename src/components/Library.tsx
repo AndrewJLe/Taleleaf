@@ -10,8 +10,9 @@ import type { BookOrder } from "@/lib/settings";
 import type { Book } from "@/lib/types";
 import { type Spot, useCarry } from "@/lib/use-carry";
 import { useOpenBook } from "@/lib/use-open-book";
+import { useNarrow } from "@/lib/use-narrow";
 import { updateSettings, useSettings } from "@/lib/use-settings";
-import { Backdrop } from "./Backdrop";
+import { Backdrop, VillageBand } from "./Backdrop";
 import { CarriedName } from "./CarriedName";
 import { BookCard, CurrentCard } from "./library/BookCard";
 import { ALL, FAVORITES, Shelves } from "./library/Shelves";
@@ -49,7 +50,8 @@ export function Library() {
   const [dragging, setDragging] = useState(false);
   const online = useOnline();
 
-  const { bookOrder } = useSettings();
+  const { bookOrder, theme } = useSettings();
+  const phone = useNarrow(768);
   const [place, setPlace] = useState(ALL);
   const [state, setState] = useState<State | null>(null);
   const [query, setQuery] = useState("");
@@ -152,7 +154,7 @@ export function Library() {
       }}
       onDrop={onDrop}
     >
-      <Backdrop column={1000} sheet={false} />
+      <Backdrop column={1000} sheet={false} banded={phone} />
       <header className="flex items-center justify-between gap-3 border-b border-line bg-panel px-4 py-2.5 sm:px-7">
         <Link href="/" className="inline-flex min-h-11 items-center" aria-label="TaleLeaf home">
           <Logo />
@@ -324,14 +326,22 @@ export function Library() {
             </main>
           </div>
         </div>
-        <footer className="flex gap-6 px-4.5 py-2 text-muted max-md:bg-panel md:px-7">
-          <Link href="/" className="inline-flex min-h-11 items-center hover:text-ink hover:underline">
-            About TaleLeaf
-          </Link>
-          <Link href="/privacy" className="inline-flex min-h-11 items-center hover:text-ink hover:underline">
-            Privacy
-          </Link>
-        </footer>
+        <div className="relative isolate max-md:bg-panel">
+          {/* The books cover the whole screen on a phone, so the village comes after them. */}
+          {phone && theme === "village" && (
+            <div className="relative h-[13.4vw]">
+              <VillageBand />
+            </div>
+          )}
+          <footer className="flex gap-6 px-4.5 py-2 text-muted md:px-7">
+            <Link href="/" className="inline-flex min-h-11 items-center hover:text-ink hover:underline">
+              About TaleLeaf
+            </Link>
+            <Link href="/privacy" className="inline-flex min-h-11 items-center hover:text-ink hover:underline">
+              Privacy
+            </Link>
+          </footer>
+        </div>
       </div>
       {carried && <CarriedName carried={carried} name={titleOf(all.find((b) => b.id === carried.id)!)} />}
     </div>

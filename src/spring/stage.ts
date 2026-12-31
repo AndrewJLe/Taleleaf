@@ -214,8 +214,16 @@ function divesFrom({ him, boxes }: NonNullable<typeof last>, box: Box): boolean 
   return Math.abs(there.left - him.left) > innerWidth / 2 || isLong(there, sidesOf(boxesAround(next.el)));
 }
 
-/** Whether a whole screen has opened over the one he's in. He'd be in front of it if he took his time. */
-const covered = (spot: Spot) => !!next?.el.closest("[data-over]") && !spot.el.closest("[data-over]");
+/** Whether something has opened over where he is, like a screen, or a panel on a phone. He'd be in front of it. */
+function covered(spot: Spot, him: DOMRect): boolean {
+  if (!next) return false;
+  if (next.el.closest("[data-over]") && !spot.el.closest("[data-over]")) return true;
+  return boxesAround(next.el).some((box) => {
+    if (box.contains(spot.el)) return false;
+    const { left, right, top, bottom } = box.getBoundingClientRect();
+    return him.left >= left && him.right <= right && him.top >= top && him.bottom <= bottom;
+  });
+}
 
 function depart() {
   // Not up out of the ground yet, so there's nothing of him to see leaving.
@@ -232,7 +240,7 @@ function depart() {
   if (!last || performance.now() - last.when > RECENT || still() || !inside(last.him, last.box)) return gone();
   // Outside a panel that has closed he'd be on top of whatever was under it.
   const shut = last.boxes.length > 0 && !last.boxes.some(showing);
-  if (rising || shut || covered(at!)) {
+  if (rising || shut || covered(at!, last.him)) {
     under = true;
     return gone();
   }

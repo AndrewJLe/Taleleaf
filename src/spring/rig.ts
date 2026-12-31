@@ -256,6 +256,8 @@ export function rigUp(svg: SVGSVGElement, first: SpringMood): Rig {
   }
 
   function step(seconds: number) {
+    // Browsers can give two frames the same time, and nothing can be worked out from no time at all.
+    if (!(seconds > 0)) return;
     clock += seconds;
     time += seconds * temper.speed * pace;
     const pose = poseOf(mood, time, glanceNow());

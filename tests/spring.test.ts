@@ -55,6 +55,13 @@ describe("Spring", () => {
     expect(worst.by, JSON.stringify(worst)).toBeLessThan(4);
   }, 30_000);
 
+  test("comes through a frame that takes no time", () => {
+    const svg = drawing();
+    const rig = rigUp(svg, "hello");
+    for (const seconds of [FRAME, 0, FRAME, -FRAME, FRAME]) rig.step(seconds);
+    expect(svg.innerHTML).not.toMatch(/NaN|undefined|Infinity/);
+  });
+
   test("moves the same on a slow screen as on a fast one", () => {
     const at = (rate: number) => {
       const svg = drawing();

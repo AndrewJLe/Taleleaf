@@ -4,9 +4,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { sentencesFrom } from "./sentences";
 import { chapterText } from "./text";
 import type { Chapter, Place } from "./types";
+import { useAwake } from "./use-awake";
 
 const KEY = "taleleaf:listening";
 export const SPEEDS = [0.8, 1, 1.2, 1.5, 1.8, 2] as const;
+/** How many minutes the sleep timer can be set for. */
+export const SLEEPS = [5, 10, 15, 30, 45, 60] as const;
+const MINUTE = 60_000;
+/** How long the last sentence gets to finish once the sleep timer has run out. */
+const LAST_WORDS = 30_000;
 
 interface Choices {
   speed: number;
@@ -42,6 +48,22 @@ export function useListening(
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   /** Goes up whenever something else should be said, so that what was being said can't carry on. */
   const turn = useRef(0);
+  useAwake(playing);
+
+  /** Minutes left on the sleep timer, or null when it's off. */
+  const [sleepIn, setSleepIn] = useState<number | null>(null);
+  /** The sleep timer only runs while the book is being read: `left` is what it had at `since`. */
+  const timer = useRef<{ left: number | null; since: number | null }>({ left: null, since: null });
+  const timeLeft = useCallback(() => {
+    const { left, since } = timer.current;
+    return left === null || since === null ? left : left - (Date.now() - since);
+  }, []);
+  const setSleep = useCallback((minutes: number | null) => {
+    const { since } = timer.current;
+    timer.current = { left: minutes && minutes * MINUTE, since: since && Date.now() };
+    setSleepIn(minutes);
+  }, []);
+
   const tell = useRef(onSentence);
   useEffect(() => {
     tell.current = onSentence;
@@ -90,7 +112,13 @@ export function useListening(
         said.lang = voice.lang;
       }
       said.onend = () => {
-        if (mine === turn.current) speak({ chapter: place.chapter, offset: span.end }, using);
+        if (mine !== turn.current) return;
+        const left = timeLeft();
+        if (left !== null && left <= 0) {
+          setSleep(null);
+          return setPlaying(false);
+        }
+        speak({ chapter: place.chapter, offset: span.end }, using);
       };
       said.onerror = (e) => {
         if (mine !== turn.current || e.error === "interrupted" || e.error === "canceled") return;
@@ -99,7 +127,7 @@ export function useListening(
       };
       speechSynthesis.speak(said);
     },
-    [chapters],
+    [chapters, setSleep, timeLeft],
   );
 
   const pause = useCallback(() => {
@@ -107,6 +135,23 @@ export function useListening(
     speechSynthesis.cancel();
     setPlaying(false);
   }, []);
+
+  useEffect(() => {
+    if (!playing) return;
+    timer.current.since = Date.now();
+    const tick = setInterval(() => {
+      const left = timeLeft();
+      if (left === null) return;
+      if (left > -LAST_WORDS) return setSleepIn(Math.max(1, Math.ceil(left / MINUTE)));
+      // The voice should have come to the end of its sentence by now.
+      setSleep(null);
+      pause();
+    }, 1000);
+    return () => {
+      clearInterval(tick);
+      timer.current = { left: timeLeft(), since: null };
+    };
+  }, [playing, pause, setSleep, timeLeft]);
 
   function choose(change: Partial<Choices>) {
     const next = { ...choices, ...change };
@@ -133,6 +178,8 @@ export function useListening(
     voices,
     choices,
     choose,
+    sleepIn,
+    setSleep,
     start: (place: Place) => speak(place, choices),
     pause,
     resume: () => at && speak({ chapter: at.chapter, offset: at.start }, choices),
@@ -140,6 +187,7 @@ export function useListening(
     previous: () => at && before && speak({ chapter: at.chapter, offset: before.start }, choices),
     stop: () => {
       pause();
+      setSleep(null);
       setAt(null);
     },
   };

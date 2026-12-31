@@ -11,7 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
-import type { View } from "@/lib/marker";
+import { samePlace, type View } from "@/lib/marker";
 import { boxAt } from "@/lib/pages";
 import { chapterLength } from "@/lib/text";
 import type { Chapter, Place } from "@/lib/types";
@@ -24,8 +24,6 @@ const STILL = 160;
 const LOOK = 120;
 /** Screens a second. Any faster and nobody is reading. */
 const READING_SPEED = 0.8;
-/** The furthest, in screens, that still counts as reading on from the last place. */
-const NEAR = 1.5;
 
 const NONE: Highlight[] = [];
 
@@ -45,10 +43,10 @@ interface Props {
   /** Called on the way out with how far down the screen the place is. */
   onLeave: (top: number) => void;
   /**
-   * Called at reading speed and whenever it stops. `near` is false after skipping past text, and
-   * `moved` is false when the reader hasn't scrolled since being put in this place.
+   * Called at reading speed and whenever it stops. `moved` is false when the reader hasn't scrolled
+   * since being put in this place.
    */
-  onView: (view: View, how: { near: boolean; still: boolean; moved: boolean }) => void;
+  onView: (view: View, how: { still: boolean; moved: boolean }) => void;
   /** What goes beside the text, and moves with it. */
   children?: ReactNode;
 }
@@ -78,7 +76,6 @@ export function ScrollText({
   /** Where the first chapter was before adding one above it, to keep the text from jumping. */
   const hold = useRef<{ chapter: number; top: number } | null>(null);
   const content = useRef<HTMLDivElement>(null);
-  const settledAt = useRef(0);
   /** Where it was last put, rather than scrolled to. */
   const putAt = useRef(0);
   const touching = useRef(false);
@@ -93,7 +90,7 @@ export function ScrollText({
     // Pages have the same space at the top, so switching between the two leaves the text where it is.
     const space = parseFloat(getComputedStyle(content.current!).paddingTop);
     box.scrollTop += at.top - box.getBoundingClientRect().top - space;
-    settledAt.current = putAt.current = box.scrollTop;
+    putAt.current = box.scrollTop;
   }
 
   /** The first and last text that's fully on screen. */
@@ -136,16 +133,16 @@ export function ScrollText({
     if (!box || document.fonts.status !== "loaded") return;
     const view = look();
     if (!view) return;
-    const near = Math.abs(box.scrollTop - settledAt.current) <= NEAR * box.clientHeight;
-    settledAt.current = box.scrollTop;
     // Being put somewhere isn't reading. Keeping the exact place then means nothing drifts, however often
     // the text changes shape or the reader goes back and forth between pages and scrolling.
     const moved = Math.abs(box.scrollTop - putAt.current) > 2;
     if (moved) {
+      // The same place as last time is passed on as it was, or saying so would count as a new one, forever.
+      if (reported.current && samePlace(reported.current, view.from)) view.from = reported.current;
       reported.current = view.from;
       putAt.current = -Infinity;
     }
-    onView(view, { near, still, moved });
+    onView(view, { still, moved });
   }
 
   function extend(still: boolean) {
@@ -174,7 +171,6 @@ export function ScrollText({
     } else if (hold.current) {
       const moved = section(hold.current.chapter)!.getBoundingClientRect().top - hold.current.top;
       box.scrollTop += moved;
-      settledAt.current += moved;
       putAt.current += moved;
       hold.current = null;
     }

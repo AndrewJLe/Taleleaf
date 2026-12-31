@@ -25,6 +25,22 @@ import { titleOf } from "@/lib/books";
 import { type GuideEntry, proofOf, savedName } from "@/lib/guide";
 import { saveCard, useHeadlines } from "@/lib/headlines";
 import { inView, later, reached, samePlace, type View } from "@/lib/marker";
+import {
+  arrive,
+  isAhead,
+  jumpTo,
+  lingerOn,
+  readElsewhere,
+  readFrom,
+  type Reading,
+  scrollTo,
+  settle,
+  startReading,
+  stepBack,
+  stepTo,
+  turnTo,
+  uncovered,
+} from "@/lib/reading";
 import { namedBy, namesOn } from "@/lib/named";
 import { tagNote, untagNote } from "@/lib/note-tags";
 import { boxAt, Pages, startPageAt } from "@/lib/pages";
@@ -101,14 +117,19 @@ const EASE = "cubic-bezier(0.25, 0.7, 0.25, 1)";
 const BAR = "transition-[translate,opacity,visibility] duration-200 motion-reduce:transition-none";
 const NO_HIGHLIGHTS: Highlight[] = [];
 const MARKER_TIP =
-  "The last page you’ve read. It moves forward as you read. Jumping to a note, a name or another chapter never moves it.";
+  "The last page you’ve read. It moves forward as you read. Flicking through pages, or jumping to a note, a name or another chapter, never moves it.";
 
 export function Reader({ book, chapters, extras: found }: { book: Book; chapters: Chapter[]; extras?: Extras }) {
   const extras = useExtras(book.id, found);
-  const [place, setPlace] = useState<Place>(() => ({
-    chapter: Math.min(book.place.chapter, chapters.length - 1),
-    offset: book.place.offset,
-  }));
+  /** Where the reader is, what they've read, and the ways back. */
+  const [reading, setReading] = useState<Reading<Stop>>(() =>
+    startReading(
+      { chapter: Math.min(book.place.chapter, chapters.length - 1), offset: book.place.offset },
+      book.marker,
+    ),
+  );
+  const { place, marker, returnTo, elsewhere, trail, shut } = reading;
+  const lengths = book.chapterLengths;
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [laidOut, setLaidOut] = useState<Pages | null>(null);
   /** What's on screen, when the book is one long scroll. */
@@ -124,18 +145,6 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
   });
   /** The page turn being animated. */
   const [turning, setTurning] = useState<{ by: 1 | -1; chapter: number } | null>(null);
-  /** The end of the last page really read. */
-  const [marker, setMarker] = useState<Place>(book.marker);
-  /** Where you were before jumping elsewhere. Your saved place stays there until you return. */
-  const [returnTo, setReturnTo] = useState<Place | null>(null);
-  /** Whether that's because you read on somewhere else. */
-  const [elsewhere, setElsewhere] = useState(false);
-  /** Where you were before each time you went somewhere, oldest first, for going back a step at a time. */
-  const [trail, setTrail] = useState<Stop[]>([]);
-  /** Whether the bar with the ways back has been closed. It opens again the next time you go somewhere. */
-  const [shut, setShut] = useState(false);
-  /** Where the last of those steps led. Reading on from there leaves them behind. */
-  const landed = useRef<Place | null>(null);
   // Where there's room, the sample opens with its guide, to show what makes this more than a reader.
   const [tab, setTab] = useState<Tab | null>(() =>
     book.id === SAMPLE.id && book.lastReadAt === null && window.matchMedia("(min-width: 1024px)").matches
@@ -280,7 +289,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
       laidOutChapter.current = null;
       // The scroll starts with the page's first line.
       const { place, view } = onScreen.current;
-      if (view && !samePlace(view.from, place)) setPlace(view.from);
+      if (view && !samePlace(view.from, place)) setReading((r) => ({ ...r, place: view.from }));
     };
   }, [scrolling]);
   // The same goes for what the scroll last showed.
@@ -335,18 +344,19 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
   /** When this screen last saved your place, to tell its changes from another device's. */
   const savedAt = useRef(new Set([book.lastReadAt]));
   /** What was last saved. Saving it again would look like news to other devices. */
-  const kept = useRef({ place: book.place, marker: book.marker });
-  const save = useCallback(
-    (change: { place?: Place; marker?: Place }) => {
-      const next = { ...kept.current, ...change };
-      if (samePlace(next.place, kept.current.place) && samePlace(next.marker, kept.current.marker)) return;
-      kept.current = next;
-      const now = Date.now();
-      savedAt.current.add(now);
-      saveReading(book.id, change, now).catch((e) => console.error("Could not save your place", e));
-    },
-    [book.id],
-  );
+  const kept = useRef(reading.saved);
+  const toKeep = reading.saved;
+  useEffect(() => {
+    const moved = !samePlace(toKeep.place, kept.current.place);
+    const read = !samePlace(toKeep.marker, kept.current.marker);
+    kept.current = toKeep;
+    if (!moved && !read) return;
+    const now = Date.now();
+    savedAt.current.add(now);
+    saveReading(book.id, { ...(moved && { place: toKeep.place }), ...(read && { marker: toKeep.marker }) }, now).catch(
+      (e) => console.error("Could not save your place", e),
+    );
+  }, [book.id, toKeep]);
 
   // Reading on somewhere else changes your place there, but never turns the page here by itself.
   const latest = useLiveQuery(() => db.books.get(book.id), [book.id]);
@@ -354,27 +364,11 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
     if (!latest || savedAt.current.has(latest.lastReadAt)) return;
     savedAt.current.add(latest.lastReadAt);
     kept.current = { place: latest.place, marker: latest.marker };
-    setMarker(latest.marker);
     // Nothing to say if it's the same page.
     const { place, view } = onScreen.current;
     const here = samePlace(place, latest.place) || (view !== null && inView(view, latest.place));
-    setReturnTo(here ? null : latest.place);
-    setElsewhere(!here);
-    setShut(false);
+    setReading((r) => readElsewhere(r, latest, here));
   }, [latest]);
-
-  /** Moves to a page as part of reading, rather than as a jump. */
-  const go = useCallback(
-    (next: Place) => {
-      setPlace(next);
-      // Reading on here, rather than going to where another device got to, makes this your place again.
-      if (elsewhere) setReturnTo(null);
-      if (returnTo && !elsewhere) return;
-      setTrail([]);
-      save({ place: next });
-    },
-    [elsewhere, returnTo, save],
-  );
 
   /** Where you are, for coming back to. */
   function here(): Stop {
@@ -386,21 +380,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
   /** Moves elsewhere in the book, remembering where you were. */
   function jump(next: Place) {
     setTurning(null);
-    setShut(false);
-    if (!returnTo) setElsewhere(false);
-    setReturnTo(returnTo ?? place);
-    setTrail([...trail, here()]);
-    landed.current = next;
-    setPlace(next);
-  }
-
-  /** Moves somewhere that becomes your place, which can still be taken back. */
-  function moveTo(move: () => void, next: Place) {
-    const from = here();
-    setShut(false);
-    move();
-    setTrail([from]);
-    landed.current = next;
+    setReading(jumpTo(reading, next, here()));
   }
 
   /** Goes back to where you were before the last time you went somewhere. */
@@ -409,26 +389,13 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
     if (!stop) return;
     setTurning(null);
     setFlash(null);
-    setTrail(trail.slice(0, -1));
-    landed.current = stop.place;
-    setPlace(stop.place);
+    setReading(stepBack);
     if (stop.story) setStory(stop.story);
-    if (returnTo && !elsewhere && samePlace(stop.place, returnTo)) setReturnTo(null);
-    else if (!returnTo) save({ place: stop.place });
   }
   useBackStep(trail.length > 0, covered, goBack);
 
-  /** Makes this page the one you're reading, wherever you came from. */
-  function readFrom(next: Place, newMarker?: Place) {
-    setReturnTo(null);
-    setTrail([]);
-    setPlace(next);
-    if (newMarker) setMarker(newMarker);
-    save({ place: next, ...(newMarker && { marker: newMarker }) });
-  }
-
   const back = trail.at(-1);
-  const ahead = !reached(marker, place, book.chapterLengths);
+  const ahead = isAhead(reading, lengths);
   const page = pages?.pageOf(place.offset) ?? 0;
   // The chapter's first page is shown as it should be, without the space that lined up a later one.
   useLayoutEffect(() => {
@@ -486,12 +453,14 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
   }, [lastSeen, scrolling]);
   /** The last thing read, for going back to it. */
   const markerSpot = { chapter: marker.chapter, offset: Math.max(0, marker.offset - 1) };
-  const markerHere = view !== null && inView(view, markerSpot);
+  const onMarker = view !== null && inView(view, markerSpot);
+  /** Whether this is the page being read. The marker only gets to the end of it after a moment. */
+  const markerHere = onMarker || (view !== null && !ahead && later(marker, view.to) !== marker);
   /** The page the marker was last seen on. Its number is only known once it's been shown. */
   const [readPage, setReadPage] = useState<{ view: View; page: number } | null>(null);
   useEffect(() => {
-    if (markerHere && view && pages) setReadPage({ view, page: page + 1 });
-  }, [markerHere, page, pages, view]);
+    if (onMarker && view && pages) setReadPage({ view, page: page + 1 });
+  }, [onMarker, page, pages, view]);
   const onReadPage = (at: Place) => readPage !== null && inView(readPage.view, at);
   /** Whether going back a step is the same as going on reading. */
   const backIsReading = back !== undefined && !back.story && onReadPage(back.place) && onReadPage(markerSpot);
@@ -505,7 +474,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
   function continueReading() {
     setTurning(null);
     setFlash(null);
-    readFrom(markerSpot);
+    setReading((r) => readFrom(r, markerSpot));
   }
   const atStart = place.chapter === 0 && page === 0;
   const atEnd = place.chapter === chapters.length - 1 && pages !== null && page >= pages.count - 1;
@@ -521,6 +490,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
       }
       if (!pages) return;
       if (settings.turnMotion && !calm()) setTurning({ by, chapter: place.chapter });
+      const go = (next: Place) => setReading((r) => turnTo(r, next, view, lengths));
       const now = pages.pageOf(place.offset);
       const next = now + by;
       if (next >= 0 && next < pages.count) {
@@ -530,56 +500,36 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
       } else if (by === -1 && place.chapter > 0) {
         // Going back lands on the last page of the chapter before.
         const before = place.chapter - 1;
-        go({ chapter: before, offset: Math.max(0, book.chapterLengths[before]! - 1) });
+        go({ chapter: before, offset: Math.max(0, lengths[before]! - 1) });
       }
     },
-    [book.chapterLengths, chapters.length, go, hideBars, pages, place, scrolling, settings.turnMotion],
+    [chapters.length, hideBars, lengths, pages, place, scrolling, settings.turnMotion, view],
   );
 
-  // Reading on from the marker brings it to the end of the page. Pages can shift
-  // while the book's font is still loading, so wait for that first.
+  // What's on screen counts as read once it's been there for a moment.
   useEffect(() => {
-    if (scrolling || !view || ahead || document.fonts.status !== "loaded") return;
-    if (later(marker, view.to) === marker) return;
-    setMarker(view.to);
-    save({ marker: view.to });
-  }, [ahead, marker, save, scrolling, view]);
+    if (!view) return;
+    // Later pages don't stop it, as in a scroll the same words can be on screen all along.
+    setTimeout(
+      () => {
+        // Pages can shift while the book's font is still loading.
+        if (document.fonts.status !== "loaded") return;
+        setReading((r) => settle(r, view, onScreen.current.view, lengths));
+      },
+      lingerOn(view, lengths),
+    );
+  }, [lengths, view]);
 
-  /** The same, for one long scroll: reading on moves the marker, and skipping past text doesn't. */
-  function onView(now: View, { near, still, moved }: { near: boolean; still: boolean; moved: boolean }) {
+  /** Follows one long scroll. */
+  function onView(now: View, how: { still: boolean; moved: boolean }) {
     setScrolled(now);
-    const reading = reached(marker, now.from, book.chapterLengths) || (near && !ahead);
-    const next = reading ? later(marker, now.to) : marker;
-    if (next !== marker) setMarker(next);
-    if (!moved) {
-      // Only the text changed shape, or the reader switched to scrolling. The place stays exactly as it was.
-      if (still) save({ marker: next });
-      return;
-    }
-    const returned = returnTo && reading && (inView(now, returnTo) || (elsewhere && still));
-    if (returned) {
-      setReturnTo(null);
-      setTrail([]);
-    }
-    if (!reading && !returnTo) {
-      setElsewhere(false);
-      setReturnTo(place);
-      setTrail([here()]);
-    } else if (!returnTo && trail.length > 0 && !(landed.current && inView(now, landed.current))) {
-      setTrail([]);
-    }
-    setPlace(now.from);
-    const placed = returned || (!returnTo && reading);
-    if (still) save({ ...(placed && { place: now.from }), marker: next });
+    setReading((r) => scrollTo(r, now, how, here(), lengths));
   }
 
   // Turning pages back to where you were ends the detour.
   useEffect(() => {
-    if (scrolling || !view || ahead || !returnTo || !inView(view, returnTo)) return;
-    setReturnTo(null);
-    setTrail([]);
-    setPlace(returnTo);
-  }, [ahead, returnTo, scrolling, view]);
+    if (!scrolling && view) setReading((r) => arrive(r, view, lengths));
+  }, [lengths, reading, scrolling, view]);
 
   /** The selected text, kept to this page if there are pages. */
   const readPassage = useCallback(() => {
@@ -632,7 +582,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
   const listening = useListening(chapters, (at) => {
     const start = { chapter: at.chapter, offset: at.start };
     // The page turns as soon as the voice gets to the next one.
-    if (!view || !inView(view, start)) go(start);
+    if (!view || !inView(view, start)) setReading((r) => turnTo(r, start, view, lengths));
   });
   /** Words that something was opened for stand out too, as they're no longer selected. */
   const pointed =
@@ -888,8 +838,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
 
   /** Leaves the People, Places and Story pages for this page, with a way back to them. */
   function closeStory() {
-    setTrail([...trail, here()]);
-    landed.current = place;
+    setReading(uncovered(reading, here()));
     setStory(null);
   }
 
@@ -1044,8 +993,9 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
                 const next = { chapter: index, offset: 0 };
                 uncover();
                 // Starting the next chapter when you've finished this one is just reading on.
-                if (index > marker.chapter && reached(marker, next, book.chapterLengths)) moveTo(() => go(next), next);
-                else jump(next);
+                if (index > marker.chapter && reached(marker, next, book.chapterLengths)) {
+                  setReading(stepTo(reading, next, here(), lengths));
+                } else jump(next);
               }}
             />
             <Gap />
@@ -1121,7 +1071,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
                 data-strip
                 // Over the space above the text, so that the text itself never moves. A phone has no such space.
                 // Slides out from under the top bar while that covers the page.
-                className={`z-10 flex min-h-12 items-center gap-x-2.5 bg-note sm:min-h-11 px-3 text-ink sm:absolute sm:inset-x-0 sm:top-0 sm:px-6 ${
+                className={`z-10 flex min-h-12 items-center gap-x-1 bg-note px-2 text-ink sm:min-h-11 sm:gap-x-2.5 sm:absolute sm:inset-x-0 sm:top-0 sm:px-6 ${
                   focus ? `${BAR} ${hidden ? "" : "translate-y-[61px]"}` : ""
                 }`}
               >
@@ -1143,8 +1093,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
                   <button
                     className="h-9.5 shrink-0 rounded-full bg-leaf px-4 font-semibold text-on-leaf hover:bg-leaf-strong sm:h-8.5"
                     onClick={() => {
-                      setPlace(returnTo);
-                      setReturnTo(null);
+                      setReading((r) => ({ ...r, place: returnTo, returnTo: null }));
                     }}
                   >
                     Go to that page
@@ -1153,7 +1102,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
                   lost && (
                     <span className="has-tip relative shrink-0">
                       <button
-                        className="inline-flex h-9.5 items-center gap-2.5 rounded-full bg-leaf pr-4 pl-3.5 font-semibold whitespace-nowrap text-on-leaf hover:bg-leaf-strong sm:h-8.5"
+                        className="inline-flex h-9.5 items-center gap-2.5 rounded-full bg-leaf pr-4 pl-3.5 font-semibold whitespace-nowrap text-on-leaf hover:bg-leaf-strong max-[389px]:px-3 max-[389px]:[&>svg]:hidden sm:h-8.5"
                         onClick={continueReading}
                       >
                         <MarkerIcon width={12} />
@@ -1174,8 +1123,8 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
                 )}
                 {returnTo && (
                   <button
-                    className={`ml-auto min-h-11 shrink-0 rounded-lg px-2 font-semibold hover:underline ${back && !backIsReading ? "max-sm:hidden" : ""}`}
-                    onClick={() => readFrom(place, ahead && view ? view.to : undefined)}
+                    className={`ml-auto min-h-11 shrink-0 rounded-lg px-2 font-semibold hover:underline max-[389px]:px-1 ${back && !backIsReading ? "max-sm:hidden" : ""}`}
+                    onClick={() => setReading((r) => readFrom(r, place, ahead && view ? view.to : undefined))}
                   >
                     {ahead ? "I’ve read up to here" : "Read from here"}
                   </button>
@@ -1184,7 +1133,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
                   aria-label="Stay here"
                   title="Stay here"
                   className={`grid size-10 shrink-0 place-items-center rounded-lg hover:bg-page/50 ${returnTo ? "max-sm:ml-auto" : "ml-auto"}`}
-                  onClick={() => (returnTo ? setShut(true) : setTrail([]))}
+                  onClick={() => setReading((r) => (r.returnTo ? { ...r, shut: true } : { ...r, trail: [] }))}
                 >
                   <CrossIcon />
                 </button>
@@ -1332,7 +1281,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
                 onThisPage={markerHere}
                 onGo={continueReading}
                 onMoveHere={() => {
-                  if (view) readFrom(place, view.to);
+                  if (view) setReading((r) => readFrom(r, place, view.to));
                 }}
               >
                 {scrolling && scrolled && (

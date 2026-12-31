@@ -73,7 +73,8 @@ otherwise.
 
 ## How it avoids spoilers
 
-- TaleLeaf remembers how far you've really read. Skipping ahead to peek doesn't count.
+- TaleLeaf remembers how far you've really read. Flicking through pages or skipping ahead to peek
+  doesn't count.
 - Everything in the guide is tied to a line in the book, and stays hidden until you've passed that line.
 - The names of later chapters are hidden too, since they can give things away.
 

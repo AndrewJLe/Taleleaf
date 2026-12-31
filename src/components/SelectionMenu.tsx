@@ -43,7 +43,11 @@ export function SelectionMenu({
   onOpen,
   ...on
 }: Props) {
-  const [menu, setMenu] = useState<{ passage: PlacedPassage; at: MenuSpot } | null>(null);
+  const [menu, setMenu] = useState<{
+    passage: PlacedPassage;
+    at: MenuSpot;
+    words?: { top: number; bottom: number };
+  } | null>(null);
   /** Where the words start and end whose sentence is wanted to its end, on the next page. */
   const [whole, setWhole] = useState<string | null>(null);
   /** While one of the buttons is being pressed, which on iPhones clears the selection first. */
@@ -61,14 +65,22 @@ export function SelectionMenu({
     const update = () => {
       if (choosing.current) return;
       const passage = latest.current();
+      paint(passage !== null);
       const box = frame.current?.getBoundingClientRect();
       const selection = window.getSelection();
       if (!passage || !box || !selection?.rangeCount) {
         setMenu(null);
         return;
       }
-      const at = spotBeside([...selection.getRangeAt(0).getClientRects()], box);
-      setMenu(at === undefined ? null : { passage, at });
+      const lines = [...selection.getRangeAt(0).getClientRects()];
+      const at = spotBeside(lines, box);
+      if (at === undefined) return setMenu(null);
+      const shown = lines.filter((r) => r.width > 0 && r.right > box.left && r.left < box.right);
+      const words = {
+        top: Math.max(box.top, Math.min(...shown.map((r) => r.top))),
+        bottom: Math.min(box.bottom, Math.max(...shown.map((r) => r.bottom))),
+      };
+      setMenu({ passage, at, ...(at === null && { words }) });
     };
 
     const later = (wait: number) => {
@@ -76,6 +88,8 @@ export function SelectionMenu({
       timer = setTimeout(update, wait);
     };
     const onChange = () => {
+      // The words are marked as the finger moves, before the menu comes.
+      if (!choosing.current) paint(latest.current() !== null);
       if (window.getSelection()?.isCollapsed) later(0);
       else if (!pressing) later(250);
     };
@@ -97,6 +111,7 @@ export function SelectionMenu({
     document.addEventListener("pointercancel", onUp);
     return () => {
       clearTimeout(timer);
+      paint(false);
       document.removeEventListener("selectionchange", onChange);
       document.removeEventListener("pointerdown", onDown);
       document.removeEventListener("scroll", onChange, { capture: true });
@@ -115,6 +130,7 @@ export function SelectionMenu({
   const choose = (action: (passage: PlacedPassage) => void) => () => {
     choosing.current = false;
     window.getSelection()?.removeAllRanges();
+    paint(false);
     setMenu(null);
     setWhole(null);
     action(passage);
@@ -127,6 +143,7 @@ export function SelectionMenu({
     <MarkMenu
       label="Selected text"
       at={menu.at}
+      words={menu.words}
       onPress={() => {
         choosing.current = true;
       }}
@@ -169,4 +186,15 @@ export function SelectionMenu({
       <MarkAction onClick={choose(onAsk)}>Ask</MarkAction>
     </MarkMenu>
   );
+}
+
+/**
+ * Marks the selected words, or stops. On an iPhone the system draws the selection as a layer of its own, which can end
+ * up behind the page, and ::selection does nothing there. This is painted with the text itself, so it always shows.
+ */
+function paint(on: boolean) {
+  if (!("highlights" in CSS) || !window.matchMedia("(pointer: coarse)").matches) return;
+  const selection = window.getSelection();
+  if (on && selection?.rangeCount) CSS.highlights.set("picked", new Highlight(selection.getRangeAt(0).cloneRange()));
+  else CSS.highlights.delete("picked");
 }

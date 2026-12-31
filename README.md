@@ -99,7 +99,9 @@ Before the guide reads each chapter, TaleLeaf asks first and shows roughly what 
 - **If you sign in,** your place, notes, tags, folders and guides are saved to your account so they can sync. You can delete your account and
   everything in it whenever you like.
 
-Because books live in your browser, clearing its data removes them. Keep your original files. The
+Because books live in your browser, clearing its data removes them, and some browsers clear it by themselves if you stay away
+for a while. **Backup**, in Settings, saves your books, notes and guides in one file that you can restore on any device. Your AI
+key and sign-in are never in it. The
 [privacy page](https://taleleaf-20.vercel.app/privacy) has the details.
 
 ## Feedback

@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { isBackupName } from "./backup";
+import { showBackup } from "./show-backup";
 import { addBook } from "./db";
 import { SAMPLE } from "./sample";
 import { BookError, parseEpub } from "./epub";
@@ -47,6 +49,7 @@ export function useOpenBook() {
     /** Opens a file. Give a book if it should be that book's file. */
     openFile(file: File | undefined, book?: Book | null) {
       if (!file) return;
+      if (isBackupName(file.name)) return showBackup(file);
       if (/\.epub$/i.test(file.name)) void open(async () => file, book);
       else setError("TaleLeaf opens EPUB files for now. PDF support is planned.");
     },

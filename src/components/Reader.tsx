@@ -1064,6 +1064,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
           >
             <Backdrop column={width + 50} quiet />
             <ReadingSpring
+              covered={covered}
               // The controls at the bottom are wider than narrow text. In focus mode their bar passes behind him.
               column={Math.max(width, lost && !strip ? 900 : 720)}
               page={`${place.chapter}:${page}`}

@@ -112,10 +112,10 @@ export function Web({ entry, guide, told, chapterLabel, onPick, onList }: Props)
   );
 }
 
-const placed = ({ x, y }: Point, room: number) => ({ left: x - room / 2, top: y - BOX.above, width: room });
+export const placed = ({ x, y }: Point, room: number) => ({ left: x - room / 2, top: y - BOX.above, width: room });
 
 /** A leaf with its name under it. Lines pass behind both, even when they're faint, so that the name can be read. */
-function Face({ person, on, faint }: { person: Cast; on?: boolean; faint?: boolean }) {
+export function Face({ person, on, faint }: { person: Cast; on?: boolean; faint?: boolean }) {
   const fade = "transition-opacity motion-reduce:transition-none";
   const shown = faint ? "opacity-50 group-hover:opacity-100 group-focus-visible:opacity-100" : "";
   return (

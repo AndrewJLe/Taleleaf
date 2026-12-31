@@ -17,6 +17,8 @@ interface Props {
   column: number;
   /** Changes with the page, which he turns in his own book too. */
   page: string;
+  /** Whether something is over the page. He'd come up in front of it if he still had a place here. */
+  covered: boolean;
 }
 
 /** Where Spring sits beside the page and reads along, when there's nothing else to do. */
@@ -24,7 +26,7 @@ export function ReadingSpring(props: Props) {
   const { spring, springSide } = useSettings();
   const room = useRef<HTMLDivElement>(null);
   const [roomy, setRoomy] = useState(false);
-  const { column } = props;
+  const { column, covered } = props;
   useEffect(() => {
     const area = room.current!;
     const look = () => setRoomy((area.clientWidth - column) / 2 >= SIZE + GAP);
@@ -36,7 +38,7 @@ export function ReadingSpring(props: Props) {
   return (
     <div ref={room} className="pointer-events-none absolute inset-x-0 bottom-0 z-11 h-0">
       {/* On the other side he's somewhere new, so he goes there. */}
-      {roomy && spring === "always" && <Perch key={springSide} {...props} side={springSide} />}
+      {roomy && !covered && spring === "always" && <Perch key={springSide} {...props} side={springSide} />}
     </div>
   );
 }

@@ -16,16 +16,18 @@ import { GuideOffer } from "../GuideOffer";
 import { Backdrop } from "../Backdrop";
 import { ModuleBar } from "../ModuleBar";
 import { PeopleIcon } from "../icons";
-import { BackArrow, midway, type Pick, type StoryTab } from "./parts";
+import { BackArrow, EVERYONE, midway, type Pick, type StoryTab } from "./parts";
 import { StoryDetail } from "./StoryDetail";
 import { StoryList } from "./StoryList";
 import { StoryNotes } from "./StoryNotes";
+import { WholeWeb } from "./WholeWeb";
 import "./story.css";
 
 const TABS: { id: StoryTab; label: string }[] = [
   { id: "people", label: "Characters" },
   { id: "places", label: "Places" },
   { id: "story", label: "Story so far" },
+  { id: "web", label: "Web" },
 ];
 
 export interface StoryStart {
@@ -71,7 +73,9 @@ export function StoryScreen(props: Props) {
   /** What was looked at before this, oldest first. */
   const [trail, setTrail] = useState<Pick[]>(start.trail ?? []);
   /** Whether a phone is showing what's chosen, rather than the list. */
-  const [reading, setReading] = useState(start.id !== undefined);
+  const [reading, setReading] = useState(start.id !== undefined && start.tab !== "web");
+  /** Whether the web shows everyone, however many there are. */
+  const [wholeCast, setWholeCast] = useState(false);
   const told = useMemo(() => tell(guide, chapters, marker, names), [guide, chapters, marker, names]);
   const chapterLabel = (chapter: number) => shortName(names[chapter] ?? "");
   const scope = castScope(bookId, tab === "places" ? "places" : "people");
@@ -87,28 +91,39 @@ export function StoryScreen(props: Props) {
     people: told.people.map((p) => p.id),
     places: told.places.map((p) => p.id),
     story: told.chapters.map((c) => String(c.index)),
+    web: [EVERYONE, ...told.people.map((p) => p.id)],
   };
   const first =
     tab === "story"
       ? known.story.at(-1)
-      : arrange(tab === "people" ? told.people : told.places, order)[0]?.items[0]?.id;
+      : tab === "web"
+        ? EVERYONE
+        : arrange(tab === "people" ? told.people : told.places, order)[0]?.items[0]?.id;
   const id = known[tab].includes(picks[tab] ?? "") ? picks[tab] : first;
 
   const nameOf = ({ tab, id }: Pick) =>
     tab === "story"
       ? chapterLabel(Number(id))
-      : midway((tab === "people" ? told.people : told.places).find((e) => e.id === id)?.name ?? "");
+      : tab === "web"
+        ? "the web"
+        : midway((tab === "people" ? told.people : told.places).find((e) => e.id === id)?.name ?? "");
   const before = trail.filter((p) => known[p.tab].includes(p.id)).at(-1);
 
-  /** Goes back to whatever was looked at before this. Says whether there was anything. */
-  function step(): boolean {
-    if (!before) return false;
+  /** Goes back to whatever was looked at before this, and says which tab that was in, if there was anything. */
+  function step(): StoryTab | null {
+    if (!before) return null;
     setTrail(trail.slice(0, trail.lastIndexOf(before)));
     setTab(before.tab);
     setPicks({ ...picks, [before.tab]: before.id });
     setQuery("");
-    setReading(true);
-    return true;
+    setReading(before.tab !== "web");
+    return before.tab;
+  }
+  /** The same, from a button. The web is a phone's whole screen, like a list, with nothing over it. */
+  function stepBack(): boolean {
+    const to = step();
+    if (to === "web") back.list();
+    return to !== null;
   }
 
   const back = useBack(onClose, () => setReading(false), step);
@@ -134,7 +149,7 @@ export function StoryScreen(props: Props) {
 
   /** Remembers what's showing before something else does. A phone's list covers it, so there it's over with. */
   function leave() {
-    const seen = reading || window.matchMedia("(min-width: 768px)").matches;
+    const seen = reading || tab === "web" || window.matchMedia("(min-width: 768px)").matches;
     setTrail(seen && id ? [...trail, { tab, id }] : []);
   }
   function pick(next: Pick) {
@@ -163,6 +178,7 @@ export function StoryScreen(props: Props) {
     return entry ? notes.filter((n) => mentions(n, entry, "full")) : [];
   };
   const subjectOf = ({ tab, id }: Pick): Subject | null => {
+    if (tab === "web") return null;
     if (tab === "story") return { kind: "chapter", chapter: Number(id) };
     const entry = (tab === "people" ? told.people : told.places).find((e) => e.id === id);
     return entry ? { kind: entry.kind, name: savedName(entry) } : null;
@@ -181,7 +197,7 @@ export function StoryScreen(props: Props) {
         {before && (
           <button
             className="btn-text mx-0 inline-flex min-h-10 min-w-0 items-center gap-2 max-lg:hidden"
-            onClick={step}
+            onClick={stepBack}
           >
             <BackArrow />
             <span className="truncate">{nameOf(before)}</span>
@@ -199,92 +215,111 @@ export function StoryScreen(props: Props) {
         <div className="absolute inset-0 -z-1 max-md:opacity-50">
           <Backdrop column={860} sheet={false} />
         </div>
-        <div className="relative mx-auto h-full max-w-[1180px] overflow-hidden md:grid md:grid-cols-[minmax(0,46fr)_minmax(0,54fr)] md:rounded-xl md:border md:border-line md:bg-panel md:shadow-[0_18px_44px_-22px_rgb(10_30_20/0.45)]">
-          <StoryList
-            key={tab}
-            folders={folders}
-            onNewFolder={() => addFolder(scope, "New folder")}
-            onFile={file}
-            tab={tab}
-            picked={id ?? ""}
-            told={told}
-            noted={(p) => {
-              const subject = subjectOf(p);
-              return subject !== null && about(subject).length > 0;
-            }}
-            chapterLabel={chapterLabel}
-            chapterTitle={(chapter) => names[chapter] ?? ""}
-            order={order}
-            onOrder={(next) => updateSettings(tab === "places" ? { placeOrder: next } : { peopleOrder: next })}
-            query={query}
-            updating={state.catchingUp}
-            onQuery={setQuery}
-            onPick={pick}
-          />
-          <section
-            aria-label="Details"
-            className={`min-h-0 bg-panel max-md:absolute max-md:inset-0 max-md:transition-[translate,visibility] max-md:duration-300 motion-reduce:transition-none ${
-              reading ? "" : "max-md:invisible max-md:translate-x-full"
-            }`}
-          >
-            <div key={`${tab}:${id}`} className="h-full overflow-y-auto overscroll-contain [scrollbar-width:thin]">
-              <div className="story-page px-4.5 pt-2 pb-8 md:px-10 md:pt-7.5">
-                <button
-                  className="btn-text mb-1.5 inline-flex min-h-11 items-center gap-2.5 md:hidden"
-                  onClick={() => {
-                    if (step()) return;
-                    back.list();
-                    setReading(false);
-                  }}
-                >
-                  <BackArrow />
-                  {before ? `Back to ${nameOf(before)}` : TABS.find((t) => t.id === tab)!.label}
-                </button>
-                {id && (
-                  <StoryDetail
-                    bookId={bookId}
-                    pick={{ tab, id }}
-                    told={told}
-                    guide={guide}
-                    chapters={chapters}
-                    marker={marker}
-                    folders={folders}
-                    onFile={file}
-                    onNewFolder={async (entry, name) => {
-                      const folder = await addFolder(scope, name);
-                      file(entry, null);
-                      await moveInto([folder], folder.id, [savedName(entry)]);
-                    }}
-                    onHeadline={(entry, text) => void saveHeadline(bookId, entry, text)}
-                    onRename={(entry, name) => void saveName(bookId, entry, name)}
-                    onLeaf={(entry, look) => void saveLeaf(bookId, entry, look)}
-                    onFirst={props.onFirst}
-                    chapterLabel={chapterLabel}
-                    onPick={pick}
-                    onFollow={(name) => {
-                      show("story");
-                      setQuery(name);
-                    }}
-                    onOpenFact={props.onOpenFact}
-                    onGoToChapter={props.onGoToChapter}
-                    onAsk={props.onAsk}
-                    notes={(subject, name) => (
-                      <StoryNotes
+        <div
+          className={`relative mx-auto h-full max-w-[1180px] overflow-hidden md:rounded-xl md:border md:border-line md:bg-panel md:shadow-[0_18px_44px_-22px_rgb(10_30_20/0.45)] ${
+            tab === "web" ? "" : "md:grid md:grid-cols-[minmax(0,46fr)_minmax(0,54fr)]"
+          }`}
+        >
+          {tab === "web" ? (
+            <WholeWeb
+              guide={guide}
+              told={told}
+              chosen={id ?? EVERYONE}
+              onChoose={(web) => setPicks({ ...picks, web })}
+              all={wholeCast}
+              onAll={setWholeCast}
+              chapterLabel={chapterLabel}
+              onPick={pick}
+            />
+          ) : (
+            <>
+              <StoryList
+                key={tab}
+                folders={folders}
+                onNewFolder={() => addFolder(scope, "New folder")}
+                onFile={file}
+                tab={tab}
+                picked={id ?? ""}
+                told={told}
+                noted={(p) => {
+                  const subject = subjectOf(p);
+                  return subject !== null && about(subject).length > 0;
+                }}
+                chapterLabel={chapterLabel}
+                chapterTitle={(chapter) => names[chapter] ?? ""}
+                order={order}
+                onOrder={(next) => updateSettings(tab === "places" ? { placeOrder: next } : { peopleOrder: next })}
+                query={query}
+                updating={state.catchingUp}
+                onQuery={setQuery}
+                onPick={pick}
+              />
+              <section
+                aria-label="Details"
+                className={`min-h-0 bg-panel max-md:absolute max-md:inset-0 max-md:transition-[translate,visibility] max-md:duration-300 motion-reduce:transition-none ${
+                  reading ? "" : "max-md:invisible max-md:translate-x-full"
+                }`}
+              >
+                <div key={`${tab}:${id}`} className="h-full overflow-y-auto overscroll-contain [scrollbar-width:thin]">
+                  <div className="story-page px-4.5 pt-2 pb-8 md:px-10 md:pt-7.5">
+                    <button
+                      className="btn-text mb-1.5 inline-flex min-h-11 items-center gap-2.5 md:hidden"
+                      onClick={() => {
+                        if (stepBack()) return;
+                        back.list();
+                        setReading(false);
+                      }}
+                    >
+                      <BackArrow />
+                      {before ? `Back to ${nameOf(before)}` : TABS.find((t) => t.id === tab)!.label}
+                    </button>
+                    {id && (
+                      <StoryDetail
                         bookId={bookId}
-                        about={subject}
-                        name={name}
-                        notes={about(subject)}
-                        place={place}
-                        hereLabel={props.hereLabel}
+                        pick={{ tab, id }}
+                        told={told}
+                        guide={guide}
+                        chapters={chapters}
+                        marker={marker}
+                        folders={folders}
+                        onFile={file}
+                        onNewFolder={async (entry, name) => {
+                          const folder = await addFolder(scope, name);
+                          file(entry, null);
+                          await moveInto([folder], folder.id, [savedName(entry)]);
+                        }}
+                        onHeadline={(entry, text) => void saveHeadline(bookId, entry, text)}
+                        onRename={(entry, name) => void saveName(bookId, entry, name)}
+                        onLeaf={(entry, look) => void saveLeaf(bookId, entry, look)}
+                        onFirst={props.onFirst}
                         chapterLabel={chapterLabel}
-                        onOpenNote={props.onOpenNote}
+                        onPick={pick}
+                        onFollow={(name) => {
+                          show("story");
+                          setQuery(name);
+                        }}
+                        onOpenFact={props.onOpenFact}
+                        onGoToChapter={props.onGoToChapter}
+                        onAsk={props.onAsk}
+                        notes={(subject, name) => (
+                          <StoryNotes
+                            bookId={bookId}
+                            about={subject}
+                            name={name}
+                            notes={about(subject)}
+                            place={place}
+                            hereLabel={props.hereLabel}
+                            chapterLabel={chapterLabel}
+                            onOpenNote={props.onOpenNote}
+                          />
+                        )}
                       />
                     )}
-                  />
-                )}
-              </div>
-            </div>
-          </section>
+                  </div>
+                </div>
+              </section>
+            </>
+          )}
         </div>
       </div>
     </div>
@@ -296,7 +331,7 @@ export function StoryScreen(props: Props) {
  * phone, what's chosen covers the list, so going back from there shows the list first. Before either, it goes
  * back through what has been looked at.
  */
-function useBack(onClose: () => void, onList: () => void, onStep: () => boolean) {
+function useBack(onClose: () => void, onList: () => void, onStep: () => StoryTab | null) {
   /** Steps added to the browser's history. */
   const depth = useRef(0);
   /** Whether the next step back was made here, rather than by the reader. */
@@ -318,7 +353,13 @@ function useBack(onClose: () => void, onList: () => void, onStep: () => boolean)
         own.current = false;
         return;
       }
-      if (act.current.onStep()) {
+      const to = act.current.onStep();
+      if (to === "web" && depth.current === 2) {
+        // Nothing covers the web, so that was the step for whatever did.
+        depth.current = 1;
+        return;
+      }
+      if (to) {
         // There may be more to go back through, so the step just used up is needed again.
         window.history.pushState(null, "");
         return;

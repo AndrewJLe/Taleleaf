@@ -37,7 +37,7 @@ export function ModuleBar<T extends string>({
             key={id}
             aria-current={id === tab ? "page" : undefined}
             onClick={() => onTab(id)}
-            className={`min-h-9 rounded-[9px] px-4 font-semibold whitespace-nowrap transition-colors max-md:min-h-10 max-md:px-2 ${
+            className={`min-h-9 rounded-[9px] px-4 font-semibold whitespace-nowrap transition-colors max-md:min-h-10 max-md:px-2 max-[23rem]:px-1 ${
               id === tab ? "bg-note text-leaf-strong" : "text-muted hover:bg-shell hover:text-ink"
             }`}
           >

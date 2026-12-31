@@ -51,10 +51,12 @@ interface Props {
   drawer?: ReactNode;
   /** Something about the words, over the buttons. */
   about?: ReactNode;
+  /** The top and bottom of the words on a touch screen, so that this keeps off them. */
+  words?: { top: number; bottom: number };
 }
 
 /** The colours and actions for some words in the book, whether just selected or already highlighted. */
-export function MarkMenu({ ref, label, at, color, onColor, onPress, children, drawer, about }: Props) {
+export function MarkMenu({ ref, label, at, color, onColor, onPress, children, drawer, about, words }: Props) {
   const menu = useRef<HTMLDivElement>(null);
   const space = useKeyboardSpace(at === null);
   // A phone's keyboard leaves room for what's being written and a little of the page, but not for the buttons too.
@@ -89,6 +91,24 @@ export function MarkMenu({ ref, label, at, color, onColor, onPress, children, dr
     return () => watcher.disconnect();
   }, [at]);
 
+  // At the bottom of a touch screen, unless that would hide more of the words than the top would.
+  const [above, setAbove] = useState(false);
+  const { top, bottom } = words ?? {};
+  useLayoutEffect(() => {
+    const el = menu.current;
+    if (!el || top === undefined || bottom === undefined) return setAbove(false);
+    const place = () => {
+      const gap = window.matchMedia("(min-width: 640px)").matches ? 24 : 0;
+      const height = el.offsetHeight + gap;
+      const hidden = bottom - (window.innerHeight - height);
+      setAbove(hidden > 0 && height - top < hidden);
+    };
+    place();
+    const watcher = new ResizeObserver(place);
+    watcher.observe(el);
+    return () => watcher.disconnect();
+  }, [top, bottom]);
+
   return (
     <div
       ref={menu}
@@ -106,19 +126,27 @@ export function MarkMenu({ ref, label, at, color, onColor, onPress, children, dr
       className={`mark-menu z-30 overflow-hidden border-edge bg-panel text-ink select-none ${
         at
           ? `fixed top-0 left-0 w-max rounded-[14px] border shadow-xl ${drawer ? "min-w-[min(410px,calc(100vw-16px))]" : ""}`
-          : "absolute inset-x-0 bottom-0 rounded-t-[18px] border-t shadow-[0_-10px_34px_rgb(0_0_0/0.2)] sm:fixed sm:inset-x-auto sm:bottom-6 sm:left-1/2 sm:w-[26rem] sm:-translate-x-1/2 sm:rounded-[18px] sm:border"
+          : `sm:fixed sm:inset-x-auto sm:left-1/2 sm:w-[26rem] sm:-translate-x-1/2 sm:rounded-[18px] sm:border ${
+              above
+                ? "fixed inset-x-0 top-0 rounded-b-[18px] border-b shadow-[0_10px_34px_rgb(0_0_0/0.2)] sm:top-6"
+                : "absolute inset-x-0 bottom-0 rounded-t-[18px] border-t shadow-[0_-10px_34px_rgb(0_0_0/0.2)] sm:bottom-6"
+            }`
       }`}
       style={space > 0 ? { transform: `translateY(-${space}px)` } : undefined}
     >
       {about}
       <div
         hidden={typing}
-        className={`flex items-center [[hidden]]:hidden ${at ? "min-h-13 pr-2 pl-2.5" : "flex-wrap px-2.5 pt-2.5 pb-3"}`}
+        className={`flex items-center [[hidden]]:hidden ${
+          at
+            ? "min-h-13 pr-2 pl-2.5" // No taller than the bars it covers, so that it stays off the text.
+            : "flex-wrap px-2.5 py-1.5"
+        }`}
       >
         <div
           role="group"
           aria-label="Highlight color"
-          className={`flex ${at ? "" : `w-full flex-wrap pb-1.5 ${colors.length > 6 ? "" : "justify-around"}`}`}
+          className={`flex ${at ? "" : `w-full flex-wrap ${colors.length > 6 ? "" : "justify-around"}`}`}
         >
           {colors.map((c) => (
             <button

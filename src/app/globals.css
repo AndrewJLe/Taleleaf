@@ -292,6 +292,10 @@
     transform: translateY(40px);
   }
 }
+/* Words being selected on a touch screen. See SelectionMenu.tsx. */
+::highlight(picked) {
+  background-color: color-mix(in srgb, var(--color-leaf) 36%, transparent);
+}
 .mark-menu {
   animation: mark-menu 0.14s ease-out;
 }

@@ -9,7 +9,7 @@ import { db } from "./db";
 import { canonical, fingerprint } from "./hash";
 import { saveProfile } from "./profile";
 import { nameOf, newHandle, type PublicProfile, publicProfile, readPublic } from "./public-profile";
-import { KINDS, type Remote, type Row, scan, sync, tableOf } from "./sync";
+import { KINDS, type Remote, type Row, scan, sync, tableOf, waiting } from "./sync";
 
 /** Signing in, and keeping this browser in step with the account. sync.ts does the actual syncing. */
 
@@ -287,10 +287,10 @@ export async function signOut(): Promise<void> {
   await supabase!.auth.signOut({ scope: "local" });
 }
 
-/** How many changes haven't reached the account, after trying to send them. */
+/** How many changes haven't reached the account, after trying to send them. Some may be too big to. */
 export async function unsent(): Promise<number> {
   await syncNow();
-  return db.synced.where("dirty").equals(1).count();
+  return waiting(db);
 }
 
 /** Signs out and removes books, notes and the AI key from this browser. */

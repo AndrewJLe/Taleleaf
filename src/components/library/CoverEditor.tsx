@@ -2,6 +2,7 @@
 
 import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect, useId, useRef, useState } from "react";
+import { LONGEST } from "@/lib/limits";
 import { authorOf, coverColor, COVERS, titleOf } from "@/lib/books";
 import { db } from "@/lib/db";
 import { brightness, contrast, css } from "@/lib/shade";
@@ -154,7 +155,7 @@ function Field({
       <input
         value={value}
         placeholder={original}
-        maxLength={200}
+        maxLength={LONGEST.title}
         onChange={(e) => onChange(e.target.value)}
         className="mt-1 block min-h-11 w-full field px-3"
       />

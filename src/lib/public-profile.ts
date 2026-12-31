@@ -1,5 +1,6 @@
 import { authorOf, coverColor, sortBooks, stateOf, titleOf } from "./books";
 import { newId } from "./browser";
+import { LONGEST } from "./limits";
 import { type Book, type Profile, type Shade, type Show, SHOWS } from "./types";
 
 /**
@@ -41,8 +42,8 @@ export function publicProfile(name: string, books: Book[], hidden: Show[] = []):
         show,
         count: on.length,
         books: on.slice(0, MOST).map((b) => ({
-          title: titleOf(b).slice(0, 200),
-          author: authorOf(b).slice(0, 200),
+          title: titleOf(b).slice(0, LONGEST.title),
+          author: authorOf(b).slice(0, LONGEST.title),
           color: coverColor(b),
         })),
       };

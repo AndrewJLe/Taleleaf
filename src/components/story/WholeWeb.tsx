@@ -110,7 +110,7 @@ export function WholeWeb({ guide, told, chosen, onChoose, all, onAll, chapterLab
           </div>
         )}
         {alone.length > 0 && (
-          <section className="mt-6 border-t border-line px-2 pt-4 md:px-0">
+          <section className={`px-2 md:px-0 ${people.length > 0 ? "mt-6 border-t border-line pt-4" : ""}`}>
             <h3 className="text-[15px] font-semibold text-muted">
               Not connected to anyone yet <span className="font-normal">{alone.length}</span>
             </h3>

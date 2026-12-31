@@ -16,6 +16,7 @@ import { tagNote, tagsOf, useTags } from "@/lib/note-tags";
 import {
   BOOK_GROUPS,
   type BookGroup,
+  type BookView,
   NOTE_FONTS,
   NOTE_SIZES,
   type NoteFont,
@@ -34,7 +35,7 @@ import { updateSettings, useSettings } from "@/lib/use-settings";
 import { tagColor, tagging } from "@/lib/tag-color";
 import { useThemes } from "@/lib/use-themes";
 import { Backdrop } from "./Backdrop";
-import { BinIcon, GripIcon, NotebookIcon } from "./icons";
+import { BinIcon, ExportIcon, GripIcon, NotebookIcon, SlidersIcon } from "./icons";
 import { Listener } from "./Listener";
 import { ModuleBar } from "./ModuleBar";
 import { LongText, useSome } from "./More";
@@ -412,7 +413,7 @@ export function NotebookScreen(props: Props) {
               />
             </Listener>
             {tab === "notes" && (
-              <div className="mt-2 max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-1">
+              <div className="mt-2 max-md:-mx-3 max-md:flex max-md:items-center max-md:gap-1 max-md:overflow-x-auto max-md:px-3 max-md:*:shrink-0 max-md:[scrollbar-width:none]">
                 <Filter on={only === null} label="All notes" count={notes.length} onClick={() => setOnly(null)} />
                 <Heading action="Edit tags" title="Rename, recolor and delete tags" onAction={() => setManaging(true)}>
                   Tags
@@ -473,7 +474,7 @@ export function NotebookScreen(props: Props) {
               </div>
             )}
             {tab === "words" && withWords.length > 0 && (
-              <div className="mt-2 max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-1">
+              <div className="mt-2 max-md:-mx-3 max-md:flex max-md:items-center max-md:gap-1 max-md:overflow-x-auto max-md:px-3 max-md:*:shrink-0 max-md:[scrollbar-width:none]">
                 <Filter
                   on={shelf === null}
                   label="Every book"
@@ -497,12 +498,15 @@ export function NotebookScreen(props: Props) {
           {tab === "notes" ? (
             <div className="flex min-h-0 min-w-0 flex-col">
               <div className="flex items-center gap-2 border-b border-line flex-wrap px-4 py-2.5 md:px-6 print:hidden">
-                <Segments
-                  label="Layout"
-                  value={view}
-                  options={{ list: "List", cards: "Cards", compact: "Compact" }}
-                  onChange={(bookView) => updateSettings({ bookView })}
-                />
+                {/* A phone has this under Customize, so that the notes start higher up. */}
+                <span className="contents max-md:hidden">
+                  <Segments
+                    label="Layout"
+                    value={view}
+                    options={VIEW_NAMES}
+                    onChange={(bookView) => updateSettings({ bookView })}
+                  />
+                </span>
                 <SortMenu
                   names={GROUP_NAMES}
                   order={BOOK_GROUPS.includes(group) ? group : "chapter"}
@@ -745,6 +749,7 @@ function Segments<T extends string>({
   );
 }
 
+const VIEW_NAMES: Record<BookView, string> = { list: "List", cards: "Cards", compact: "Compact" };
 const PAPER_NAMES: Record<Paper, string> = { plain: "Plain", lined: "Lined", dots: "Dots" };
 const SIZE_NAMES: Record<NoteSize, string> = { small: "Small", medium: "Medium", large: "Large" };
 const FONT_IDS = Object.keys(NOTE_FONTS) as NoteFont[];
@@ -754,11 +759,14 @@ function Customize() {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  const { paper, noteFont, noteSize, showPassages, showTags, showPlaces } = useSettings();
+  const { bookView, paper, noteFont, noteSize, showPassages, showTags, showPlaces } = useSettings();
   return (
     <>
-      <button ref={button} type="button" popoverTarget={id} className="btn-soft shrink-0 px-3.5">
-        Customize
+      <button ref={button} type="button" popoverTarget={id} className="btn-soft shrink-0 px-3.5 max-md:px-3">
+        <span className="md:hidden">
+          <SlidersIcon />
+        </span>
+        <span className="max-md:sr-only">Customize</span>
       </button>
       <div
         ref={menu}
@@ -776,6 +784,16 @@ function Customize() {
         className="story-menu fixed inset-auto m-0 w-84 max-w-[calc(100vw-1rem)] space-y-3.5 overflow-y-auto rounded-xl border border-line bg-panel p-4.5 text-ink shadow-xl"
       >
         <h2 className="text-lg font-semibold">Customize your notebook</h2>
+        <div className="md:hidden">
+          <h3 className="mb-1.5 text-[15px] font-semibold">Layout</h3>
+          <Segments
+            wide
+            label="Layout"
+            value={bookView}
+            options={VIEW_NAMES}
+            onChange={(bookView) => updateSettings({ bookView })}
+          />
+        </div>
         <div>
           <h3 className="mb-1.5 text-[15px] font-semibold">Paper</h3>
           <Segments
@@ -871,8 +889,11 @@ function ExportMenu({ notebook }: { notebook: Notebook }) {
       <span role="status" className="text-[15px] text-muted">
         {said}
       </span>
-      <button ref={button} type="button" popoverTarget="export-notes" className="btn-soft px-3.5">
-        Export
+      <button ref={button} type="button" popoverTarget="export-notes" className="btn-soft px-3.5 max-md:px-3">
+        <span className="md:hidden">
+          <ExportIcon />
+        </span>
+        <span className="max-md:sr-only">Export</span>
       </button>
       <div
         ref={menu}

@@ -1,6 +1,7 @@
 "use client";
 
 import { askFirst } from "@/lib/ask-first";
+import { useLiveQuery } from "dexie-react-hooks";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   type Account,
@@ -15,6 +16,9 @@ import {
   unsent,
   useAccount,
 } from "@/lib/account";
+import { titleOf } from "@/lib/books";
+import { db } from "@/lib/db";
+import { tooBig } from "@/lib/sync";
 
 const DIALOG = "account-settings";
 
@@ -31,8 +35,22 @@ const PROBLEMS: Record<SyncProblem, [short: string, long: string]> = {
   failed: ["Can’t sync", "Syncing didn’t work. Everything is saved here, and TaleLeaf will keep trying."],
 };
 
+/** What's too long to be in the account, with some words to know each one by. */
+const useTooLong = () =>
+  useLiveQuery(async () =>
+    Promise.all(
+      (await tooBig(db)).map(async ({ key, kind, id }) => {
+        const note = kind === "note" ? await db.notes.get(id) : undefined;
+        const book = note && (await db.books.get(note.bookId));
+        return { key, words: note && (note.text || note.quote).slice(0, 200), book: book && titleOf(book) };
+      }),
+    ),
+  ) ?? [];
+
 export function SyncStatus({ account }: { account: Account }) {
+  const long = useTooLong().length;
   if (account.problem) return PROBLEMS[account.problem][0];
+  if (long > 0 && !account.syncing) return `${long} too long to sync`;
   return account.syncing ? "Syncing…" : "Up to date";
 }
 
@@ -40,6 +58,7 @@ const plainLink = "min-h-11 font-semibold hover:underline disabled:opacity-60";
 
 export function AccountSettings() {
   const account = useAccount();
+  const long = useTooLong();
   const dialog = useRef<HTMLDialogElement>(null);
   const [asking, setAsking] = useState<"clear" | "delete" | null>(null);
   const [busy, setBusy] = useState(false);
@@ -184,10 +203,29 @@ export function AccountSettings() {
               ) : (
                 <p>
                   <SyncStatus account={account} />
-                  {!account.syncing && ". Your places, notes and guides are in your account."}
+                  {!account.syncing && long.length === 0 && ". Your places, notes and guides are in your account."}
                 </p>
               )}
             </div>
+            {long.length > 0 && (
+              <div className="mt-3 rounded-lg bg-notice px-4 py-2.5">
+                <p>
+                  {long.length === 1
+                    ? "This is too long to sync, so it’s only in this browser. It will sync once you shorten it or split it up."
+                    : "These are too long to sync, so they’re only in this browser. Each will sync once you shorten it or split it up."}
+                </p>
+                <ul className="mt-1.5 space-y-1">
+                  {long.map(({ key, words, book }) => (
+                    <li key={key}>
+                      <span className="line-clamp-2 wrap-break-word">
+                        {words ? `“${words}”` : "Something that isn’t a note"}
+                      </span>
+                      {book && <span className="text-sm text-muted">{book}</span>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             {asking === "clear" ? (
               <Confirm

@@ -7,7 +7,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { bestChain, rivals } from "@/lib/chain";
 import { bookKey, TaleLeafDB } from "@/lib/db";
 import { canonical } from "@/lib/hash";
-import { type Remote, type Row, scan, sync } from "@/lib/sync";
+import { LONGEST } from "@/lib/limits";
+import { type Remote, type Row, scan, sync, tooBig, waiting } from "@/lib/sync";
 import type { Book, GuidePart, Note } from "@/lib/types";
 
 /** A real Postgres with TaleLeaf's own schema, and just enough of Supabase around it. */
@@ -365,7 +366,7 @@ describe("odd cases", () => {
   });
 
   it("isn't held up by text the database can't hold", async () => {
-    await phone.notes.bulkAdd([note("a", "half \ud83d and \0"), note("b"), note("big", "x".repeat(100_000))]);
+    await phone.notes.bulkAdd([note("a", "half \ud83d and \0"), note("b"), note("big", "x".repeat(250_000))]);
     await both();
     expect(await texts(laptop)).toEqual(["b", "half \ufffd and "]);
     expect(await phone.notes.count()).toBe(3);
@@ -566,5 +567,76 @@ describe("public profiles", () => {
     expect((await seen("ada-0123456789")).rows).toEqual([{ data: { name: "x" } }]);
     await as(ADA, (tx) => tx.query("delete from profiles where user_id = $1", [ADA]));
     expect((await seen("ada-0123456789")).rows).toEqual([{ data: null }]);
+  });
+});
+
+describe("things too big for the account", () => {
+  const big = "x".repeat(250_000);
+
+  it("still count as unsent, so clearing this browser warns before losing them", async () => {
+    await phone.notes.bulkAdd([note("a"), note("big", big)]);
+    await both();
+    expect(await texts(laptop)).toEqual(["a"]);
+    expect(await waiting(phone)).toBe(1);
+    expect(await waiting(laptop)).toBe(0);
+    expect((await tooBig(phone)).map((s) => s.id)).toEqual(["big"]);
+  });
+
+  it("arrive once they've been made shorter", async () => {
+    await phone.notes.add(note("big", big));
+    await both();
+    await phone.notes.update("big", { text: "short" });
+    await both();
+    expect(await texts(laptop)).toEqual(["short"]);
+    expect(await waiting(phone)).toBe(0);
+  });
+
+  it("don't include a long note that the database has room for", async () => {
+    const long = "x".repeat(70_000);
+    await phone.notes.add(note("long", long));
+    await both();
+    expect(await texts(laptop)).toEqual([long]);
+  });
+
+  it("are measured the way the database does", async () => {
+    // Three bytes each, and quotes and new lines take two.
+    await phone.notes.bulkAdd([note("wide", "字".repeat(66_000)), note("lines", '"\n'.repeat(49_000))]);
+    await phone.notes.add(note("over", "字".repeat(67_000)));
+    await both();
+    expect((await laptop.notes.toArray()).map((n) => n.id).sort()).toEqual(["lines", "wide"]);
+    expect((await tooBig(phone)).map((s) => s.id)).toEqual(["over"]);
+  });
+
+  it("aren't replaced or deleted by a change from another device", async () => {
+    await phone.notes.bulkAdd([note("a"), note("b")]);
+    await both();
+    await phone.notes.update("a", { text: big });
+    await phone.notes.update("b", { text: big });
+    await scan(phone, ["note"], Date.now() - 5000);
+    await sync(phone, ada);
+    await laptop.notes.update("a", { text: "changed later" });
+    await laptop.notes.delete("b");
+    await both();
+    expect(await texts(phone)).toEqual([big, big]);
+    expect(await waiting(phone)).toBe(2);
+    await phone.notes.update("a", { text: "made shorter" });
+    await phone.notes.update("b", { text: "made shorter too" });
+    await both();
+    expect(await texts(laptop)).toEqual(["made shorter", "made shorter too"]);
+  });
+
+  it("are found again after an older version marked them as sent", async () => {
+    await phone.notes.bulkAdd([note("a"), note("big", big), note("long", "x".repeat(70_000))]);
+    await scan(phone);
+    await phone.synced.toCollection().modify({ dirty: 0 });
+    await both();
+    expect((await tooBig(phone)).map((s) => s.id)).toEqual(["big"]);
+    expect((await laptop.notes.toArray()).map((n) => n.id)).toEqual(["long"]);
+  });
+
+  it("don't include any note within the cap, whatever it's written in", async () => {
+    await phone.notes.add({ ...note("full", "字".repeat(LONGEST.note)), quote: "字".repeat(20_000) });
+    await both();
+    expect(await laptop.notes.count()).toBe(1);
   });
 });

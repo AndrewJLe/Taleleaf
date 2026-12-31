@@ -2,6 +2,7 @@
 
 import { useLiveQuery } from "dexie-react-hooks";
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { LONGEST } from "@/lib/limits";
 import { type Ready, readyQuestions } from "@/lib/sample";
 import { check, type Ending, endingOf, prepare } from "@/lib/ask";
 import { askAi } from "@/lib/ai/ask-ai";
@@ -284,7 +285,7 @@ export function AskPanel(props: Props) {
               <textarea
                 ref={box}
                 rows={2}
-                maxLength={2000}
+                maxLength={LONGEST.question}
                 aria-label={about ? "Your question about this passage" : "Your question"}
                 placeholder={about ? "What about this passage?" : "Ask about what you’ve read"}
                 value={text}

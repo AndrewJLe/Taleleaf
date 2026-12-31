@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { LONGEST } from "@/lib/limits";
 import { askFirst } from "@/lib/ask-first";
 import { tagIn } from "@/lib/tag-color";
 import { highlightsOf } from "@/lib/text";
@@ -68,7 +69,7 @@ export function TagManager({ bookId, notes, onClose }: { bookId: string; notes: 
           <input
             aria-label="New tag"
             placeholder="New tag"
-            maxLength={30}
+            maxLength={LONGEST.tag}
             value={name}
             onChange={(e) => setName(e.target.value)}
             className="min-h-10.5 min-w-0 flex-1 field px-3"
@@ -119,7 +120,7 @@ function Row({
         <input
           aria-label={`Name of ${tag.name}`}
           aria-invalid={taken}
-          maxLength={30}
+          maxLength={LONGEST.tag}
           value={name}
           onChange={(e) => {
             setName(e.target.value);

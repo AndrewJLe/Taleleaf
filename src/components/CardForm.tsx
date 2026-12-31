@@ -3,7 +3,8 @@
 import { useEffect, useRef } from "react";
 import { discardDraft, draftOf, useDraft } from "@/lib/drafts";
 import { type GuideEntry, savedName } from "@/lib/guide";
-import { type Card, cardOf, LONGEST_HEADLINE, LONGEST_NAME, usualCard } from "@/lib/headlines";
+import { type Card, cardOf, usualCard } from "@/lib/headlines";
+import { LONGEST } from "@/lib/limits";
 import { Leaf } from "./Leaf";
 import { LeafFields } from "./LeafFields";
 
@@ -58,7 +59,7 @@ export function CardForm({
             <input
               ref={box}
               value={card.name}
-              maxLength={LONGEST_NAME}
+              maxLength={LONGEST.name}
               placeholder={usual.name}
               onChange={(e) => set({ name: e.target.value })}
               className={field}
@@ -68,7 +69,7 @@ export function CardForm({
             Headline
             <input
               value={card.headline}
-              maxLength={LONGEST_HEADLINE}
+              maxLength={LONGEST.headline}
               placeholder={usual.headline || "Who they are, in a few words"}
               onChange={(e) => set({ headline: e.target.value })}
               className={field}

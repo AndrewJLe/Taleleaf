@@ -33,7 +33,9 @@ export function PublicScreen({ handle }: { handle: string }) {
           <Logo />
         </Link>
       </header>
-      <main className="mx-auto w-full max-w-[940px] flex-1 bg-panel px-4.5 py-7 md:my-6 md:rounded-xl md:border md:border-line md:px-10 md:py-9">
+      <main
+        data-spring-box
+        className="mx-auto w-full max-w-[940px] flex-1 bg-panel px-4.5 py-7 md:my-6 md:rounded-xl md:border md:border-line md:px-10 md:py-9">
         {profile === null ? (
           <p role="status" className="text-muted">
             Loading…

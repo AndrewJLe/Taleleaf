@@ -65,7 +65,9 @@ export function ProfileScreen() {
           </>
         )}
       </header>
-      <main className="mx-auto w-full max-w-[1180px] flex-1 bg-panel px-4.5 py-7 md:my-6 md:rounded-xl md:border md:border-line md:px-10 md:py-9 md:shadow-[0_18px_44px_-22px_rgb(10_30_20/0.45)]">
+      <main
+        data-spring-box
+        className="mx-auto w-full max-w-[1180px] flex-1 bg-panel px-4.5 py-7 md:my-6 md:rounded-xl md:border md:border-line md:px-10 md:py-9 md:shadow-[0_18px_44px_-22px_rgb(10_30_20/0.45)]">
         {looking ? (
           <PublicProfileView profile={publicProfile(name, books ?? [], profile?.hidden)} />
         ) : (

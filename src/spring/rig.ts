@@ -1,6 +1,7 @@
 import {
   ARM_LENGTH,
   clamp,
+  dive,
   ease,
   FACING,
   LINES,
@@ -103,7 +104,12 @@ function build(svg: SVGSVGElement) {
   add(fade, "stop", { offset: 0.72, "stop-color": GREEN });
   const inMouth = add(add(defs, "clipPath", { id: `${id}-mouth` }), "path");
 
-  const all = add(svg, "g", { transform: "translate(130 236)" });
+  const stage = add(svg, "g", { transform: "translate(130 236)" });
+  // The hole he dives through. He's cut off along the near side of it.
+  const hole = add(stage, "ellipse", { rx: 0, ry: 0, fill: "#1a2b24", opacity: 0 });
+  const ground = add(add(defs, "clipPath", { id: `${id}-ground` }), "path");
+  const cut = add(stage, "g");
+  const all = add(cut, "g");
   const shadow = add(all, "ellipse", { rx: 62, ry: 7, fill: "#1a2b24" });
   const confetti = Array.from({ length: 12 }, (_, i) =>
     add(all, "path", {
@@ -200,7 +206,7 @@ function build(svg: SVGSVGElement) {
     add(all, "path", { ...ROUND, d: "M-6-7H6L-6 7H6", stroke: "#5f8a77", "stroke-width": 3.8 }),
   );
   return {
-    ...{ shadow, confetti, legs, feet, root, pages, body, face, cheeks, eyes, brows, mouth, inMouth, tongue },
+    ...{ id, hole, ground, cut, all, shadow, confetti, legs, feet, root, pages, body, face, cheeks, eyes, brows, mouth, inMouth, tongue },
     ...{ book, turning, pad, ink, pen, arms: [armLeft, armRight], thought, cloud, dots, sounds, snores },
   };
 }
@@ -217,6 +223,10 @@ export interface Rig {
   poke: () => void;
   /** Sets him running, to the right or the left, until he's given a mood. */
   run: (way: 1 | -1) => void;
+  /** Sets him diving into the ground, or up out of it, until he's given a mood. */
+  dive: (way: "in" | "out") => void;
+  /** How far through the dive he is, from 0 to 1. */
+  diveTo: (part: number) => void;
   /** Turns the page of the book he's reading. */
   turnPage: () => void;
   /** How quickly he goes about things. 1 is as usual. */
@@ -246,6 +256,8 @@ export function rigUp(svg: SVGSVGElement, first: SpringMood): Rig {
   let pace = 1;
   /** Which way he's running. */
   let way: 1 | -1 = 1;
+  let diving: "in" | "out" | null = null;
+  let dived = 0;
 
   function glanceNow(): Point {
     if (time > nextGlance) {
@@ -324,6 +336,21 @@ export function rigUp(svg: SVGSVGElement, first: SpringMood): Rig {
     drawFace(v);
     drawHands(v);
     drawAir(v);
+    drawGround();
+  }
+
+  function drawGround() {
+    const { depth, hole } = diving ? dive(diving, dived) : { depth: 0, hole: 0 };
+    const [rx, ry] = [f(78 * hole), f(11 * hole)];
+    set(parts.hole, { rx, ry });
+    show(parts.hole, hole * 0.45);
+    move(parts.all, `translate(0 ${f(depth)})`);
+    if (!diving) return parts.cut.removeAttribute("clip-path");
+    // While he's all above the ground his feet can be a little in front of it.
+    const near = depth > 0 ? 0 : 12;
+    parts.ground.setAttribute("d", `M-400-600H400V${near}H${rx}A${rx} ${ry} 0 0 1 ${-rx} ${near}H-400Z`);
+    parts.cut.setAttribute("clip-path", `url(#${parts.id}-ground)`);
+    show(parts.shadow, depth === 0 ? 0.13 * (1 - hole) : 0);
   }
 
   function drawLeaf(v: Record<Part, number>) {
@@ -477,6 +504,7 @@ export function rigUp(svg: SVGSVGElement, first: SpringMood): Rig {
   return {
     step,
     setMood(next) {
+      if (next !== "diving") diving = null;
       if (next === mood || !(next in MOODS)) return;
       if (mood === "writing") written = time;
       mood = next;
@@ -495,6 +523,19 @@ export function rigUp(svg: SVGSVGElement, first: SpringMood): Rig {
     run(next) {
       way = next;
       this.setMood("running");
+    },
+    dive(next) {
+      this.setMood("diving");
+      diving = next;
+      dived = 0;
+      // Crouches before he jumps.
+      if (next === "in") springs.squash.v -= 3.5;
+      draw();
+    },
+    diveTo(part) {
+      // Bends his knees as he lands.
+      if (diving === "out" && dived <= 0.72 && part > 0.72) springs.squash.v -= 4;
+      dived = part;
     },
     turnPage() {
       // Straight to where he turns it, and on from there.

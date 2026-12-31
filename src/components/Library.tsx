@@ -188,7 +188,7 @@ export function Library() {
       <UndoNotice />
 
       <div className="mx-auto flex w-full max-w-[1240px] flex-1 flex-col md:px-6 md:py-6">
-        <div className="flex-1 bg-panel px-4.5 pt-4 pb-14 md:rounded-xl md:border md:border-line md:px-7 md:pt-7 md:shadow-[0_18px_44px_-22px_rgb(10_30_20/0.45)]">
+        <div data-spring-box className="flex-1 bg-panel px-4.5 pt-4 pb-14 md:rounded-xl md:border md:border-line md:px-7 md:pt-7 md:shadow-[0_18px_44px_-22px_rgb(10_30_20/0.45)]">
           {!online && (
             <p role="status" className="mb-6 rounded-xl bg-notice px-5 py-3">
               You’re offline. You can still read and take notes. Asking questions and new parts of the guide need a

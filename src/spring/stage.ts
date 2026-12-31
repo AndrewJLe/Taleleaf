@@ -4,7 +4,9 @@ import { play, type Rig, rigUp } from "./rig";
 /**
  * There's only one Spring. Places in the app that would like him each have a spot, and he's always at whichever is
  * wanted most. When that changes he runs off past the nearest edge of the box he's in, and in from the nearest edge
- * of the next. It works even if the first box is gone by then, because he's lifted out of it before it closes.
+ * of the next. He's never seen outside a box he's in. If he'd have a long way to run, he dives into the ground where he
+ * is instead, and comes up where he's going. A panel or screen that closes takes him with it, and he comes up out of
+ * the ground after that too.
  */
 
 export interface Spot {
@@ -25,6 +27,10 @@ const SPEED = 5;
 /** The least and most time that running in or out takes, in milliseconds. */
 const LEAST = 280;
 const MOST = 750;
+/** Further than this to run, in his own widths, and he dives instead. */
+const LONG = 3;
+/** How long it takes to dive in, or to come up and land, in milliseconds. */
+const DIVE = 620;
 /** Two spots this close, in pixels, are the same place to anyone looking. */
 const SAME = 60;
 /** How long after he was last seen somewhere he can still be shown leaving it, in milliseconds. */
@@ -39,6 +45,7 @@ interface Box {
 }
 interface Trip {
   animation: Animation;
+  diving: boolean;
   leaving: boolean;
 }
 
@@ -56,6 +63,8 @@ let trip: Trip | null = null;
 let passage: HTMLElement | null = null;
 /** Where he was last seen, and what he was in, for when that's gone before he can leave it. */
 let last: { him: DOMRect; box: Box; boxes: HTMLElement[]; when: number } | null = null;
+/** Whether he's under the ground, and so has to come up out of it. */
+let under = false;
 let seen = false;
 let stop: (() => void) | null = null;
 let scheduled = false;
@@ -154,8 +163,15 @@ function hold(spot: Spot, him: DOMRect, box: Box) {
   const home = (spots.has(spot) && spot.el.closest<HTMLElement>("dialog[open]")) || document.body;
   if (passage.parentElement !== home) home.append(passage);
   if (svg.parentElement !== passage) passage.append(svg);
-  Object.assign(passage.style, { left: `${box.left}px`, width: `${box.right - box.left}px` });
-  Object.assign(svg.style, { left: `${him.left - box.left}px`, top: `${him.top}px`, width: `${him.width}px` });
+  frame(box);
+  Object.assign(svg.style, {
+    ...{ left: `${him.left - box.left}px`, top: `${him.top - box.top}px`, width: `${him.width}px` },
+  });
+}
+function frame({ left, right, top, bottom }: Box) {
+  Object.assign(passage!.style, {
+    ...{ left: `${left}px`, top: `${top}px`, width: `${right - left}px`, height: `${bottom - top}px` },
+  });
 }
 
 /** Takes him out of a spot that's going, before the page is drawn without it. */
@@ -167,11 +183,15 @@ function lift(spot: Spot) {
 function follow() {
   if (!trip || !at || !spots.has(at) || !showing(at.el) || !passage) return;
   const spot = at.el.getBoundingClientRect();
-  spring!.svg.style.top = `${spot.top}px`;
-  if (trip.leaving) return;
+  const { style } = spring!.svg;
+  if (trip.leaving) {
+    style.top = `${spot.top - passage.getBoundingClientRect().top}px`;
+    return;
+  }
   const box = sidesOf(boxesAround(at.el));
-  Object.assign(passage.style, { left: `${box.left}px`, width: `${box.right - box.left}px` });
-  spring!.svg.style.left = `${spot.left - box.left}px`;
+  frame(box);
+  style.top = `${spot.top - box.top}px`;
+  style.left = `${spot.left - box.left}px`;
 }
 
 /** The nearest side of a box, and how far it is to be out of sight past it. */
@@ -182,7 +202,24 @@ function nearest(him: DOMRect, box: Box): { side: 1 | -1; far: number } {
     : { side: 1, far: box.right - him.left };
 }
 
+const isLong = (him: DOMRect, box: Box) => Math.abs(nearest(him, box).far) > LONG * him.width;
+
+/** Whether to dive from where he was last seen, rather than run. */
+function divesFrom({ him, boxes }: NonNullable<typeof last>, box: Box): boolean {
+  // With the card he was in gone, or the whole page, there's no edge to run past.
+  if (boxes[0] ? !showing(boxes[0]) : !at!.el.isConnected) return true;
+  if (isLong(him, box)) return true;
+  if (!next) return false;
+  const there = next.el.getBoundingClientRect();
+  return Math.abs(there.left - him.left) > innerWidth / 2 || isLong(there, sidesOf(boxesAround(next.el)));
+}
+
+/** Whether a whole screen has opened over the one he's in. He'd be in front of it if he took his time. */
+const covered = (spot: Spot) => !!next?.el.closest("[data-over]") && !spot.el.closest("[data-over]");
+
 function depart() {
+  // Not up out of the ground yet, so there's nothing of him to see leaving.
+  const rising = trip?.diving ?? false;
   remember();
   const gone = () => {
     halt();
@@ -193,9 +230,23 @@ function depart() {
   };
   // Something may have covered him a while ago. He'd seem to come out of nowhere if he ran from there now.
   if (!last || performance.now() - last.when > RECENT || still() || !inside(last.him, last.box)) return gone();
+  // Outside a panel that has closed he'd be on top of whatever was under it.
+  const shut = last.boxes.length > 0 && !last.boxes.some(showing);
+  if (rising || shut || covered(at!)) {
+    under = true;
+    return gone();
+  }
   // Out past the side of a box that has closed would be nowhere, so then it's the next one out.
   const { him } = last;
   const box = sidesOf(last.boxes);
+  if (divesFrom(last, box)) {
+    // Still cut off where the box was, if it has closed.
+    hold(at!, him, last.box);
+    return dive("in", () => {
+      under = true;
+      gone();
+    });
+  }
   hold(at!, him, box);
   const { side, far } = nearest(him, box);
   spring!.rig.run(side);
@@ -211,19 +262,22 @@ function arrive() {
   if (still() || !inside(him, box)) return settle(next);
   at = next;
   hold(at, him, box);
+  const there = () => {
+    settle(at!);
+    decide();
+  };
+  if (under || isLong(him, box)) return dive("out", there);
   const { side, far } = nearest(him, box);
   spring.rig.setPace(1);
   spring.rig.run(side < 0 ? 1 : -1);
-  run(far, 0, "cubic-bezier(0.2, 0.55, 0.4, 1)", false, () => {
-    settle(at!);
-    decide();
-  });
+  run(far, 0, "cubic-bezier(0.2, 0.55, 0.4, 1)", false, there);
 }
 
 /** Puts him in a spot, to do whatever he's there to do. */
 function settle(spot: Spot) {
   const { svg, rig } = spring!;
   halt();
+  under = false;
   at = spot;
   Object.assign(svg.style, { left: "", top: "", width: "" });
   if (svg.parentElement !== spot.el) spot.el.append(svg);
@@ -241,7 +295,21 @@ function run(from: number, to: number, easing: string, leaving: boolean, done: (
     duration: Math.max(LEAST, Math.min(MOST, time)),
     ...{ easing, fill: "both" as const },
   });
-  trip = { animation, leaving };
+  travel({ animation, leaving, diving: false }, done);
+}
+
+/** Into the ground where he is, or up out of it. */
+function dive(way: "in" | "out", done: () => void) {
+  const { svg, rig } = spring!;
+  rig.setPace(1);
+  rig.dive(way);
+  // Nothing about the drawing as a whole changes, so this only keeps time.
+  travel({ animation: svg.animate([], DIVE), leaving: way === "in", diving: true }, done);
+}
+
+function travel(next: Trip, done: () => void) {
+  trip = next;
+  const { animation } = next;
   update();
   animation.onfinish = () => {
     if (trip?.animation !== animation) return;
@@ -260,6 +328,7 @@ function update() {
     let frames = 0;
     stop = play({
       step(seconds) {
+        if (trip?.diving) rig.diveTo(trip.animation.effect?.getComputedTiming().progress ?? 1);
         rig.step(seconds);
         follow();
         if (++frames % 8) return;

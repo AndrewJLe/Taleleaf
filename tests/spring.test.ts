@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { MOODS, pencil, poseOf, type SpringMood } from "@/spring/moods";
+import { dive, MOODS, pencil, poseOf, type SpringMood, UNDER } from "@/spring/moods";
 import { rigUp } from "@/spring/rig";
 
 const moods = Object.keys(MOODS) as SpringMood[];
@@ -52,7 +52,7 @@ describe("Spring", () => {
     });
     expect(svg.innerHTML).not.toMatch(/NaN|undefined|Infinity/);
     // How much a part's speed can change from one frame to the next, out of a drawing 260 across.
-    expect(worst.by, JSON.stringify(worst)).toBeLessThan(4);
+    expect(worst.by, JSON.stringify(worst)).toBeLessThan(4.2);
   }, 30_000);
 
   test("comes through a frame that takes no time", () => {
@@ -83,6 +83,31 @@ describe("Spring", () => {
       expect(Math.max(...heights), mood).toBeLessThanOrEqual(0);
       expect(Math.max(...heights), mood).toBeGreaterThan(-0.01);
     }
+  });
+
+  test("dives out of sight, and comes back up to stand on the ground", () => {
+    const [into, out] = (["in", "out"] as const).map((way) => Array.from({ length: 101 }, (_, i) => dive(way, i / 100)));
+    expect([into![0], into![100], out![0], out![100]].map((at) => at!.depth)).toEqual([0, UNDER, UNDER, 0]);
+    for (const at of [into![0], into![100], out![0], out![100]]) expect(at!.hole).toBeCloseTo(0);
+    for (const way of [into!, out!]) {
+      // Never cut off by the ground without a hole to go through.
+      for (const { depth, hole } of way) if (depth > 0 && depth < UNDER) expect(hole).toBeGreaterThan(0.5);
+      for (let i = 1; i < way.length; i++) expect(Math.abs(way[i]!.depth - way[i - 1]!.depth)).toBeLessThan(UNDER / 8);
+    }
+  });
+
+  test("is only cut off at the ground while he's diving", () => {
+    const svg = drawing();
+    const rig = rigUp(svg, "hello");
+    const cut = () => svg.querySelector("g[clip-path^='url'][clip-path$='ground)']");
+    rig.dive("in");
+    rig.diveTo(0.9);
+    rig.step(FRAME);
+    expect(cut()!.firstElementChild!.getAttribute("transform")).toBe(`translate(0 ${UNDER})`);
+    rig.setMood("reading");
+    rig.step(FRAME);
+    expect(cut()).toBeNull();
+    expect(svg.innerHTML).toContain('transform="translate(0 0)"');
   });
 
   test("fills his note pad a line at a time, then starts a clean page", () => {

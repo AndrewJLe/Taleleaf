@@ -17,6 +17,9 @@ import { openThemeEditor } from "./ThemeEditor";
 /** The words a menu belongs to: their middle, top and bottom. Null puts it at the bottom of the screen. */
 export type MenuSpot = { middle: number; top: number; bottom: number } | null;
 
+/** How much of a phone's screen has to be left over its keyboard for Spring to stand on what's being written. */
+const ROOMY = 460;
+
 /** Where some words are on screen, if they are. `box` is the part of the screen that shows the book. */
 export function spotBeside(lines: DOMRect[], box: DOMRect): MenuSpot | undefined {
   // Only the lines on screen. The rest of the chapter sits out of sight.
@@ -46,12 +49,17 @@ interface Props {
   children: ReactNode;
   /** What's open under the buttons. */
   drawer?: ReactNode;
+  /** Something about the words, over the buttons. */
+  about?: ReactNode;
 }
 
 /** The colours and actions for some words in the book, whether just selected or already highlighted. */
-export function MarkMenu({ ref, label, at, color, onColor, onPress, children, drawer }: Props) {
+export function MarkMenu({ ref, label, at, color, onColor, onPress, children, drawer, about }: Props) {
   const menu = useRef<HTMLDivElement>(null);
   const space = useKeyboardSpace(at === null);
+  // A phone's keyboard leaves room for what's being written and a little of the page, but not for the buttons too.
+  const typing = space > 0 && !!drawer;
+  const left = typing ? window.innerHeight - space : 0;
   const { inks, labelOf } = useThemes();
   const bookId = useContext(BookId);
   const ids = inks.map((i) => i.id);
@@ -86,6 +94,7 @@ export function MarkMenu({ ref, label, at, color, onColor, onPress, children, dr
       ref={menu}
       role="toolbar"
       aria-label={label}
+      data-tight={(typing && left < ROOMY) || undefined}
       // Pressing a button would otherwise clear the selection first.
       onPointerDown={(e) => {
         onPress?.();
@@ -101,7 +110,11 @@ export function MarkMenu({ ref, label, at, color, onColor, onPress, children, dr
       }`}
       style={space > 0 ? { transform: `translateY(-${space}px)` } : undefined}
     >
-      <div className={`flex items-center ${at ? "min-h-13 pr-2 pl-2.5" : "flex-wrap px-2.5 pt-2.5 pb-3"}`}>
+      {about}
+      <div
+        hidden={typing}
+        className={`flex items-center [[hidden]]:hidden ${at ? "min-h-13 pr-2 pl-2.5" : "flex-wrap px-2.5 pt-2.5 pb-3"}`}
+      >
         <div
           role="group"
           aria-label="Highlight color"
@@ -151,7 +164,10 @@ export function MarkMenu({ ref, label, at, color, onColor, onPress, children, dr
       </div>
       {drawer && (
         // Only as wide as the buttons make it.
-        <div className="max-h-[min(24rem,55dvh)] w-0 min-w-full overflow-y-auto overscroll-contain border-t border-line px-4.5 py-4 [scrollbar-width:thin]">
+        <div
+          className="max-h-[min(24rem,55dvh)] w-0 min-w-full overflow-y-auto overscroll-contain border-t border-line px-4.5 py-4 [scrollbar-width:thin]"
+          style={typing ? { maxHeight: left - 24 } : undefined}
+        >
           {drawer}
         </div>
       )}

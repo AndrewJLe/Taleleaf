@@ -58,6 +58,13 @@
 .listener[data-busy="no"] .listener-light > span {
   animation-play-state: paused;
 }
+/* Where a phone's keyboard leaves little of the page, that comes before Spring. */
+.mark-menu[data-tight] .spring-talk {
+  display: none;
+}
+.mark-menu[data-tight] textarea {
+  height: 4.4rem;
+}
 .ask-words {
   field-sizing: content;
   min-height: 4.6rem;

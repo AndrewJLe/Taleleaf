@@ -13,6 +13,8 @@ interface Props {
   frame: RefObject<HTMLElement | null>;
   /** Reads the current selection, or null when no book text is selected. */
   read: () => PlacedPassage | null;
+  /** The same words and the rest of their sentence, if that's on the next page. */
+  carryOn: (passage: PlacedPassage) => PlacedPassage | null;
   onHighlight: (passage: PlacedPassage, color: Color) => void;
   onAsk: (passage: PlacedPassage) => void;
   /** Who some words are the name of. */
@@ -29,8 +31,21 @@ interface Props {
  * What to do with selected text. With a mouse it's a small menu by the selection. Phones and tablets show
  * their own menu there, which can't be turned off or moved, so on those ours takes the bottom of the screen.
  */
-export function SelectionMenu({ bookId, frame, read, onHighlight, onAsk, whoIs, chapterLabel, onOpen, ...on }: Props) {
+export function SelectionMenu({
+  bookId,
+  frame,
+  read,
+  carryOn,
+  onHighlight,
+  onAsk,
+  whoIs,
+  chapterLabel,
+  onOpen,
+  ...on
+}: Props) {
   const [menu, setMenu] = useState<{ passage: PlacedPassage; at: MenuSpot } | null>(null);
+  /** Where the words start and end whose sentence is wanted to its end, on the next page. */
+  const [whole, setWhole] = useState<string | null>(null);
   /** While one of the buttons is being pressed, which on iPhones clears the selection first. */
   const choosing = useRef(false);
   // The latest way to read it. The page may still be settling when text is selected.
@@ -92,11 +107,17 @@ export function SelectionMenu({ bookId, frame, read, onHighlight, onAsk, whoIs, 
 
   if (!menu) return null;
 
+  const spanOf = ({ chapter, start, end }: PlacedPassage) => `${chapter}:${start}:${end}`;
+  const longer = carryOn(menu.passage);
+  const carried = longer !== null && whole === spanOf(menu.passage);
+  const passage = carried ? longer : menu.passage;
+
   const choose = (action: (passage: PlacedPassage) => void) => () => {
     choosing.current = false;
     window.getSelection()?.removeAllRanges();
     setMenu(null);
-    action(menu.passage);
+    setWhole(null);
+    action(passage);
   };
 
   const who = whoIs(menu.passage.quote);
@@ -109,6 +130,23 @@ export function SelectionMenu({ bookId, frame, read, onHighlight, onAsk, whoIs, 
       onPress={() => {
         choosing.current = true;
       }}
+      about={
+        longer && (
+          <label className="flex min-h-11 w-0 min-w-full cursor-pointer items-center gap-2.5 border-b border-line px-4.5 py-2">
+            <input
+              type="checkbox"
+              className="size-5 shrink-0 accent-leaf"
+              checked={carried}
+              onChange={(e) => {
+                setWhole(e.target.checked ? spanOf(menu.passage) : null);
+                // The press that changed this is over, so the menu can follow the selection again.
+                choosing.current = false;
+              }}
+            />
+            Include the rest of the sentence
+          </label>
+        )
+      }
       onColor={(color) => choose((passage) => onHighlight(passage, color))()}
       drawer={
         who.length > 0 && (

@@ -62,6 +62,17 @@ export function sentenceAround(
   return trimSpan(text, from, to) ?? { start, end };
 }
 
+/** Where a passage would end if it carried on over the page to the end of its sentence, or null if it doesn't. */
+export function restOfSentence(text: string, start: number, end: number, pageEnd: number): number | null {
+  // Only when it reaches the last word on the page.
+  if (end > pageEnd || /[\p{L}\p{N}]/u.test(text.slice(end, pageEnd))) return null;
+  // From the last word, as a full stop that's been selected ends the sentence too.
+  let from = end;
+  while (from > start && /[.!?…"”’)]/.test(text[from - 1]!)) from--;
+  const to = sentenceAround(text, start, from, text.length).end;
+  return to > pageEnd ? to : null;
+}
+
 /** Where the last whole sentence ends. */
 function lastEnd(text: string): number {
   const ends = [...text.matchAll(/(?<!\b(?:Mr|Mrs|Ms|Dr|St|Prof))[.!?…]["”’)]*\s+/g)];

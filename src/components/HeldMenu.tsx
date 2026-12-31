@@ -9,6 +9,8 @@ import type { Guide, GuideEntry } from "@/lib/guide";
 import type { Note, Source } from "@/lib/types";
 import { MarkAction, MarkMenu, type MenuSpot } from "./MarkMenu";
 import { NoteForm, type Written } from "./NoteForm";
+import { Quote } from "./Quote";
+import { NoteTags } from "./Tags";
 import { AssignDrawer, DefineDrawer, type Drawer, TagDrawer, WhoDrawer } from "./PassageDrawers";
 
 interface Props {
@@ -121,6 +123,8 @@ export function HeldMenu({
     unsaved.current = false;
     setDrawer(drawer === next ? undefined : next);
   };
+  /** Whether the note is already open beside the text. */
+  const [beside] = useState(() => !!note && !!document.querySelector(`[data-card^="${CSS.escape(note.id)}:"]`));
   const word = lookupFor(passage.quote);
   const id = draftOf.passage(bookId, passage);
   const half = id in useDrafts();
@@ -131,26 +135,51 @@ export function HeldMenu({
       label={note ? "Highlight" : "Selected text"}
       at={at}
       color={note && (passage.color ?? PLAIN)}
+      about={
+        note?.text &&
+        !drawer &&
+        !beside && (
+          // Only as wide as the buttons make it.
+          <div className="max-h-[40dvh] w-0 min-w-full overflow-y-auto overscroll-contain border-b border-line px-4.5 py-3.5 [scrollbar-width:thin]">
+            <button
+              title="Edit note"
+              className="block w-full text-left whitespace-pre-wrap wrap-break-word pointer-coarse:text-[17px]"
+              onClick={flip("note")}
+            >
+              {note.text}
+            </button>
+            {note.tags && <NoteTags note={note} className="mt-2" />}
+          </div>
+        )
+      }
       // A highlight's colour can be tried out, and picking one doesn't interrupt a note. Otherwise that was all.
       onColor={note || drawer ? on.onColor : then(on.onColor)}
       drawer={
         drawer === "note" ? (
-          <NoteForm
-            bookId={bookId}
-            draft={id}
-            label="Your note"
-            start={note}
-            passage={passage}
-            blank={!!note}
-            onUnsaved={(is) => {
-              unsaved.current = is;
-            }}
-            onSave={(written) => {
-              on.onWrite(written);
-              return true;
-            }}
-            onClose={onClose}
-          />
+          <>
+            {/* On a phone this covers the words it's about. */}
+            {at === null && (
+              <div className="mb-2 *:line-clamp-2">
+                <Quote text={passage.quote} color={passage.color} />
+              </div>
+            )}
+            <NoteForm
+              bookId={bookId}
+              draft={id}
+              label="Your note"
+              start={note}
+              passage={passage}
+              blank={!!note}
+              onUnsaved={(is) => {
+                unsaved.current = is;
+              }}
+              onSave={(written) => {
+                on.onWrite(written);
+                return true;
+              }}
+              onClose={onClose}
+            />
+          </>
         ) : drawer === "tag" ? (
           <TagDrawer bookId={bookId} has={note?.tags} counts={on.tagCount} onTag={on.onTag} onUntag={on.onUntag} />
         ) : drawer === "define" && word ? (

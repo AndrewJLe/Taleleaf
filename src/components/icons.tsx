@@ -110,6 +110,31 @@ export const PageIcon = () => (
   </svg>
 );
 
+/** Sliders, for changing how something looks. */
+export const SlidersIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden>
+    <path
+      d="M2 5.500h6M13 5.500h3M2 12.500h3M10 12.500h6M10.500 3v5M7.500 10v5"
+      stroke="currentColor"
+      strokeWidth="1.700"
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
+/** An arrow leaving a box. */
+export const ExportIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden>
+    <path
+      d="M9 11V2M5.500 5L9 1.800 12.500 5M3 9.500V16h12V9.500"
+      stroke="currentColor"
+      strokeWidth="1.700"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
 export const NotebookIcon = () => (
   <svg
     width="21"

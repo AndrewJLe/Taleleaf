@@ -54,6 +54,7 @@ import {
   inBookOrder,
   noteAt,
   progress,
+  restOfSentence,
   sameWords,
   sentenceAround,
 } from "@/lib/text";
@@ -545,6 +546,17 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
     const passage = selectedPassage(selection, el, text, from, to);
     return passage && { ...passage, chapter: index };
   }, [chapters, scrolling, view]);
+
+  /** Selected words with the rest of their sentence, which a page can't be turned to reach. */
+  const carryOn = useCallback(
+    (picked: PlacedPassage): PlacedPassage | null => {
+      if (scrolling || view?.to.chapter !== picked.chapter) return null;
+      const text = chapterText(chapters[picked.chapter]!);
+      const end = restOfSentence(text, picked.start, picked.end, view.to.offset);
+      return end === null ? null : { ...picked, end, quote: text.slice(picked.start, end) };
+    },
+    [chapters, scrolling, view],
+  );
 
   // A page that turns into another chapter comes in from the side, as there's nothing beside it to slide from.
   useLayoutEffect(() => {
@@ -1451,6 +1463,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
             bookId={book.id}
             frame={frame}
             read={readPassage}
+            carryOn={carryOn}
             onHighlight={(picked, color) => void keep(() => highlight(picked, color))}
             onAsk={(picked) => {
               setAskAbout(picked);

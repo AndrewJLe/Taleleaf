@@ -1,7 +1,7 @@
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { Guide, GuideEntry } from "@/lib/guide";
 import { namedBy, namesOn } from "@/lib/named";
-import { sentenceAround } from "@/lib/text";
+import { restOfSentence, sentenceAround } from "@/lib/text";
 
 const entry = (id: string, kind: "character" | "place", ...names: (string | [string])[]): GuideEntry => ({
   id,
@@ -66,4 +66,27 @@ it("finds the sentence around some words, going no further than has been read", 
   };
   expect(sentence()).toBe("“Dr. Mortimer had a pugnacious face,” he said.");
   expect(sentence(at + 15)).toBe("“Dr. Mortimer had a pugnacious face");
+});
+
+describe("the rest of a sentence on the next page", () => {
+  const text = "It rained. “Dr. Mortimer had a pugnacious face,” he said. Then it stopped.\nNext.";
+  const upTo = (words: string) => text.indexOf(words) + words.length;
+  const rest = (from: string, to: string, page: string) => {
+    const end = restOfSentence(text, text.indexOf(from), upTo(to), upTo(page));
+    return end === null ? null : text.slice(text.indexOf(from), end);
+  };
+  it("goes on to the end of the sentence", () => {
+    expect(rest("“Dr.", "Dr. Mortimer had", "Dr. Mortimer had ")).toBe(
+      "“Dr. Mortimer had a pugnacious face,” he said.",
+    );
+    expect(rest("Mortimer", "face,”", "face,” ")).toBe("Mortimer had a pugnacious face,” he said.");
+  });
+  it("has nothing to add when the sentence or its paragraph ends on the page", () => {
+    expect(rest("It", "rained.", "rained. ")).toBeNull();
+    expect(rest("It", "rained", "rained. ")).toBeNull();
+    expect(rest("Then", "stopped.", "stopped.\n")).toBeNull();
+  });
+  it("isn't offered before the last word on the page", () => {
+    expect(rest("Mortimer", "had", "had a pug")).toBeNull();
+  });
 });

@@ -82,6 +82,28 @@ it("leaves out the oldest notes when there are too many", () => {
   expect([...prepareTidy(many, guide, book, end, () => "").notes.values()].some((n) => n.id === "a99")).toBe(true);
 });
 
+describe("long notes", () => {
+  const suggest = (first: string) => {
+    const long = [note("a1", first), note("a2", "more of the same")];
+    const given = prepareTidy(long, guide, book, end, () => "I");
+    const combine = [{ notes: ["n1", "n2"], text: "Both", why: "overlap" as const, quotes: [] }];
+    return { sent: given.request.notes[0]!.text, found: toSuggestions({ ...answer, combine }, given, yes) };
+  };
+
+  it("are read to the end before they're combined", () => {
+    const text = `${"x".repeat(9000)} the end`;
+    const { sent, found } = suggest(text);
+    expect(sent).toBe(text);
+    expect(found).toHaveLength(1);
+  });
+
+  it("are never combined if only part of them was read, since the rest would be lost", () => {
+    const { sent, found } = suggest(`${"x".repeat(12_000)} the end`);
+    expect(sent).toHaveLength(10_000);
+    expect(found).toEqual([]);
+  });
+});
+
 describe("which suggestions are kept", () => {
   it("drops unknown notes, unknown facts, single notes and spoilers", () => {
     const found = toSuggestions(

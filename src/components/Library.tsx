@@ -9,6 +9,7 @@ import { BOOKS, byRank, fileBook, ranked } from "@/lib/folders";
 import type { BookOrder } from "@/lib/settings";
 import type { Book } from "@/lib/types";
 import { type Spot, useCarry } from "@/lib/use-carry";
+import { useWhere } from "@/lib/home-screen";
 import { showBackup } from "@/lib/show-backup";
 import { useOpenBook } from "@/lib/use-open-book";
 import { useNarrow } from "@/lib/use-narrow";
@@ -140,6 +141,8 @@ export function Library() {
     setQuery(text);
   }
 
+  const where = useWhere();
+
   const none = books !== undefined && rest.length === 0 && (looking || current.length === 0);
 
   const cardFor = (book: Book) => ({
@@ -234,6 +237,12 @@ export function Library() {
               >
                 Restore a backup
               </button>
+              {where === "home-screen" && (
+                <p className="mx-auto mt-2 max-w-md rounded-xl bg-notice px-5 py-3 text-left">
+                  <b>Already have books in Safari?</b> They’re kept apart from this app. In Safari, open Settings on
+                  TaleLeaf and make a backup, then restore it here.
+                </p>
+              )}
             </main>
           )}
 

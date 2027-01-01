@@ -17,6 +17,7 @@ it("keeps valid settings and replaces anything else with the default", () => {
     width: 800,
     layout: "scroll",
     turnMotion: false,
+    chapterPause: false,
     focus: true,
     phoneFocus: false,
     numbers: "words",

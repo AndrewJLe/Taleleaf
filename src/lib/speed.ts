@@ -26,6 +26,14 @@ export function timeLeft(characters: number, speed: number): string {
   return `${hours} hr ${minutes % 60} min left`;
 }
 
+/** How long something takes to read, to help decide whether to start on it. */
+export function timeFor(characters: number, speed: number): string {
+  const minutes = Math.round(characters / speed);
+  if (minutes < 2) return minutes < 1 ? "Under a minute" : "About a minute";
+  if (minutes < 60) return `About ${minutes} minutes`;
+  return `About ${Math.floor(minutes / 60)} hr ${minutes % 60} min`;
+}
+
 /** How fast someone reads, going by how long they spend before moving on. `at` is where they are, in characters. */
 export function useReadingSpeed(at: number | null): number {
   const [speed, setSpeed] = useState(() => {
@@ -42,6 +50,8 @@ export function useReadingSpeed(at: number | null): number {
     return () => document.removeEventListener("visibilitychange", away);
   }, []);
   useEffect(() => {
+    // Time spent on anything else isn't either.
+    if (at === null) last.current = null;
     if (at === null || at === last.current?.at) return;
     const before = last.current;
     last.current = { at, time: Date.now() };

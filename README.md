@@ -30,6 +30,9 @@ the words in the book that it came from.
 
 <img src="docs/images/guide.webp" alt="A page of The Hound of the Baskervilles with the guide open beside it" width="820">
 
+When you finish a chapter, Spring stops for a moment to look back: what happened, who you met and what changed. Turn the page to
+read on. Without a guide, he shows what you highlighted and wrote instead.
+
 ### Look up anyone, anywhere
 
 Open **Story world**. Every person and place has a page: who they are, where they were last seen, which chapters they're in and who they're
@@ -90,6 +93,8 @@ The guide is written by AI, so it can still get something wrong. When something 
 3. **Connect an AI if you'd like the guide.** The guide, questions and note suggestions use your own Gemini, Claude or OpenAI
    account. Gemini has a free plan, and TaleLeaf walks you through it.
 4. **Sign in if you read on more than one device.** This is optional, and keeps your place, notes and guides in step.
+5. **On an iPhone or iPad, add it to your Home Screen.** It opens like an app, without Safari's bars. It keeps its own library there,
+   so **Home Screen**, in Settings, shows how to bring your books along.
 
 Before the guide reads each chapter, TaleLeaf asks first and shows roughly what it would cost on a paid plan.
 

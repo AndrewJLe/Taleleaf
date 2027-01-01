@@ -6,8 +6,8 @@ import { useAwake } from "./use-awake";
 
 /** Has to match the one in public/narrator/worker.js. */
 const KEPT = "taleleaf-narrator-v1";
-/** The size of everything that's fetched, in bytes. */
-export const DOWNLOAD = 177_800_000;
+/** The size of what every voice needs, in bytes. Each voice adds its own. */
+export const MODEL_SIZE = 125_459_790;
 /** The voice the device comes with, which needs nothing fetched. */
 export const DEVICE = "device";
 
@@ -26,6 +26,28 @@ type FromWorker =
   | { type: "said"; id: number; took: number }
   | { type: "error"; message: string };
 
+export interface Here {
+  model: boolean;
+  voices: string[];
+}
+
+const NOTHING: Here = { model: false, voices: [] };
+
+/** Looks for what was fetched before, and clears away what an earlier version of this page left. */
+async function lookForVoices(): Promise<Here> {
+  if (!(await caches.has(KEPT))) return NOTHING;
+  const cache = await caches.open(KEPT);
+  const kept = await cache.keys();
+  const old = kept.find((k) => k.url.endsWith("/voices.bin"));
+  if (old) await cache.delete(old);
+  const names = kept.map((k) => k.url.split("/").at(-1)!);
+  return {
+    // The biggest files come one after another, and this is the last.
+    model: names.includes("mimi_decoder_int8.onnx"),
+    voices: names.filter((n) => n.endsWith(".safetensors")).map((n) => n.replace(".safetensors", "")),
+  };
+}
+
 export type NarratorState = "off" | "getting" | "starting" | "playing" | "catching-up" | "paused";
 
 /** Reads stretches of text aloud in a voice made on this device. */
@@ -37,8 +59,8 @@ export function useNarrator(parts: string[]) {
   const [error, setError] = useState<string | null>(null);
   /** How many seconds of sound are made in each second. Under 1, the voice can't keep up. */
   const [pace, setPace] = useState<number | null>(null);
-  /** Whether the voices are on this device already. Null until that's known. */
-  const [here, setHere] = useState<boolean | null>(null);
+  /** What's on this device already: the model that every voice needs, and the voices. Null until that's known. */
+  const [here, setHere] = useState<Here | null>(null);
   useAwake(state !== "off" && state !== "paused");
 
   const worker = useRef<Worker | null>(null);
@@ -46,22 +68,13 @@ export function useNarrator(parts: string[]) {
   const run = useRef(fresh(0));
   /** Goes up with each run, so that what's left of an earlier one can't be heard. */
   const turn = useRef(0);
-  const live = useRef({ parts, state });
+  const live = useRef({ parts, state, voice });
   useEffect(() => {
-    live.current = { parts, state };
+    live.current = { parts, state, voice };
   });
 
   useEffect(() => {
-    async function look() {
-      try {
-        const cache = (await caches.has(KEPT)) ? await caches.open(KEPT) : null;
-        // The voices themselves come last.
-        setHere(!!(await cache?.keys())?.some((kept) => kept.url.endsWith("/voices.bin")));
-      } catch {
-        setHere(false);
-      }
-    }
-    void look();
+    lookForVoices().then(setHere, () => setHere(NOTHING));
   }, []);
 
   const quiet = useCallback(() => {
@@ -125,12 +138,13 @@ export function useNarrator(parts: string[]) {
     const made = new Worker("/narrator/worker.js", { type: "module" });
     made.onmessage = ({ data }: MessageEvent<FromWorker>) => {
       const now = run.current;
-      if (data.type === "progress") setLoaded((was) => Math.max(was, data.loaded));
+      if (data.type === "progress") setLoaded(data.loaded);
       else if (data.type === "error") fail(data.message);
       else if (data.type === "voice") {
         now.rate = data.rate;
-        setHere(true);
-        if (live.current.state === "getting") setState("off");
+        const { name } = data;
+        setHere((was) => ({ model: true, voices: [...new Set([...(was?.voices ?? []), name])] }));
+        if (live.current.state === "getting" && live.current.voice === name) setState("starting");
       } else if (Math.floor(data.id / 10_000) !== turn.current) return;
       else if (data.type === "sound") {
         now.made += data.audio.length / now.rate;
@@ -161,20 +175,14 @@ export function useNarrator(parts: string[]) {
     [quiet],
   );
 
-  /** Fetches everything, so that choosing a voice afterwards is quick. */
-  function get(name: string) {
-    setError(null);
-    setState("getting");
-    start().postMessage({ type: "voice", name });
-  }
-
   /** Reads from a stretch on, in a voice. Has to come from a tap, or phones keep it silent. */
   function play(name: string, from: number) {
     quiet();
     setError(null);
     setVoice(name);
     setPart(from);
-    setState("starting");
+    setLoaded(0);
+    setState(name === DEVICE || (here?.model && here.voices.includes(name)) ? "starting" : "getting");
     if (name === DEVICE) return speakPlainly(from);
     // Without this, an iPhone that's set to silent plays nothing.
     const session = (navigator as { audioSession?: { type: string } }).audioSession;
@@ -201,6 +209,17 @@ export function useNarrator(parts: string[]) {
       setError("This device’s own voice isn’t working.");
     };
     speechSynthesis.speak(said);
+  }
+
+  /** Stops reading, or stops a download. What had arrived in full is kept. */
+  function stop() {
+    quiet();
+    if (state === "getting") {
+      worker.current?.terminate();
+      worker.current = null;
+      lookForVoices().then(setHere, () => {});
+    }
+    setState("off");
   }
 
   function pause() {
@@ -255,10 +274,10 @@ export function useNarrator(parts: string[]) {
     setVoice(null);
     setLoaded(0);
     setPace(null);
-    setHere(false);
+    setHere(NOTHING);
   }
 
-  return { state, voice, part, loaded, error, pace, here, get, play, pause, resume, remove };
+  return { state, voice, part, loaded, error, pace, here, play, stop, pause, resume, remove };
 }
 
 const fresh = (from: number) => ({

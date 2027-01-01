@@ -6,17 +6,29 @@ import { parseEpub } from "@/lib/epub";
 import { stretchesToSay } from "@/lib/narration";
 import { SAMPLE } from "@/lib/sample";
 import { chapterText } from "@/lib/text";
-import { DEVICE, DOWNLOAD, useNarrator } from "@/lib/use-narrator";
+import { DEVICE, MODEL_SIZE, useNarrator } from "@/lib/use-narrator";
 import { Logo } from "./Logo";
 
-/** The voices that may be used in an app like this one. Cosette and Jean may not, so they're left out. */
-const VOICES = ["alba", "azelma", "eponine", "fantine", "javert", "marius"];
-const nameOf = (voice: string) => (voice === DEVICE ? "Today’s voice" : voice[0]!.toUpperCase() + voice.slice(1));
+/**
+ * A few of the liveliest voices that may be used in an app like this one. Each has a recording of it reading the
+ * same paragraph, made with the same model, in public/narrator/samples.
+ */
+const VOICES = [
+  { id: "stuart_bell", name: "Stuart", about: "Man, English. Reads audiobooks for LibriVox.", size: 5_064_504 },
+  { id: "peter_yearsley", name: "Peter", about: "Man, English. Reads audiobooks for LibriVox.", size: 3_639_088 },
+  { id: "bill_boerst", name: "Bill", about: "Man, American. Reads audiobooks for LibriVox.", size: 6_539_064 },
+  { id: "george", name: "George", about: "Man", size: 5_900_088 },
+  { id: "michael", name: "Michael", about: "Man", size: 7_128_888 },
+  { id: "azelma", name: "Azelma", about: "Woman", size: 7_178_040 },
+  { id: "eponine", name: "Eponine", about: "Woman", size: 6_932_280 },
+  { id: "fantine", name: "Fantine", about: "Woman", size: 6_440_760 },
+];
+const nameOf = (id: string) => VOICES.find((v) => v.id === id)?.name ?? "Today’s voice";
 const megabytes = (bytes: number) => Math.round(bytes / 1_000_000);
 
 const SAYS = {
-  off: "Choose a voice to hear it.",
-  getting: "Getting the voices…",
+  off: "",
+  getting: "Downloading",
   starting: "Getting ready to read…",
   playing: "Reading",
   "catching-up": "Waiting for the voice to catch up…",
@@ -45,63 +57,97 @@ export function VoicePreview() {
     if (reading) now.current?.scrollIntoView({ block: "center", behavior: "smooth" });
   }, [part, reading]);
 
+  const player = useRef<HTMLAudioElement>(null);
+  const [sample, setSample] = useState<string | null>(null);
+  const [silent, setSilent] = useState(false);
+  function hear(id: string) {
+    const audio = player.current!;
+    if (sample === id) return audio.pause();
+    narrator.stop();
+    setSilent(false);
+    setSample(id);
+    audio.src = `/narrator/samples/${id}.mp3`;
+    audio.play().catch((e: unknown) => {
+      // Choosing another sample before this one starts isn't a problem.
+      if (e instanceof DOMException && e.name === "AbortError") return;
+      setSample(null);
+      setSilent(true);
+    });
+  }
+  function read(id: string) {
+    player.current?.pause();
+    // A new voice carries on from the same place, so they can be compared.
+    narrator.play(id, voice && part < parts.length - 1 ? part : 0);
+  }
+
+  const sizeOf = (voice: (typeof VOICES)[number]) =>
+    (here?.model ? 0 : MODEL_SIZE) + (here?.voices.includes(voice.id) ? 0 : voice.size);
+  const chosen = VOICES.find((v) => v.id === voice);
+  const total = MODEL_SIZE + (chosen?.size ?? 0);
+
   return (
     <div className="min-h-dvh bg-page">
       <main className="mx-auto max-w-2xl px-5 pt-6 pb-48 text-lg leading-relaxed sm:px-8">
         <Link href="/" className="inline-flex min-h-11 items-center">
           <Logo />
         </Link>
-        <h1 className="mt-8 font-serif text-4xl font-medium tracking-tight">Hear a narrator</h1>
+        <h1 className="mt-8 font-serif text-4xl font-medium tracking-tight">Choose a narrator</h1>
         <p className="mt-3">
-          Natural voices that are made on your own device, reading the sample book. They’re free, and nothing you read is
-          sent anywhere.
+          Hear each one read the same paragraph, then download the one you like. They’re free, and your books are read on
+          your own device.
         </p>
-
-        {here === false && (
-          <section className="mt-6 rounded-2xl border border-line bg-panel p-4">
-            <p>
-              The voices are a {megabytes(DOWNLOAD)} MB download, kept on this device afterwards. Wi-Fi is best.
-            </p>
-            {state === "getting" || state === "starting" ? (
-              <div className="mt-3">
-                <progress aria-label="Getting the voices" className="w-full accent-leaf" max={DOWNLOAD} value={loaded} />
-                <p role="status">
-                  {loaded < DOWNLOAD * 0.99
-                    ? `${megabytes(loaded)} of ${megabytes(DOWNLOAD)} MB`
-                    : "Almost ready…"}
-                </p>
-              </div>
-            ) : (
-              <button className="btn-main mt-3" onClick={() => narrator.get(VOICES[0]!)}>
-                Get the voices
-              </button>
-            )}
-          </section>
-        )}
 
         {error && (
           <p role="alert" className="mt-4 rounded-2xl border border-line bg-panel p-4">
             The voice stopped working. Try again, and if it keeps happening, this is why: {error}
           </p>
         )}
+        {silent && (
+          <p role="alert" className="mt-4 rounded-2xl border border-line bg-panel p-4">
+            That sample couldn’t be played. Check your connection and try again.
+          </p>
+        )}
 
-        <div role="group" aria-label="Voices" className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {[...VOICES, DEVICE].map((name) => (
-            <button
-              key={name}
-              className="btn-plain aria-pressed:border-leaf aria-pressed:bg-tint aria-pressed:text-leaf"
-              aria-pressed={voice === name}
-              disabled={parts.length === 0 || state === "getting" || (name !== DEVICE && !here)}
-              // A new voice carries on from the same place, so they can be compared.
-              onClick={() => narrator.play(name, voice && part < parts.length - 1 ? part : 0)}
+        <audio ref={player} preload="none" onPause={() => setSample(null)} onEnded={() => setSample(null)} />
+        <ul aria-label="Narrators" className="mt-6 space-y-2">
+          {VOICES.map((v) => (
+            <li
+              key={v.id}
+              className={`rounded-2xl border bg-panel p-4 ${voice === v.id && state !== "off" ? "border-leaf" : "border-line"}`}
             >
-              {nameOf(name)}
-            </button>
+              <h2 className="font-semibold">{v.name}</h2>
+              <p className="text-base text-muted">{v.about}</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button className="btn-plain" aria-label={`${sample === v.id ? "Stop" : "Hear"} ${v.name}’s sample`} onClick={() => hear(v.id)}>
+                  {sample === v.id ? "Stop" : "Hear a sample"}
+                </button>
+                <button
+                  className="btn-plain text-leaf"
+                  aria-label={`Read with ${v.name}`}
+                  disabled={parts.length === 0 || !here || (state === "getting" && voice === v.id)}
+                  onClick={() => read(v.id)}
+                >
+                  {here && sizeOf(v) > 0 ? `Download · ${megabytes(sizeOf(v))} MB` : "Read to me"}
+                </button>
+              </div>
+            </li>
           ))}
-        </div>
+          <li className="rounded-2xl border border-line bg-panel p-4">
+            <h2 className="font-semibold">Today’s voice</h2>
+            <p className="text-base text-muted">The one your device comes with, to compare.</p>
+            <button
+              className="btn-plain mt-2 text-leaf"
+              aria-label="Read with today’s voice"
+              disabled={parts.length === 0}
+              onClick={() => read(DEVICE)}
+            >
+              Read to me
+            </button>
+          </li>
+        </ul>
 
         {missing && <p className="mt-6">The sample book couldn’t be opened. Check your connection and try again.</p>}
-        <article className="mt-8 font-serif whitespace-pre-line">
+        <article className="mt-10 font-serif whitespace-pre-line">
           {spans.map((span, i) => (
             <span key={span.start}>
               {text.slice(spans[i - 1]?.end ?? 0, span.start).replace(/\n/g, "\n\n")}
@@ -118,7 +164,7 @@ export function VoicePreview() {
 
         <footer className="mt-12 space-y-3 border-t border-line pt-5 text-base text-muted">
           <p>
-            Voices by{" "}
+            Made with{" "}
             <a className="underline" href="https://huggingface.co/kyutai/pocket-tts" target="_blank" rel="noreferrer">
               Kyutai’s Pocket TTS
             </a>
@@ -126,9 +172,18 @@ export function VoicePreview() {
             <a className="underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">
               CC BY 4.0
             </a>
-            , in a smaller version for browsers.
+            , in a smaller version for browsers. Stuart, Peter and Bill are modeled on Stuart Bell, Peter Yearsley and Bill
+            Boerst, from the public domain recordings in{" "}
+            <a className="underline" href="https://github.com/OwenTyme/voice-zero" target="_blank" rel="noreferrer">
+              Voice-Zero
+            </a>
+            . The others come from the{" "}
+            <a className="underline" href="https://datashare.ed.ac.uk/handle/10283/3443" target="_blank" rel="noreferrer">
+              VCTK
+            </a>{" "}
+            recordings, CC BY 4.0. None of them made these readings themselves.
           </p>
-          {here && (
+          {here && (here.model || here.voices.length > 0) && (
             <button className="btn-text" onClick={() => void narrator.remove()}>
               Remove the voices from this device
             </button>
@@ -136,22 +191,35 @@ export function VoicePreview() {
         </footer>
       </main>
 
-      {reading && voice && (
+      {state !== "off" && voice && (
         <section
           aria-label="Listening"
           className="fixed inset-x-0 bottom-0 z-20 mx-auto mb-[max(0.5rem,env(safe-area-inset-bottom))] flex w-[min(640px,calc(100%-1rem))] items-center gap-3 rounded-2xl border border-line bg-panel px-4 py-3 shadow-[0_14px_40px_rgb(20_25_20/0.24)]"
         >
-          <button className="btn-main shrink-0" onClick={state === "paused" ? narrator.resume : narrator.pause}>
-            {state === "paused" ? "Play" : "Pause"}
-          </button>
-          <div className="min-w-0">
+          {reading && (
+            <button className="btn-main shrink-0" onClick={state === "paused" ? narrator.resume : narrator.pause}>
+              {state === "paused" ? "Play" : "Pause"}
+            </button>
+          )}
+          <div className="min-w-0 flex-1">
             <p role="status" className="font-semibold">
               {nameOf(voice)}: {SAYS[state]}
             </p>
-            {voice !== DEVICE && pace !== null && (
-              <p className="text-base text-muted">Made at {pace.toFixed(1)}× the speed it’s read</p>
+            {state === "getting" ? (
+              <>
+                <progress aria-label="Download" className="w-full accent-leaf" max={total} value={loaded} />
+                <p className="text-base text-muted">
+                  {loaded < total ? `${megabytes(loaded)} of ${megabytes(total)} MB` : "Almost ready…"}
+                </p>
+              </>
+            ) : (
+              voice !== DEVICE &&
+              pace !== null && <p className="text-base text-muted">Made at {pace.toFixed(1)}× the speed it’s read</p>
             )}
           </div>
+          <button className="btn-quiet shrink-0" onClick={narrator.stop}>
+            {state === "getting" ? "Cancel" : "Stop"}
+          </button>
         </section>
       )}
     </div>

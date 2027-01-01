@@ -7,12 +7,14 @@
 // The model and voices are Kyutai's Pocket TTS, CC BY 4.0: https://huggingface.co/kyutai/pocket-tts
 
 import { SentencePieceTokenizer } from "./tokenizer.js";
-import { readVoice } from "./voices.js";
 
 const MODEL =
   "https://huggingface.co/vlapky/pocket-tts-onnx/resolve/c469236dbc5f68287fa2fbf175b66de3b80123af/onnx/english_2026-04/";
+/** Kyutai's own voices, one file each. */
+const VOICES =
+  "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/0fc18535ef60b43603130f82832a2b6dbbe6b04b/languages/english_2026-04/embeddings/";
 const RUNTIME = new URL("./ort/", import.meta.url).href;
-/** Has to match KEPT in src/lib/narrator.ts. */
+/** Has to match KEPT in src/lib/use-narrator.ts. */
 const KEPT = "taleleaf-narrator-v1";
 const MODELS = ["text_conditioner", "flow_lm_main", "flow_lm_flow", "mimi_decoder"];
 
@@ -42,8 +44,7 @@ function tell(name, bytes) {
 }
 
 /** A file from this device if it's been fetched before, or else from the internet, which then keeps it. */
-async function file(name) {
-  const url = MODEL + name;
+async function file(name, url = MODEL + name) {
   const cache = await caches.open(KEPT).catch(() => null);
   const kept = await cache?.match(url);
   if (kept) {
@@ -233,11 +234,25 @@ const ready = () =>
     throw error;
   }));
 
+/** What's in a safetensors file: a list of what it holds, then the numbers themselves. */
+function readTensors({ buffer }) {
+  const size = Number(new DataView(buffer).getBigUint64(0, true));
+  const { __metadata__: _, ...list } = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 8, size)));
+  return Object.fromEntries(
+    Object.entries(list).map(([key, { dtype, shape, data_offsets: [from, to] }]) => {
+      const bytes = buffer.slice(8 + size + from, 8 + size + to);
+      if (dtype === "F32") return [key, { data: new Float32Array(bytes), shape, dtype: "float32" }];
+      if (dtype === "I64") return [key, { data: new BigInt64Array(bytes), shape, dtype: "int64" }];
+      throw new Error(`Unsupported kind: ${dtype}`);
+    }),
+  );
+}
+
 async function useVoice(name) {
   if (voice.name === name) return;
   voice = { name: null, state: null };
-  const record = readVoice((await file("voices.bin")).buffer, name);
-  if (!record) throw new Error(`No voice called ${name}`);
+  // Only the voice in use counts towards what's been fetched.
+  const record = readTensors(await file("voice", `${VOICES}${name}.safetensors`));
   voice = { name, state: stateFromVoiceRecord(record) };
 }
 
@@ -359,6 +374,8 @@ self.onmessage = ({ data }) => {
   line = line.then(async () => {
     if (mine !== turn && data.type === "say") return;
     try {
+      // Nothing more is fetched for a voice that's been changed since.
+      if (data.type === "voice" && mine !== turn) return;
       await ready();
       if (data.type === "voice") {
         await useVoice(data.name);

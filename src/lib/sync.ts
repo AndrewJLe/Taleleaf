@@ -55,12 +55,23 @@ export interface Row {
   seq: number;
 }
 
+/** A change to send. */
+export interface Sent extends Omit<Row, "seq"> {
+  /**
+   * Only for books: the number of the account's copy that this was made from, or null if none is known. Another
+   * device may have sent its own change since, and writing over that would lose it.
+   */
+  seen?: number | null;
+}
+
 /** The account's copy. */
 export interface Remote {
   /** Changes after a number, in order. An empty list means there are no more. */
   pull(after: number): Promise<Row[]>;
-  /** Says which rows it took. It turns down any that it has a later change to. */
-  push(rows: Omit<Row, "seq">[]): Promise<Pick<Row, "kind" | "id">[]>;
+  /** The account's copies of these books. */
+  books(ids: string[]): Promise<Row[]>;
+  /** Says which rows it took. It turns down any that it has a later change to, or that `seen` is out of date for. */
+  push(rows: Sent[]): Promise<Pick<Row, "kind" | "id" | "seq">[]>;
 }
 
 /** What this device knows about one synced thing. */
@@ -78,6 +89,8 @@ export interface SyncState {
    * Null if there's none, and missing if an older version of the app wrote this.
    */
   base?: Book | null;
+  /** Only for books: the number of the account's copy that `base` came from, if it's known. */
+  seen?: number;
 }
 
 const keyOf = (kind: Kind, id: string) => `${kind}:${id}`;
@@ -138,7 +151,7 @@ export async function scan(db: TaleLeafDB, kinds: readonly Kind[] = KINDS, now =
           continue;
         }
         const changedAt = state ? Math.max(now, state.changedAt + 1) : ageOf(kind, item);
-        const base = kind === "book" && { base: state?.base ?? null };
+        const base = kind === "book" && { base: state?.base ?? null, seen: state?.seen };
         changes.push({ key: keyOf(kind, item.id), kind, id: item.id, hash, changedAt, dirty: 1, ...base });
       }
       for (const state of known.values()) {
@@ -195,16 +208,7 @@ async function receive(db: TaleLeafDB, remote: Remote) {
     const rows = await remote.pull(Number(after));
     if (rows.length === 0) break;
     guides ||= rows.some((r) => r.kind === "guide");
-    await db.transaction(
-      "rw",
-      [...new Set([...db.aboutBooks, ...Object.values(tables(db)), db.synced, db.meta])],
-      async () => {
-        // Something may have changed here while that was on its way.
-        await scan(db);
-        for (const row of rows) await take(db, row, joined);
-        await db.meta.put({ key: "cursor", value: rows.at(-1)!.seq });
-      },
-    );
+    await takeAll(db, rows, joined, rows.at(-1)!.seq);
   }
   await db.meta.put({ key: "joined", value: 1 });
   if (!guides) return;
@@ -220,13 +224,23 @@ async function receive(db: TaleLeafDB, remote: Remote) {
   await scan(db, ["guide"]);
 }
 
-async function take(db: TaleLeafDB, { kind, id, data, changed_at }: Row, joined: boolean) {
+async function takeAll(db: TaleLeafDB, rows: Row[], joined: boolean, cursor?: number) {
+  const all = [...new Set([...db.aboutBooks, ...Object.values(tables(db)), db.synced, db.meta])];
+  await db.transaction("rw", all, async () => {
+    // Something may have changed here while that was on its way.
+    await scan(db);
+    for (const row of rows) await take(db, row, joined);
+    if (cursor !== undefined) await db.meta.put({ key: "cursor", value: cursor });
+  });
+}
+
+async function take(db: TaleLeafDB, { kind, id, data, changed_at, seq }: Row, joined: boolean) {
   // From a newer version of the app, open on another device.
   if (!KINDS.includes(kind)) return;
   const key = keyOf(kind, id);
   const state = await db.synced.get(key);
   const hash = data ? hashOf(kind, data) : "";
-  const base = kind === "book" && { base: data as Book | null };
+  const base = kind === "book" && { base: data as Book | null, seen: seq };
   if (state?.hash === hash) {
     // The same already, often because it came from here. The account's time is the one to go by.
     await db.synced.update(key, { changedAt: changed_at, dirty: 0, ...base });
@@ -234,7 +248,7 @@ async function take(db: TaleLeafDB, { kind, id, data, changed_at }: Row, joined:
   }
   if (!data && !joined && state?.hash) {
     // Deleted long ago elsewhere, but someone signing in for the first time shouldn't lose what they have here.
-    await db.synced.update(key, { changedAt: Math.max(Date.now(), changed_at + 1), dirty: 1 });
+    await db.synced.update(key, { changedAt: Math.max(Date.now(), changed_at + 1), dirty: 1, ...base });
     return;
   }
   if (kind === "book" && data && state?.hash) {
@@ -250,7 +264,7 @@ async function take(db: TaleLeafDB, { kind, id, data, changed_at }: Row, joined:
   }
   if (state && state.changedAt > changed_at) {
     // This device has something later, so make sure it gets sent.
-    if (!state.dirty) await db.synced.update(key, { dirty: 1 });
+    await db.synced.update(key, { dirty: state.dirty || 1, ...base });
     return;
   }
   if (state?.hash && state.dirty && !fits(clean(await tableOf(db, kind).get(id)))) {
@@ -265,6 +279,8 @@ async function take(db: TaleLeafDB, { kind, id, data, changed_at }: Row, joined:
 }
 
 const BATCH = 50;
+/** How often to try to send a book that other devices keep changing. After that it waits for the next sync. */
+const TRIES = 5;
 /** In bytes, as in schema.sql. */
 const BIGGEST = 200_000;
 
@@ -287,16 +303,25 @@ function clean(item: Item | undefined): Item | null {
 }
 
 async function send(db: TaleLeafDB, remote: Remote) {
+  const tries = new Map<string, number>();
   for (;;) {
     const { states, rows } = await db.transaction("r", [...Object.values(tables(db)), db.synced], async () => {
-      const states = await db.synced.where("dirty").equals(1).limit(BATCH).toArray();
+      const states = await db.synced
+        .where("dirty")
+        .equals(1)
+        .filter((s) => (tries.get(s.key) ?? 0) < TRIES)
+        .limit(BATCH)
+        .toArray();
       const rows = await Promise.all(
-        states.map(async ({ kind, id, hash, changedAt }) => ({
-          kind,
-          id,
-          data: hash ? clean(await tableOf(db, kind).get(id)) : null,
-          changed_at: changedAt,
-        })),
+        states.map(
+          async ({ kind, id, hash, changedAt, seen }): Promise<Sent> => ({
+            kind,
+            id,
+            data: hash ? clean(await tableOf(db, kind).get(id)) : null,
+            changed_at: changedAt,
+            ...(kind === "book" && { seen: seen ?? null }),
+          }),
+        ),
       );
       return { states, rows };
     });
@@ -304,19 +329,33 @@ async function send(db: TaleLeafDB, remote: Remote) {
     // The database turns down anything this big, and that would hold up everything else.
     const small = rows.map((r) => fits(r.data));
     const taken = await remote.push(rows.filter((_, i) => small[i]));
-    const took = new Set(taken.map((r) => keyOf(r.kind, r.id)));
+    const took = new Map(taken.map((r) => [keyOf(r.kind, r.id), r.seq]));
+    const missed: string[] = [];
     await db.transaction("rw", db.synced, async () => {
       for (const [i, sent] of states.entries()) {
+        if (sent.kind === "book" && small[i] && !took.has(sent.key)) {
+          missed.push(sent.id);
+          tries.set(sent.key, (tries.get(sent.key) ?? 0) + 1);
+          continue;
+        }
         // If it has changed again meanwhile, that still has to be sent.
         const state = await db.synced.get(sent.key);
         if (!state) continue;
         const base = sent.kind === "book" &&
-          state.hash !== "" && {
-            base: took.has(sent.key) ? (rows[i]!.data as Book | null) : (state.base ?? null),
+          took.has(sent.key) && {
+            base: state.hash ? (rows[i]!.data as Book | null) : null,
+            seen: took.get(sent.key),
           };
         const dirty = state.changedAt === sent.changedAt && { dirty: small[i] ? (0 as const) : (2 as const) };
         await db.synced.update(sent.key, { ...dirty, ...base });
       }
     });
+    // Another device got there first. Its change is put together with this one, which is then sent again.
+    if (missed.length === 0) continue;
+    const found = await remote.books(missed);
+    await takeAll(db, found, true);
+    // The account doesn't have these any more, so there's nothing to compare with.
+    const gone = missed.filter((id) => !found.some((r) => r.id === id));
+    await db.synced.bulkUpdate(gone.map((id) => ({ key: keyOf("book", id), changes: { seen: undefined } })));
   }
 }

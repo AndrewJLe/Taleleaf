@@ -46,7 +46,9 @@ it("adds every book it can, and says why the others weren't", async () => {
   expect(await titles()).toEqual(["One", "Two"]);
   expect(seen).toMatchObject({ now: null, done: 5, total: 5, added: 2, here: 0 });
   expect(seen!.failed.map((f) => f.name)).toEqual(["broken.epub", "paper.pdf", "library.taleleaf"]);
-  expect(seen!.failed.map((f) => f.why).join()).toMatch(/readable EPUB.*PDF support.*by itself/);
+  expect(seen!.failed.map((f) => f.why).join()).toMatch(/readable EPUB.*open PDFs yet.*by itself/);
+  // Only the PDF could never be opened, so only that gets help with finding one that can.
+  expect(seen!.failed.map((f) => f.refused)).toEqual([false, true, false]);
 });
 
 it("tells books that were there already from new ones", async () => {

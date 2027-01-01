@@ -4,9 +4,8 @@ import { useSyncExternalStore } from "react";
 import { isBackupName } from "./backup";
 import { addBook, db } from "./db";
 import { BookError, parseEpub } from "./epub";
+import { wrongFile } from "./refusals";
 import { isFull } from "./storage";
-
-export const NOT_EPUB = "TaleLeaf opens EPUB files for now. PDF support is planned.";
 
 /** Several books being added, or how that went. */
 export interface Adding {
@@ -17,7 +16,7 @@ export interface Adding {
   added: number;
   /** How many were in the library already. */
   here: number;
-  failed: { name: string; why: string }[];
+  failed: { name: string; why: string; refused?: boolean }[];
 }
 
 const listeners = new Set<() => void>();
@@ -80,14 +79,14 @@ export async function addBooks(files: File[]): Promise<void> {
     try {
       if (full) throw new BookError("There wasn’t enough storage space left in this browser.");
       if (isBackupName(file.name)) throw new BookError("This is a backup. To restore it, choose it by itself.");
-      if (!/\.epub$/i.test(file.name)) throw new BookError(NOT_EPUB);
+      if (!/\.epub$/i.test(file.name)) throw wrongFile(file.name);
       here ??= new Set(await db.texts.toCollection().primaryKeys());
       const id = await addBook(await parseEpub(file));
       result = here.has(id) ? { here: state.here + 1 } : { added: state.added + 1 };
       here.add(id);
     } catch (e) {
       full ||= isFull(e);
-      result = { failed: [...state.failed, { name: file.name, why: whyNot(e) }] };
+      result = { failed: [...state.failed, { name: file.name, why: whyNot(e), refused: e instanceof BookError && !!e.refusal }] };
     }
     set({ ...adding!, ...result, done: state.done + 1 });
   }

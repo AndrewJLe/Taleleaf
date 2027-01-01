@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
 import { BookError, parseEpub } from "@/lib/epub";
+import { wrongFile } from "@/lib/refusals";
 
 const page = (body: string, attrs = "") =>
   `<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>x</title></head><body ${attrs}>${body}</body></html>`;
@@ -86,7 +87,16 @@ describe("parseEpub", () => {
     const files = { "a.xhtml": page("<p>Hi</p>") };
     const toc = `<li><a href="a.xhtml">A</a></li>`;
     await expect(parseEpub(await epub(files, toc, lock("OPS/a.xhtml")))).rejects.toThrow(/copy-protected/);
+    await expect(parseEpub(await epub(files, toc, lock("OPS/a.xhtml")))).rejects.toMatchObject({
+      refusal: { kind: "locked", name: "Test Book" },
+    });
     await expect(parseEpub(await epub(files, toc, lock("OPS/font.otf")))).resolves.toBeTruthy();
+  });
+
+  it("knows other kinds of file by their names", () => {
+    const kinds = ["a.acsm", "b.AZW3", "c.kfx", "d.mobi", "e.pdf", "f.docx", "pdf"].map((n) => wrongFile(n).refusal);
+    expect(kinds.map((r) => r!.kind)).toEqual(["ticket", "kindle", "kindle", "kindle", "pdf", "other", "other"]);
+    expect(kinds[0]!.name).toBe("a.acsm");
   });
 
   it("rejects files that aren't EPUBs", async () => {

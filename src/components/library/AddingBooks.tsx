@@ -15,7 +15,7 @@ function outcome({ added, here, total }: Adding): string {
 }
 
 /** How adding several books is going, and then how it went. */
-export function AddingBooks() {
+export function AddingBooks({ onSeeStores }: { onSeeStores: () => void }) {
   const adding = useAdding();
   const { now, done, total, failed } = adding ?? { now: null, done: 0, total: 0, failed: [] };
   return (
@@ -74,6 +74,11 @@ export function AddingBooks() {
                       </li>
                     ))}
                   </ul>
+                  {failed.some((f) => f.refused) && (
+                    <button className="btn-plain mt-3" onClick={onSeeStores}>
+                      See which books work
+                    </button>
+                  )}
                 </div>
               )}
             </>

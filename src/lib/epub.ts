@@ -1,9 +1,18 @@
 import JSZip from "jszip";
 import { blockStarts, chapterLength } from "./text";
+import type { Refusal } from "./refusals";
 import type { Block, Chapter, Footnote, Mark, ParsedBook, Picture } from "./types";
 
 /** An error whose message is written for the reader and safe to show. */
-export class BookError extends Error {}
+export class BookError extends Error {
+  constructor(
+    message: string,
+    /** What to explain to the reader, if the file could never be opened. */
+    readonly refusal?: Refusal,
+  ) {
+    super(message);
+  }
+}
 
 const MAX_BYTES = 100 * 1024 * 1024;
 
@@ -86,7 +95,8 @@ export async function parseEpub(file: Blob): Promise<ParsedBook> {
     .filter((item) => item !== undefined)
     .map((item) => item.path);
 
-  await refuseProtected(zip, new Set(pages));
+  const title = clean(all(opf, "title")[0]?.textContent);
+  await refuseProtected(zip, new Set(pages), title);
 
   const ncxId = all(opf, "spine")[0]?.getAttribute("toc") ?? "";
   const toc = await readToc(
@@ -118,7 +128,7 @@ export async function parseEpub(file: Blob): Promise<ParsedBook> {
   if (story.length === 0) throw new BookError("We couldn’t find any text in that book.");
 
   return {
-    title: clean(all(opf, "title")[0]?.textContent) || "Untitled",
+    title: title || "Untitled",
     author: all(opf, "creator")
       .map((c) => clean(c.textContent))
       .filter(Boolean)
@@ -350,7 +360,7 @@ function isPackaging(body: Element): boolean {
 }
 
 /** Store-bought books are often locked. Say so, rather than show scrambled text. */
-async function refuseProtected(zip: JSZip, pages: Set<string>) {
+async function refuseProtected(zip: JSZip, pages: Set<string>, title: string) {
   const encryption = await readXml(zip, "META-INF/encryption.xml");
   if (!encryption) return;
   // Locked fonts are common and harmless. Locked pages can't be read.
@@ -358,7 +368,10 @@ async function refuseProtected(zip: JSZip, pages: Set<string>) {
     pages.has(resolvePath("", ref.getAttribute("URI") ?? "").path),
   );
   if (locked) {
-    throw new BookError("This book is copy-protected by the store it came from, so TaleLeaf can’t open it.");
+    throw new BookError("This book is copy-protected by the store it came from, so TaleLeaf can’t open it.", {
+      kind: "locked",
+      name: title,
+    });
   }
 }
 

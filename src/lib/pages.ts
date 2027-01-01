@@ -181,7 +181,8 @@ export function boxAt(flow: HTMLElement, offset: number): DOMRect | null {
   return range.getClientRects()[0] ?? spot.block.getClientRects()[0] ?? null;
 }
 
-function locate(flow: HTMLElement, offset: number): { node: Text; at: number; block: HTMLElement } | null {
+/** The text a character is in. */
+export function locate(flow: HTMLElement, offset: number): { node: Text; at: number; block: HTMLElement } | null {
   const blocks = flow.children;
   let low = 0;
   let high = blocks.length - 1;

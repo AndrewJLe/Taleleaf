@@ -15,6 +15,10 @@ interface Props {
   read: () => PlacedPassage | null;
   /** The same words and the rest of their sentence, if that's on the next page. */
   carryOn: (passage: PlacedPassage) => PlacedPassage | null;
+  /** Whether the words go on to the end of the page, with another after it. */
+  canKeepGoing: (passage: PlacedPassage) => boolean;
+  /** Turns the page, to choose where the passage ends. */
+  onKeepGoing: (passage: PlacedPassage) => void;
   onHighlight: (passage: PlacedPassage, color: Color) => void;
   onAsk: (passage: PlacedPassage) => void;
   /** Who some words are the name of. */
@@ -28,14 +32,17 @@ interface Props {
 }
 
 /**
- * What to do with selected text. With a mouse it's a small menu by the selection. Phones and tablets show
- * their own menu there, which can't be turned off or moved, so on those ours takes the bottom of the screen.
+ * What to do with text the browser has selected. With a mouse it's a small menu by the selection. In a scroll, phones
+ * and tablets show their own menu there, which can't be turned off or moved, so ours takes the bottom of the screen.
+ * On pages, a finger selects in our own way: see use-touch-select.ts.
  */
 export function SelectionMenu({
   bookId,
   frame,
   read,
   carryOn,
+  canKeepGoing,
+  onKeepGoing,
   onHighlight,
   onAsk,
   whoIs,
@@ -136,6 +143,7 @@ export function SelectionMenu({
     action(passage);
   };
 
+  const further = canKeepGoing(menu.passage);
   const who = whoIs(menu.passage.quote);
   const open = (drawer: Drawer) => choose((passage) => onOpen(passage, menu.at, drawer));
 
@@ -148,20 +156,16 @@ export function SelectionMenu({
         choosing.current = true;
       }}
       about={
-        longer && (
-          <label className="flex min-h-11 w-0 min-w-full cursor-pointer items-center gap-2.5 border-b border-line px-4.5 py-2">
-            <input
-              type="checkbox"
-              className="size-5 shrink-0 accent-leaf"
-              checked={carried}
-              onChange={(e) => {
-                setWhole(e.target.checked ? spanOf(menu.passage) : null);
-                // The press that changed this is over, so the menu can follow the selection again.
-                choosing.current = false;
-              }}
-            />
-            Include the rest of the sentence
-          </label>
+        (longer || further) && (
+          <CarryOn
+            whole={longer && carried}
+            onWhole={(on) => {
+              setWhole(on ? spanOf(menu.passage) : null);
+              // The press that changed this is over, so the menu can follow the selection again.
+              choosing.current = false;
+            }}
+            onKeepGoing={further ? choose(() => onKeepGoing(menu.passage)) : undefined}
+          />
         )
       }
       onColor={(color) => choose((passage) => onHighlight(passage, color))()}
@@ -185,6 +189,57 @@ export function SelectionMenu({
       {who.length === 0 && lookupFor(menu.passage.quote) && <MarkAction onClick={open("define")}>Define</MarkAction>}
       <MarkAction onClick={choose(onAsk)}>Ask</MarkAction>
     </MarkMenu>
+  );
+}
+
+/** Ways to take in what's on the next page, for words that go on to the end of this one. */
+export function CarryOn({
+  whole,
+  onWhole,
+  onKeepGoing,
+}: {
+  /** Whether the rest of the sentence is included, or null if it ends on this page. */
+  whole: boolean | null;
+  onWhole: (on: boolean) => void;
+  onKeepGoing?: () => void;
+}) {
+  return (
+    <div className="w-0 min-w-full border-b border-line">
+      {whole !== null && (
+        <label className="flex min-h-11 cursor-pointer items-center gap-2.5 px-4.5 py-2">
+          <input
+            type="checkbox"
+            className="size-5 shrink-0 accent-leaf"
+            checked={whole}
+            onChange={(e) => onWhole(e.target.checked)}
+          />
+          Include the rest of the sentence
+        </label>
+      )}
+      {onKeepGoing && (
+        <button
+          className={`flex min-h-11 w-full items-center justify-between gap-2.5 px-4.5 py-2 text-left hover:bg-tint ${whole !== null ? "border-t border-line" : ""}`}
+          onClick={onKeepGoing}
+        >
+          <span>
+            <span className="block font-semibold text-leaf">Extend highlight onto the next page</span>
+            <span className="block text-sm text-muted">
+              Turns the page, then you <span className="pointer-coarse:hidden">click</span>
+              <span className="pointer-fine:hidden">tap</span> the last word
+            </span>
+          </span>
+          <svg width="9" height="15" viewBox="0 0 10 16" fill="none" aria-hidden className="shrink-0 text-leaf">
+            <path
+              d="M1.5 1.5L8 8l-6.5 6.5"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
+      )}
+    </div>
   );
 }
 

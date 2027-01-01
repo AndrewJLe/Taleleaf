@@ -130,7 +130,7 @@ export function usePageTouch(options: Options) {
         return;
       }
       const touch = event.touches[0]!;
-      const beside = event.target instanceof Element && event.target.closest("[data-side]");
+      const beside = event.target instanceof Element && event.target.closest("[data-side], [data-grip]");
       if (!paged || beside || selecting() || zoomed()) return;
       from = { x: touch.clientX, y: touch.clientY, time: performance.now() };
     }

@@ -157,7 +157,7 @@ function SpacingPanel() {
 }
 
 function PagePanel() {
-  const { layout, turnMotion, focus, phoneFocus, numbers } = useSettings();
+  const { layout, turnMotion, chapterPause, focus, phoneFocus, numbers } = useSettings();
   const phone = useNarrow(640);
   const paged = layout === "pages";
   return (
@@ -173,6 +173,12 @@ function PagePanel() {
           on={paged && turnMotion}
           disabled={!paged}
           onChange={(on) => updateSettings({ turnMotion: on })}
+        />
+        <Switch
+          label="Look back after each chapter"
+          on={paged && chapterPause}
+          disabled={!paged}
+          onChange={(on) => updateSettings({ chapterPause: on })}
         />
         <Switch
           label="Focus mode"

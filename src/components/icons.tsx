@@ -177,3 +177,10 @@ export const LensIcon = () => (
     />
   </svg>
 );
+
+/** A speech bubble, for something the reader wrote. */
+export const NoteIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
+    <path d="M4 5.5h16v11h-8.5L7 20v-3.5H4z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+  </svg>
+);

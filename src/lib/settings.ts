@@ -48,6 +48,8 @@ export interface Settings extends Record<Scale, number> {
   layout: (typeof LAYOUTS)[number];
   /** Whether pages slide as they turn. */
   turnMotion: boolean;
+  /** Whether there's a look back between chapters. Only pages have a place for it. */
+  chapterPause: boolean;
   /** Whether the bars get out of the way while reading. */
   focus: boolean;
   /** The same on a phone, where they'd take up too much of the screen to leave there. */
@@ -127,6 +129,7 @@ export const DEFAULTS: Settings = {
   width: 640,
   layout: "pages",
   turnMotion: true,
+  chapterPause: true,
   focus: false,
   phoneFocus: true,
   numbers: "roman",
@@ -171,6 +174,7 @@ export function parseSettings(saved: string | null): Settings {
     key:
       | "matchDevice"
       | "turnMotion"
+      | "chapterPause"
       | "focus"
       | "phoneFocus"
       | "linkNotes"
@@ -198,6 +202,7 @@ export function parseSettings(saved: string | null): Settings {
     width: scale("width"),
     layout: one("layout", LAYOUTS),
     turnMotion: flag("turnMotion"),
+    chapterPause: flag("chapterPause"),
     focus: flag("focus"),
     phoneFocus: flag("phoneFocus"),
     numbers: one("numbers", NUMBERS),

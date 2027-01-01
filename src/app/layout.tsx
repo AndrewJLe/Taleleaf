@@ -27,6 +27,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "TaleLeaf",
   description: "Read your books with a companion that never spoils the story.",
+  appleWebApp: { title: "TaleLeaf", statusBarStyle: "default" },
 };
 
 export default async function RootLayout({ children }: { children: ReactNode }) {

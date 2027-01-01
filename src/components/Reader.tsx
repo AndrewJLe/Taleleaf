@@ -19,7 +19,7 @@ import { mayDelete } from "@/lib/ask-first";
 import { draftOf } from "@/lib/drafts";
 import { linksOf } from "@/lib/note-link";
 import { offerUndo } from "@/lib/undo";
-import { chapterNames } from "@/lib/chapter-names";
+import { chapterNames, storyChapters } from "@/lib/chapter-names";
 import { titleOf } from "@/lib/books";
 import { type GuideEntry, proofOf, savedName } from "@/lib/guide";
 import { saveCard, useHeadlines } from "@/lib/headlines";
@@ -67,7 +67,8 @@ import { useExtras } from "@/lib/use-extras";
 import { canListen, useListening } from "@/lib/use-listening";
 import { useGuide } from "@/lib/use-guide";
 import { newId } from "@/lib/browser";
-import { timeLeft, useReadingSpeed } from "@/lib/speed";
+import { recapOf, worthPausing } from "@/lib/recap";
+import { timeFor, timeLeft, useReadingSpeed } from "@/lib/speed";
 import { useNarrow } from "@/lib/use-narrow";
 import { usePageTouch } from "@/lib/use-page-touch";
 import { updateSettings, useSettings } from "@/lib/use-settings";
@@ -78,6 +79,7 @@ import { CrossIcon, MarkerIcon } from "./icons";
 import { NameCard } from "./NameCard";
 import { NotebookScreen, type NotebookTab } from "./NotebookScreen";
 import { ChapterMenu } from "./ChapterMenu";
+import { ChapterPause } from "./ChapterPause";
 import { type ChapterExtras, ChapterText, type Highlight } from "./ChapterText";
 import { GoToPassage } from "./GoToPassage";
 import { GuidePanel } from "./GuidePanel";
@@ -276,6 +278,9 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
   const [recap, setRecap] = useState<"asked" | "back" | "done" | null>(null);
   /** Whether the book has just been finished. */
   const [ending, setEnding] = useState(false);
+  /** Where the look back at a chapter is showing. It's over as soon as the place is any other, even the same spot. */
+  const [pause, setPause] = useState<Place | null>(null);
+  const paused = pause !== null && pause === place && !scrolling;
   const known = guide.opened !== null && guide.guide.story.length > 0;
   if (recap === null && away >= AWAY && known) setRecap("back");
   const { font, size: textSize, align, lineSpacing, paragraphSpacing, wordSpacing, letterSpacing, width } = settings;
@@ -444,7 +449,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
     return book.chapterLengths.map((length) => (sum += length) - length);
   }, [book.chapterLengths]);
   // Only reading counts, and not going back over something or skipping ahead.
-  const speed = useReadingSpeed(view && !ahead && !returnTo ? starts[view.from.chapter]! + view.from.offset : null);
+  const speed = useReadingSpeed(view && !ahead && !returnTo && !paused ? starts[view.from.chapter]! + view.from.offset : null);
   const left = view && timeLeft(book.chapterLengths[view.from.chapter]! - view.from.offset, speed);
   const bookmark = view && bookmarks?.find((b) => inView(view, b));
 
@@ -460,7 +465,12 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
     await db.bookmarks.add({ id: newId(), bookId: book.id, chapter, offset, quote, createdAt: Date.now() });
   }
 
-  const listen = () => (listening.at ? listening.stop() : listening.start(view?.from ?? place));
+  function listen() {
+    if (listening.at) return listening.stop();
+    // It reads the page that this is in front of.
+    setPause(null);
+    listening.start(view?.from ?? place);
+  }
 
   /** Shows the pages around this one in small. */
   function lookAround() {
@@ -505,6 +515,37 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
   const atStart = place.chapter === 0 && page === 0;
   const atEnd = place.chapter === chapters.length - 1 && pages !== null && page >= pages.count - 1;
 
+  const listening = useListening(chapters, (at) => {
+    const start = { chapter: at.chapter, offset: at.start };
+    // The page turns as soon as the voice gets to the next one.
+    if (!view || !inView(view, start)) setReading((r) => turnTo(r, start, view, lengths));
+  });
+  const inStory = useMemo(
+    () =>
+      storyChapters(
+        chapters.map((c) => c.title),
+        book.chapterLengths,
+      ),
+    [chapters, book.chapterLengths],
+  );
+  const lookBack = useMemo(() => recapOf(guide.guide, notes, place.chapter), [guide.guide, notes, place.chapter]);
+  /**
+   * Whether turning this page leads to a look back. Only when a chapter is read for the first time, as anyone who has
+   * read on, or is looking around, has been past here.
+   */
+  const pauses =
+    settings.chapterPause &&
+    !scrolling &&
+    pages !== null &&
+    page >= pages.count - 1 &&
+    place.chapter < chapters.length - 1 &&
+    !!inStory[place.chapter] &&
+    marker.chapter === place.chapter &&
+    !ahead &&
+    !returnTo &&
+    listening.at === null &&
+    (worthPausing(lookBack) || guide.catchingUp);
+
   /** Turns past the last page. Skipping to it isn't finishing the book. */
   const finish = useCallback(() => {
     if (ahead || !view) return;
@@ -531,6 +572,14 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
       if (!pages) return;
       if (by === 1 && atEnd) return finish();
       setTurning(slides && settings.turnMotion && !calm() ? { by, chapter: place.chapter } : null);
+      if (paused && by === -1) return setPause(null);
+      if (pauses && !paused && by === 1 && view) {
+        // The end of the chapter stays the last page, whatever happens to the size of the text.
+        const end = { chapter: place.chapter, offset: Math.max(0, lengths[place.chapter]! - 1) };
+        // However quickly it was turned, as what's said next is about all of it.
+        setReading((r) => turnTo(settle(r, view, view, lengths), end, view, lengths));
+        return setPause(end);
+      }
       const go = (next: Place) => setReading((r) => turnTo(r, next, view, lengths));
       const now = pages.pageOf(place.offset);
       const next = now + by;
@@ -544,14 +593,30 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
         go({ chapter: before, offset: Math.max(0, lengths[before]! - 1) });
       }
     },
-    [atEnd, chapters.length, finish, hideBars, lengths, pages, place, scrolled, scrolling, settings.turnMotion, view],
+    [
+      atEnd,
+      chapters.length,
+      finish,
+      hideBars,
+      lengths,
+      paused,
+      pauses,
+      pages,
+      place,
+      scrolled,
+      scrolling,
+      settings.turnMotion,
+      view,
+    ],
   );
 
   /** Whether there's a page on that side, and gets it ready if it's in another chapter. */
   function pullPage(by: 1 | -1): boolean {
     if (!pages) return false;
     const next = page + by;
-    if (next >= 0 && next < pages.count) {
+    // A look back counts as a page after the last one.
+    const looksBack = paused ? by === -1 : by === 1 && pauses;
+    if (looksBack || (next >= 0 && next < pages.count)) {
       setPeek(null);
       return true;
     }
@@ -673,11 +738,6 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
       setTraced(fact && { chapter: fact.chapter, ...proofOf(fact, chapterText(chapters[fact.chapter]!)) }),
     [chapters],
   );
-  const listening = useListening(chapters, (at) => {
-    const start = { chapter: at.chapter, offset: at.start };
-    // The page turns as soon as the voice gets to the next one.
-    if (!view || !inView(view, start)) setReading((r) => turnTo(r, start, view, lengths));
-  });
   // The controls for it are under the ending.
   const { stop: stopListening } = listening;
   const heard = ending && listening.at !== null;
@@ -1269,7 +1329,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
                 </button>
               </div>
             )}
-            {markerHere && !strip && !scrolling && (
+            {markerHere && !strip && !scrolling && !paused && (
               <div
                 className={`has-tip absolute top-0 z-9 transition-[translate] motion-reduce:transition-none ${focus && !hidden ? "translate-y-[61px]" : ""}`}
                 style={{ left: `max(8px, calc(50% - ${width / 2 + 40}px))` }}
@@ -1292,7 +1352,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
                 </span>
               </div>
             )}
-            {view && (
+            {view && !paused && (
               <button
                 aria-label={bookmark ? "Remove the bookmark from this page" : "Bookmark this page"}
                 title={bookmark ? "Remove bookmark" : "Bookmark this page"}
@@ -1344,7 +1404,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
                 onPointerDown={onPointerDown}
                 onClick={onTextClick}
               >
-                {sideNotes}
+                {!paused && sideNotes}
                 <div
                   ref={frame}
                   // The page beside it can be seen all the way to a phone's edge.
@@ -1362,7 +1422,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
                         columnWidth: size.width || undefined,
                         columnGap: GAP,
                         columnFill: "auto",
-                        transform: `translateX(${-page * (size.width + GAP)}px)`,
+                        transform: `translateX(${-(page + (paused ? 1 : 0)) * (size.width + GAP)}px)`,
                         transition: turning?.chapter === place.chapter ? `transform ${TURN}ms ${EASE}` : undefined,
                         visibility: pages ? "visible" : "hidden",
                       }}
@@ -1375,6 +1435,39 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
                         extras={extras.get(place.chapter)}
                       />
                     </div>
+                    {(pauses || paused) && (
+                      // Ready beside the last page, for a finger to pull into view.
+                      <section
+                        aria-label={`Looking back at ${chapterLabel(place.chapter)}`}
+                        inert={!paused}
+                        className="absolute inset-y-0 w-full"
+                        style={{
+                          left: size.width + GAP,
+                          transform: paused ? `translateX(${-(size.width + GAP)}px)` : undefined,
+                          transition: turning?.chapter === place.chapter ? `transform ${TURN}ms ${EASE}` : undefined,
+                        }}
+                      >
+                        <ChapterPause
+                          key={place.chapter}
+                          chapter={chapterLabel(place.chapter)}
+                          next={/^Chapter /.test(chapterLabel(place.chapter + 1)) ? chapterLabel(place.chapter + 1) : ""}
+                          time={timeFor(lengths[place.chapter + 1]!, speed)}
+                          recap={lookBack}
+                          behind={
+                            guide.catchingUp
+                              ? "The guide is still reading this chapter."
+                              : guide.ended && lookBack.summary
+                                ? "The guide hasn’t read to the end of this chapter."
+                                : null
+                          }
+                          here={paused && !turning && !covered}
+                          onOpenEntry={openProfile}
+                          onPeople={() => setStory({ tab: "people" })}
+                          onNotes={() => openPart("notebook")}
+                          onNext={() => turn(1)}
+                        />
+                      </section>
+                    )}
                     {peek && (
                       <NextChapter
                         key={peek.chapter}

@@ -1,17 +1,21 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useState } from "react";
 import { useAccount } from "@/lib/account";
 import { useConnection } from "@/lib/ai/connection";
+import { useWhere } from "@/lib/home-screen";
 import { showBackup } from "@/lib/show-backup";
 import { openAccount, SyncStatus } from "./AccountSettings";
 import { openAiSettings } from "./AiSettings";
+import { HomeScreenHelp } from "./HomeScreenHelp";
 
 /** The cog and its panel. How things look is beside it, in LooksMenu, and how a book's text looks is in ReadingSettings. */
 export function SettingsMenu() {
   const id = useId();
   const ai = useConnection();
   const account = useAccount();
+  const inSafari = useWhere() === "safari";
+  const [adding, setAdding] = useState(false);
 
   return (
     <>
@@ -90,7 +94,26 @@ export function SettingsMenu() {
             Open
           </button>
         </div>
+
+        {inSafari && (
+          <div className="mt-4 flex items-center justify-between gap-3 border-t border-line pt-4">
+            <span className="min-w-0">
+              <span className="block font-semibold">Home Screen</span>
+              <span className="block text-sm text-muted">Read without Safari’s bars</span>
+            </span>
+            <button
+              type="button"
+              popoverTarget={id}
+              popoverTargetAction="hide"
+              className="btn-plain shrink-0 px-4"
+              onClick={() => setAdding(true)}
+            >
+              Add
+            </button>
+          </div>
+        )}
       </div>
+      {adding && <HomeScreenHelp onClose={() => setAdding(false)} />}
     </>
   );
 }

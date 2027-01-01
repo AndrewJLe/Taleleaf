@@ -14,9 +14,9 @@ import { Logo } from "./Logo";
  * same paragraph, made with the same model, in public/narrator/samples.
  */
 const VOICES = [
-  { id: "stuart_bell", name: "Stuart", about: "Man, English. Reads audiobooks for LibriVox.", size: 5_064_504 },
-  { id: "peter_yearsley", name: "Peter", about: "Man, English. Reads audiobooks for LibriVox.", size: 3_639_088 },
-  { id: "bill_boerst", name: "Bill", about: "Man, American. Reads audiobooks for LibriVox.", size: 6_539_064 },
+  { id: "stuart_bell", name: "Stuart", about: "Man, English. Based on a LibriVox audiobook reader.", size: 5_064_504 },
+  { id: "peter_yearsley", name: "Peter", about: "Man, English. Based on a LibriVox audiobook reader.", size: 3_639_088 },
+  { id: "bill_boerst", name: "Bill", about: "Man, American. Based on a LibriVox audiobook reader.", size: 6_539_064 },
   { id: "george", name: "George", about: "Man", size: 5_900_088 },
   { id: "michael", name: "Michael", about: "Man", size: 7_128_888 },
   { id: "azelma", name: "Azelma", about: "Woman", size: 7_178_040 },

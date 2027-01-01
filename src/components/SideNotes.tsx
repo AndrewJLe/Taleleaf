@@ -29,7 +29,9 @@ export interface Beside {
 interface Props {
   /** The notes on screen, in the book's order, each with the highlight it goes beside. */
   items: Beside[];
-  /** How wide the text may be. */
+  /** Which side of the text these go on. With two pages, each has its notes on its own side. Otherwise all go right. */
+  side?: "left" | "right";
+  /** How wide the text may be, with both pages if there are two. */
   column: number;
   /** One page at a time, so nothing may go below it. Otherwise this moves along with the scroll. */
   paged: boolean;
@@ -42,7 +44,7 @@ interface Props {
 }
 
 interface Measured {
-  /** The right edge of the text, and how much space there is after it. */
+  /** The outer edge of the text, measured from the left, and how much space there is beyond it. */
   edge: number;
   room: number;
   limit: number;
@@ -55,7 +57,8 @@ interface Measured {
 const keyOf = ({ note, source }: Beside) => `${note.id}:${source.chapter}:${source.start}`;
 
 /** Notes in the margin, level with the words they're about. Where there's no room, each is a small tab. */
-export function SideNotes({ items, column, paged, layout, onTuck, onTuckAll, onEdit, onDelete }: Props) {
+export function SideNotes({ items, side, column, paged, layout, onTuck, onTuckAll, onEdit, onDelete }: Props) {
+  const left = side === "left";
   const layer = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<Measured | null>(null);
   /** A note opened from its tab where there's no room to leave it open. */
@@ -69,11 +72,13 @@ export function SideNotes({ items, column, paged, layout, onTuck, onTuckAll, onE
     if (!el || !around) return;
     const { top } = el.getBoundingClientRect();
     const across = around.clientWidth;
-    const edge = (across + Math.min(column, across - 48)) / 2;
+    const text = Math.min(column, across - 48);
+    const edge = (across + (left ? -text : text)) / 2;
+    const middle = el.getBoundingClientRect().left + across / 2;
     const next: Measured = {
       edge,
-      room: across - edge,
-      limit: paged ? around.clientHeight - 4 : Infinity,
+      room: left ? edge : across - edge,
+      limit: paged ? bottomOf(around, side, top) : Infinity,
       tops: {},
       heights: { ...size?.heights },
       long: [],
@@ -81,7 +86,7 @@ export function SideNotes({ items, column, paged, layout, onTuck, onTuckAll, onE
     for (const item of items) {
       const text = around.querySelector<HTMLElement>(`[data-chapter="${item.source.chapter}"]`);
       const box = text && boxAt(text, item.source.start);
-      if (box) next.tops[keyOf(item)] = Math.round(box.top - top);
+      if (box && (!side || box.left < middle === left)) next.tops[keyOf(item)] = Math.round(box.top - top);
     }
     for (const card of el.querySelectorAll<HTMLElement>("[data-card]")) {
       next.heights[card.dataset.card!] = card.offsetHeight;
@@ -125,7 +130,9 @@ export function SideNotes({ items, column, paged, layout, onTuck, onTuckAll, onE
     size?.limit,
   );
   const width = Math.min(WIDE, (size?.room ?? 0) - SPACE - EDGE);
-  const start = (size?.edge ?? 0) + (roomy ? SPACE : slim ? 2 : Math.min(SPACE, (size?.room ?? 0) - TAB) / 2);
+  /** From the text to a card or a tab, and where that puts its left edge. */
+  const away = roomy ? SPACE : slim ? 2 : Math.min(SPACE, (size?.room ?? 0) - TAB) / 2;
+  const startOf = (wide: number) => (size?.edge ?? 0) + (left ? -away - wide : away);
   const looking = shown.find((item) => keyOf(item) === peek);
   const anyFull = full.some(Boolean);
 
@@ -141,7 +148,7 @@ export function SideNotes({ items, column, paged, layout, onTuck, onTuckAll, onE
         <div data-side className={`z-2 h-0 ${paged ? "absolute inset-x-0 top-0" : "sticky top-0 -mx-6"}`}>
           <button
             className="side-all absolute top-2 min-h-8 rounded-md bg-page/85 px-1.5 text-[15px] font-semibold text-leaf hover:underline"
-            style={{ left: start - 6 }}
+            style={{ left: startOf(width) - 6 }}
             onClick={() => onTuckAll(anyFull)}
           >
             {anyFull ? "Minimize all" : "Show all notes"}
@@ -151,15 +158,16 @@ export function SideNotes({ items, column, paged, layout, onTuck, onTuckAll, onE
       <div
         ref={layer}
         data-side
-        data-open={anyFull || undefined}
+        data-open={(anyFull && !left) || undefined}
+        data-open-left={(anyFull && left) || undefined}
         role="group"
-        aria-label="Notes beside the text"
+        aria-label={side ? `Notes beside the ${side} page` : "Notes beside the text"}
         className="pointer-events-none absolute inset-x-0 top-0 z-1 *:pointer-events-auto"
       >
         {shown.map((item, i) => {
           const key = keyOf(item);
           const { note, source } = item;
-          const at = { top: tops[i], left: start };
+          const at = { top: tops[i], left: startOf(full[i] ? width : tab) };
           const words = { "data-color": source.color ?? PLAIN };
           const point = {
             onPointerEnter: () => pointAt(layer.current, note.id, true),
@@ -223,7 +231,10 @@ export function SideNotes({ items, column, paged, layout, onTuck, onTuckAll, onE
         {looking && size && (
           <Peek
             // Beside its tab, over the text.
-            at={{ top: tops[shown.indexOf(looking)]! + tab + 6, right: size.room - (start - size.edge) - tab }}
+            at={{
+              top: tops[shown.indexOf(looking)]! + tab + 6,
+              ...(left ? { left: startOf(tab) } : { right: size.room - away - tab }),
+            }}
             limit={size.limit}
             onClose={() => setPeek(null)}
           >
@@ -261,6 +272,13 @@ export function SideNotes({ items, column, paged, layout, onTuck, onTuckAll, onE
       </div>
     </>
   );
+}
+
+/** How far down notes on one side of two pages may go, from `top`. They stop above Spring, if he's sitting there. */
+function bottomOf(around: HTMLElement, side: "left" | "right" | undefined, top: number): number {
+  const end = around.clientHeight - 4;
+  const him = side && around.parentElement?.querySelector(`.spring-perch[data-side-of-page="${side}"]`);
+  return him ? Math.min(end, him.getBoundingClientRect().top - top - 6) : end;
 }
 
 /** A note's words, with the colour of the highlight they belong to. */
@@ -302,7 +320,7 @@ function Peek({
   onClose,
   children,
 }: {
-  at: { top: number; right: number };
+  at: { top: number; left?: number; right?: number };
   limit: number;
   onClose: () => void;
   children: ReactNode;
@@ -354,7 +372,7 @@ function Peek({
       role="dialog"
       aria-label="Note"
       className="mark-menu absolute max-h-[60dvh] w-72 overflow-y-auto rounded-xl border border-edge bg-panel p-4 shadow-xl"
-      style={{ right: at.right }}
+      style={{ left: at.left, right: at.right }}
     >
       {children}
     </div>

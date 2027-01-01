@@ -157,7 +157,7 @@ function SpacingPanel() {
 }
 
 function PagePanel() {
-  const { layout, turnMotion, chapterPause, focus, phoneFocus, numbers } = useSettings();
+  const { layout, twoPages, turnMotion, chapterPause, focus, phoneFocus, numbers } = useSettings();
   const phone = useNarrow(640);
   const paged = layout === "pages";
   return (
@@ -168,6 +168,18 @@ function PagePanel() {
           on={!paged}
           onChange={(on) => updateSettings({ layout: on ? "scroll" : "pages" })}
         />
+        {/* Never on a phone, which has no room for them. */}
+        <div className="max-sm:hidden">
+          <Switch
+            label="Two pages side by side"
+            on={paged && twoPages}
+            disabled={!paged}
+            onChange={(on) => updateSettings({ twoPages: on })}
+          />
+          {paged && twoPages && (
+            <p className="pb-2 text-sm text-muted">Shows one when the window is too narrow for both.</p>
+          )}
+        </div>
         <Switch
           label="Page turn animation"
           on={paged && turnMotion}

@@ -52,26 +52,40 @@ export function CurrentCard({ book, hasFile, folders, onAddFile }: Props) {
   const { numbers } = useSettings();
   const last = useLiveQuery(() => lastTime(book, numbers), [book.id, book.marker, numbers]);
   return (
-    <article className="reveal flex h-full gap-5 rounded-xl border border-line p-4 sm:p-5">
-      <div className="relative w-28 shrink-0 self-start sm:w-34">
-        <Open book={book} hasFile={hasFile}>
-          <Cover book={book} room className={`aspect-[2/3] w-full ${COVER} ${hasFile ? "" : "opacity-55"}`} />
-        </Open>
-        <Favorite book={book} />
-      </div>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex items-start gap-1">
-          <div className="min-w-0 flex-1">
-            <h3 className="line-clamp-2 font-serif text-xl leading-tight font-semibold">{titleOf(book)}</h3>
-            <p className="mt-0.5 truncate text-muted">{authorOf(book)}</p>
-          </div>
-          <span className="-mt-1 -mr-1.5">
-            <BookMenu book={book} hasFile={hasFile} folders={folders} />
-          </span>
+    <article className="reveal @container h-full rounded-xl border border-line p-4 sm:p-5">
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-5">
+        <div className="relative w-28 self-start sm:w-34 @xl:row-span-2">
+          <Open book={book} hasFile={hasFile}>
+            <Cover book={book} room className={`aspect-[2/3] w-full ${COVER} ${hasFile ? "" : "opacity-55"}`} />
+          </Open>
+          <Favorite book={book} />
         </div>
-        <Progress book={book} />
+        <div className="flex flex-col">
+          <div className="flex items-start gap-1">
+            <div className="min-w-0 flex-1">
+              <h3 className="line-clamp-3 font-serif text-xl leading-tight font-semibold">{titleOf(book)}</h3>
+              <p className="mt-0.5 truncate text-muted">{authorOf(book)}</p>
+            </div>
+            <span className="-mt-1 -mr-1.5">
+              <BookMenu book={book} hasFile={hasFile} folders={folders} />
+            </span>
+          </div>
+          <Progress book={book} />
+          {/* Before the reminder, which can be long, so that it shows without scrolling. */}
+          <div className="mt-auto pt-3">
+            {hasFile ? (
+              <Link href={`/read/${book.id}`} draggable={false} className="btn-main px-5">
+                Continue reading
+              </Link>
+            ) : (
+              <button className="btn-main px-5" onClick={onAddFile}>
+                Add its file
+              </button>
+            )}
+          </div>
+        </div>
         {hasFile && last && (
-          <div className="mt-3">
+          <div className="mt-4 @max-xl:col-span-2">
             <p className="text-[15px] font-semibold text-muted">
               {last.kind === "story" ? "What happened last" : "Where you stopped"}
               {last.chapter && `, ${last.chapter}`}
@@ -86,19 +100,10 @@ export function CurrentCard({ book, hasFile, folders, onAddFile }: Props) {
           </div>
         )}
         {!hasFile && (
-          <p className="mt-3 text-[15px]">You added this on another device. Add the same file here to carry on.</p>
+          <p className="mt-4 text-[15px] @max-xl:col-span-2">
+            You added this on another device. Add the same file here to carry on.
+          </p>
         )}
-        <div className="mt-auto pt-4">
-          {hasFile ? (
-            <Link href={`/read/${book.id}`} draggable={false} className="btn-main px-5">
-              Continue reading
-            </Link>
-          ) : (
-            <button className="btn-main px-5" onClick={onAddFile}>
-              Add its file
-            </button>
-          )}
-        </div>
       </div>
     </article>
   );

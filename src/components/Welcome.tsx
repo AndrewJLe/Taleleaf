@@ -57,7 +57,7 @@ function Feature({
 /** The front page. */
 export function Welcome() {
   const account = useAccount();
-  const { opening, error, openSample } = useOpenBook();
+  const { busy: opening, error, openSample } = useOpenBook();
   const reading = useLiveQuery(lastBook);
 
   return (

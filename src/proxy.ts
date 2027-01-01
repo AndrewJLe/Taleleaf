@@ -39,4 +39,4 @@ export function proxy(request: NextRequest) {
   return response;
 }
 
-export const config = { matcher: "/((?!_next/static|_next/image|samples/|icon.svg|sw.js).*)" };
+export const config = { matcher: "/((?!_next/static|_next/image|samples/|narrator/|icon.svg|sw.js).*)" };

@@ -21,6 +21,7 @@ import { linksOf } from "@/lib/note-link";
 import { offerUndo } from "@/lib/undo";
 import { chapterNames, storyChapters } from "@/lib/chapter-names";
 import { titleOf } from "@/lib/books";
+import { openGuesses, useGuesses } from "@/lib/guesses";
 import { type GuideEntry, proofOf, savedName } from "@/lib/guide";
 import { saveCard, useHeadlines } from "@/lib/headlines";
 import { inView, later, reached, samePlace, type View } from "@/lib/marker";
@@ -83,6 +84,7 @@ import { ChapterPause } from "./ChapterPause";
 import { type ChapterExtras, ChapterText, type Highlight } from "./ChapterText";
 import { GoToPassage } from "./GoToPassage";
 import { GuidePanel } from "./GuidePanel";
+import { Guesses } from "./Guesses";
 import { HeldMenu } from "./HeldMenu";
 import type { Fact } from "./FactList";
 import { Backdrop } from "./Backdrop";
@@ -276,6 +278,9 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
   const [away] = useState(() => daysSince(book.lastReadAt));
   /** Whether the story so far is showing, and whether that's because someone has come back. */
   const [recap, setRecap] = useState<"asked" | "back" | "done" | null>(null);
+  const guesses = useGuesses(book.id);
+  /** Counts the times someone has asked to write a guess. */
+  const [guessing, setGuessing] = useState(0);
   /** Whether the book has just been finished. */
   const [ending, setEnding] = useState(false);
   /** Where the look back at a chapter is showing. It's over as soon as the place is any other, even the same spot. */
@@ -555,6 +560,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
     if (latest?.finished === false) {
       db.books.update(book.id, { finished: undefined }).catch((e) => console.error("Could not finish the book", e));
     }
+    openGuesses(book.id).catch((e) => console.error("Could not unseal the guesses", e));
     setEnding(true);
   }, [ahead, book.id, latest?.finished, lengths, view]);
 
@@ -1464,6 +1470,10 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
                           onOpenEntry={openProfile}
                           onPeople={() => setStory({ tab: "people" })}
                           onNotes={() => openPart("notebook")}
+                          onGuess={() => {
+                            setTab("notes");
+                            setGuessing((n) => n + 1);
+                          }}
                           onNext={() => turn(1)}
                         />
                       </section>
@@ -1678,6 +1688,15 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
                   toEdit={toEdit}
                   onOpenNote={openNote}
                   activeId={activeId}
+                  guesses={
+                    <Guesses
+                      book={latest ?? book}
+                      guesses={guesses}
+                      place={place}
+                      asked={guessing}
+                      chapterTitle={chapterTitle}
+                    />
+                  }
                   onNotebook={() => setNotebook("notes")}
                 />
               ),
@@ -1915,6 +1934,8 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
         <TheEnd
           book={latest ?? book}
           notes={notes}
+          guesses={guesses}
+          chapterTitle={chapterTitle}
           onNotes={() => {
             setEnding(false);
             openPart("notebook");

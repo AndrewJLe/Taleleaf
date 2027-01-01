@@ -86,6 +86,7 @@ export const draftOf = {
   about: (bookId: string, about: unknown) => `${bookId}|about|${JSON.stringify(about)}`,
   line: (bookId: string, what: "headline" | "name" | "card", kind: string, name: string) =>
     `${bookId}|${what}|${kind}|${name}`,
+  guess: (bookId: string) => `${bookId}|guess`,
   question: (bookId: string) => `${bookId}|question`,
 };
 

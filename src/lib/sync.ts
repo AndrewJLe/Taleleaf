@@ -6,6 +6,7 @@ import type {
   Book,
   Bookmark,
   Folder,
+  Guess,
   GuidePart,
   Headline,
   HighlightTheme,
@@ -40,9 +41,10 @@ export const KINDS = [
   "headline",
   "profile",
   "label",
+  "guess",
 ] as const;
 export type Kind = (typeof KINDS)[number];
-type Item = Book | Note | GuidePart | Bookmark | Word | Tag | HighlightTheme | Folder | Headline | Profile | NoteTag;
+type Item = Book | Note | GuidePart | Bookmark | Word | Tag | HighlightTheme | Folder | Headline | Profile | NoteTag | Guess;
 
 export interface Row {
   kind: Kind;
@@ -94,6 +96,7 @@ const tables = (db: TaleLeafDB) => ({
   headline: db.headlines,
   profile: db.profile,
   label: db.labels,
+  guess: db.guesses,
 });
 
 export function tableOf(db: TaleLeafDB, kind: Kind) {

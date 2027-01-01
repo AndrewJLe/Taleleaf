@@ -12,6 +12,7 @@ import type {
   Bookmark,
   BookText,
   Folder,
+  Guess,
   GuidePart,
   Headline,
   NoteTag,
@@ -51,6 +52,7 @@ export class TaleLeafDB extends Dexie {
   folders!: EntityTable<Folder, "id">;
   headlines!: EntityTable<Headline, "id">;
   labels!: EntityTable<NoteTag, "id">;
+  guesses!: EntityTable<Guess, "id">;
   profile!: EntityTable<Profile, "id">;
   synced!: EntityTable<SyncState, "key">;
   meta!: EntityTable<{ key: string; value: string | number }, "key">;
@@ -129,13 +131,14 @@ export class TaleLeafDB extends Dexie {
       }
       for (const tag of tags) if (named(tag.id)) await tx.table("tags").put({ ...tag, name: "", changedAt: now });
     });
+    this.version(13).stores({ guesses: "id, bookId" });
   }
 
   /** The tables that hold anything about a book. */
   get aboutBooks() {
-    const { books, texts, covers, notes, guide, asked, tidy, bookmarks, words, pictures, folders, headlines, labels } =
+    const { books, texts, covers, notes, guide, asked, tidy, bookmarks, words, pictures, folders, headlines, labels, guesses } =
       this;
-    return [books, texts, covers, notes, guide, asked, tidy, bookmarks, words, pictures, folders, headlines, labels];
+    return [books, texts, covers, notes, guide, asked, tidy, bookmarks, words, pictures, folders, headlines, labels, guesses];
   }
 
   /** Removes a book and everything about it. Call it inside a transaction. */
@@ -151,6 +154,7 @@ export class TaleLeafDB extends Dexie {
       this.pictures,
       this.headlines,
       this.labels,
+      this.guesses,
     ])
       await table.where("bookId").equals(bookId).delete();
     await this.folders.where("scope").anyOf(`${bookId}:people`, `${bookId}:places`).delete();

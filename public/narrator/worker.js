@@ -2,7 +2,7 @@
 //
 // Based on pocket-tts-js 0.1.0 (src/worker.js), MIT, see LICENSE.txt. What TaleLeaf changed: everything is fetched
 // from one fixed version of the model, each file is held in memory once while it's saved, one voice is kept at a time,
-// long sentences are cut at a pause, copying voices is left out, and a new request can take over from the last one.
+// the decoder starts from the state the model asks for, long sentences are cut at a pause, copying voices is left out, and a new request can take over from the last one.
 //
 // The model and voices are Kyutai's Pocket TTS, CC BY 4.0: https://huggingface.co/kyutai/pocket-tts
 
@@ -85,7 +85,7 @@ async function file(name) {
 function makeFilledArray(shape, dtype, fill) {
     const size = shape.reduce((a, b) => a * b, 1);
     if (dtype === "int64") return new BigInt64Array(size);
-    if (dtype === "bool") return new Uint8Array(size);
+    if (dtype === "bool") return new Uint8Array(size).fill(fill === "ones" ? 1 : 0);
     const data = new Float32Array(size);
     if (fill === "nan") data.fill(NaN);
     else if (fill === "ones") data.fill(1);

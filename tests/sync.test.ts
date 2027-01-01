@@ -8,7 +8,7 @@ import { bestChain, rivals } from "@/lib/chain";
 import { bookKey, TaleLeafDB } from "@/lib/db";
 import { canonical } from "@/lib/hash";
 import { LONGEST } from "@/lib/limits";
-import { type Remote, type Row, scan, sync, tooBig, waiting } from "@/lib/sync";
+import { type Remote, type Row, type Sent, scan, sync, tooBig, waiting } from "@/lib/sync";
 import type { Book, GuidePart, Note } from "@/lib/types";
 
 /** A real Postgres with TaleLeaf's own schema, and just enough of Supabase around it. */
@@ -55,23 +55,50 @@ function account(user: string): Remote & { pushed: number } {
       );
       return rows.map((r) => ({ ...r, changed_at: Number(r.changed_at), seq: Number(r.seq) }));
     },
+    async books(ids) {
+      check();
+      const { rows } = await as(user, (tx) =>
+        tx.query<Row>("select kind, id, data, changed_at, seq from items where kind = 'book' and id = any($1)", [ids]),
+      );
+      return rows.map((r) => ({ ...r, changed_at: Number(r.changed_at), seq: Number(r.seq) }));
+    },
     async push(rows) {
       check();
       this.pushed += rows.length;
       return as(user, async (tx) => {
-        const kept: Pick<Row, "kind" | "id">[] = [];
+        const kept: Pick<Row, "kind" | "id" | "seq">[] = [];
         for (const r of rows) {
-          const { rows: written } = await tx.query<Pick<Row, "kind" | "id">>(
-            `insert into items (kind, id, data, changed_at) values ($1, $2, $3, $4)
-             on conflict (user_id, kind, id) do update set data = excluded.data, changed_at = excluded.changed_at
-             returning kind, id`,
-            [r.kind, r.id, r.data && JSON.stringify(r.data), r.changed_at],
-          );
-          kept.push(...written);
+          const values = [r.kind, r.id, r.data && JSON.stringify(r.data), r.changed_at];
+          // The same three ways of writing as in account.ts.
+          const { rows: written } = await (typeof r.seen === "number"
+            ? tx.query<Row>(
+                `update items set data = $3, changed_at = $4 where kind = $1 and id = $2 and seq = $5
+                 returning kind, id, seq`,
+                [...values, r.seen],
+              )
+            : tx.query<Row>(
+                `insert into items (kind, id, data, changed_at) values ($1, $2, $3, $4)
+                 on conflict (user_id, kind, id) do ${r.seen === null ? "nothing" : "update set data = excluded.data, changed_at = excluded.changed_at"}
+                 returning kind, id, seq`,
+                values,
+              ));
+          kept.push(...written.map((w) => ({ ...w, seq: Number(w.seq) })));
         }
         return kept;
       });
     },
+  };
+}
+
+/** Sends as usual, but something else happens first, the first time. */
+function meanwhile(what: () => Promise<unknown>): Remote["push"] {
+  let done = false;
+  return async (rows) => {
+    if (!done) {
+      done = true;
+      await what();
+    }
+    return ada.push(rows);
   };
 }
 
@@ -290,6 +317,7 @@ describe("a book changed on two devices", () => {
     // The laptop gets in between the phone asking for news and sending its own.
     const slow: Remote = {
       pull: (after) => ada.pull(after),
+      books: (ids) => ada.books(ids),
       async push(rows) {
         await laptop.books.update(id, { favorite: true });
         await sync(laptop, ada);
@@ -298,6 +326,85 @@ describe("a book changed on two devices", () => {
     };
     await sync(phone, slow);
     expect(await settled()).toMatchObject({ favorite: true, place: at(1, 9) });
+  });
+
+  describe("at the same moment", () => {
+    /** The laptop's change gets there after the phone has looked for news, and before the phone sends its own. */
+    const clash = (change: () => Promise<unknown>) =>
+      sync(phone, {
+        ...ada,
+        push: meanwhile(async () => {
+          await change();
+          // It was made before the phone's, so going by the time alone, the phone's would replace it.
+          await scan(laptop, ["book"], Date.now() - 5000);
+          await sync(laptop, ada);
+        }),
+      });
+
+    it("keeps both changes", async () => {
+      await read(phone, 1, 9, 100);
+      await clash(() => laptop.books.update(id, { favorite: true }));
+      expect(await settled()).toMatchObject({ favorite: true, place: at(1, 9), marker: at(1, 9) });
+      expect(await waiting(phone)).toBe(0);
+    });
+
+    it("settles when neither knew the account had the book", async () => {
+      await pg.exec("delete from items");
+      for (const db of [phone, laptop]) await db.synced.clear();
+      await read(phone, 1, 9, 100);
+      await clash(() => laptop.books.update(id, { favorite: true }));
+      expect(await settled()).toMatchObject({ place: at(1, 9) });
+    });
+
+    it("keeps both when an older version of the app didn't note which copy it knew", async () => {
+      await read(phone, 1, 9, 100);
+      await phone.synced.toCollection().modify((s) => {
+        delete s.seen;
+      });
+      await clash(() => laptop.books.update(id, { favorite: true }));
+      expect(await settled()).toMatchObject({ favorite: true, place: at(1, 9) });
+    });
+
+    it("settles when one of them deletes it", async () => {
+      await phone.books.delete(id);
+      await clash(() => laptop.books.update(id, { favorite: true }));
+      await both();
+      expect(await phone.books.count()).toBe(await laptop.books.count());
+      expect(await waiting(phone)).toBe(0);
+      expect(await waiting(laptop)).toBe(0);
+    });
+
+    it("gives up for now if the other never stops, without losing anything", async () => {
+      await read(phone, 1, 9, 100);
+      let rank = 0;
+      const busy: Remote = {
+        ...ada,
+        async push(rows) {
+          await laptop.books.update(id, { rank: ++rank });
+          await sync(laptop, ada);
+          return ada.push(rows);
+        },
+      };
+      await sync(phone, busy);
+      expect(await waiting(phone)).toBe(1);
+      expect(await settled()).toMatchObject({ rank, place: at(1, 9) });
+    });
+
+    it("sends a book again if the account no longer has it", async () => {
+      await pg.exec("delete from items");
+      await read(phone, 1, 9, 100);
+      await sync(phone, ada);
+      expect(await waiting(phone)).toBe(0);
+      expect(await settled()).toMatchObject({ place: at(1, 9) });
+    });
+
+    it("notices that a change got there even if the answer was lost", async () => {
+      await read(phone, 1, 9, 100);
+      const cut = async (rows: Sent[]) => ada.push(rows).then(() => Promise.reject(new Error("offline")));
+      await expect(sync(phone, { ...ada, push: cut })).rejects.toThrow("offline");
+      expect(await settled()).toMatchObject({ place: at(1, 9) });
+      expect(await waiting(phone)).toBe(0);
+    });
   });
 
   it("keeps a place that a device with an older version sends back", async () => {
@@ -344,6 +451,7 @@ describe("odd cases", () => {
     await phone.notes.update("a", { text: "from the phone" });
     await sync(phone, ada);
     const slow: Remote = {
+      ...ada,
       push: (rows) => ada.push(rows),
       async pull(after) {
         const rows = await ada.pull(after);

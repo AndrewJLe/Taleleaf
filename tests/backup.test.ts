@@ -230,6 +230,8 @@ it("sends what was restored to the account, even what had been deleted there", a
   let seq = 0;
   const remote = {
     pull: async (after: number) => [...rows.values()].filter((r) => (r.seq as number) > after) as never,
+    books: async (ids: string[]) =>
+      [...rows.values()].filter((r) => r.kind === "book" && ids.includes(r.id as string)) as never,
     push: async (sent: { kind: string; id: string; changed_at: number }[]) =>
       sent.filter((r) => {
         const had = rows.get(`${r.kind}:${r.id}`);

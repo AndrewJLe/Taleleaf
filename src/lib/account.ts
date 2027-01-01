@@ -9,7 +9,7 @@ import { db } from "./db";
 import { canonical, fingerprint } from "./hash";
 import { saveProfile } from "./profile";
 import { nameOf, newHandle, type PublicProfile, publicProfile, readPublic } from "./public-profile";
-import { KINDS, type Remote, type Row, scan, sync, tableOf, waiting } from "./sync";
+import { KINDS, type Remote, type Row, type Sent, scan, sync, tableOf, waiting } from "./sync";
 
 /** Signing in, and keeping this browser in step with the account. sync.ts does the actual syncing. */
 
@@ -248,17 +248,49 @@ function remote(id: string): Remote {
         .throwOnError();
       return data as Row[];
     },
-    async push(rows) {
-      if (rows.length === 0) return [];
+    async books(ids) {
       const { data } = await supabase!
         .from("items")
-        .upsert(
-          rows.map((row) => ({ ...row, user_id: id })),
-          { onConflict: "user_id,kind,id" },
-        )
-        .select("kind, id")
+        .select("kind, id, data, changed_at, seq")
+        .eq("user_id", id)
+        .eq("kind", "book")
+        .in("id", ids)
+        .retry(false)
         .throwOnError();
-      return data as Pick<Row, "kind" | "id">[];
+      return data as Row[];
+    },
+    async push(rows) {
+      const add = async (some: Sent[], ignoreDuplicates: boolean) => {
+        if (some.length === 0) return [];
+        const { data } = await supabase!
+          .from("items")
+          .upsert(
+            some.map(({ seen: _, ...row }) => ({ ...row, user_id: id })),
+            { onConflict: "user_id,kind,id", ignoreDuplicates },
+          )
+          .select("kind, id, seq")
+          .throwOnError();
+        return data as Pick<Row, "kind" | "id" | "seq">[];
+      };
+      // Only if it's still the copy that this device knows. The database checks that and writes in one go.
+      const change = async ({ kind, id: item, data: book, changed_at, seen }: Sent) => {
+        const { data } = await supabase!
+          .from("items")
+          .update({ data: book, changed_at })
+          .eq("user_id", id)
+          .eq("kind", kind)
+          .eq("id", item)
+          .eq("seq", seen!)
+          .select("kind, id, seq")
+          .throwOnError();
+        return data as Pick<Row, "kind" | "id" | "seq">[];
+      };
+      const taken = [
+        await add(rows.filter((r) => r.seen === undefined), false),
+        await add(rows.filter((r) => r.seen === null), true),
+      ];
+      for (const row of rows) if (typeof row.seen === "number") taken.push(await change(row));
+      return taken.flat();
     },
   };
 }

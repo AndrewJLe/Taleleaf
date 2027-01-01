@@ -293,8 +293,7 @@
   }
 }
 /* Words being selected on a touch screen. See SelectionMenu.tsx. */
-::highlight(picked),
-::highlight(picking) {
+::highlight(picked) {
   background-color: color-mix(in srgb, var(--color-leaf) 36%, transparent);
 }
 /* Pages where a finger selects in our own way. See use-touch-select.ts. */

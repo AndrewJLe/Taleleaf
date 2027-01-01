@@ -92,7 +92,9 @@ export function HeldMenu({
     const outside = (e: Event) =>
       !(e.target instanceof Element && (menu.current?.contains(e.target) || e.target.closest("dialog, [data-grip]")));
     const onDown = (e: Event) => {
-      if (outside(e)) away();
+      // Only once the press has reached what's under it. Closing unmarks the words, and a browser drops a touch on
+      // something that has just been taken off the page.
+      if (outside(e)) setTimeout(away);
     };
     const onKey = (e: KeyboardEvent) => {
       // Whatever is open on top of it closes first.

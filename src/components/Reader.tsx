@@ -95,6 +95,7 @@ import { LookAround } from "./LookAround";
 import { Ribbon } from "./Ribbon";
 import { type MenuSpot, spotBeside } from "./MarkMenu";
 import { MarkerPanel } from "./MarkerPanel";
+import { Picking } from "./Picking";
 import { PhoneTabs, type Shown } from "./PhoneTabs";
 import { NextChapter } from "./NextChapter";
 import { NotesPanel } from "./NotesPanel";
@@ -882,9 +883,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
   const pointed =
     held && !held.noteId && !notes.some((n) => highlightsOf(n).some((h) => sameWords(h, held.passage)))
       ? held.passage
-      : touch.marked
-        ? { chapter: place.chapter, ...touch.marked }
-        : (met?.passage ?? (held ? null : unended) ?? resuming ?? traced ?? listening.at);
+      : (met?.passage ?? (held ? null : unended) ?? resuming ?? traced ?? listening.at);
   // Reading on is enough to be done with it, even if nothing says the pointer has left.
   useEffect(() => {
     setTraced(null);
@@ -1610,6 +1609,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
                         />
                       </section>
                     )}
+                    {touch.picking && <Picking flow={flow} span={touch.picking} />}
                     {held?.picked && view && !turning && !covered && (
                       <Grips flow={flow} sheet={sheet} span={held.passage} view={view} />
                     )}

@@ -3,7 +3,7 @@
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { corner } from "./gestures";
 import type { View } from "./marker";
-import { boxAt, locate } from "./pages";
+import { boxAt } from "./pages";
 import { charNear } from "./selection";
 import { wordAt } from "./text";
 import { REST } from "./use-edge-turn";
@@ -38,9 +38,6 @@ interface Options {
   onPick: (span: Span) => void;
 }
 
-/** Whether words can be painted without changing the page's elements. */
-const canPaint = () => "highlights" in CSS;
-
 /**
  * Selecting words with a finger. Phones have their own way to do this, but they keep the finger to themselves, so the
  * page couldn't tell when it gets to the corner. Here, holding a finger down starts it, and holding it in the corner
@@ -51,7 +48,7 @@ export function useTouchSelect(options: Options) {
   useLayoutEffect(() => {
     latest.current = options;
   });
-  const { area, flow, view } = options;
+  const { area, view } = options;
   const paged = view !== null;
   const [picking, setPicking] = useState<Span | null>(null);
   const [waiting, setWaiting] = useState<1 | -1 | null>(null);
@@ -63,18 +60,6 @@ export function useTouchSelect(options: Options) {
     arrived.current = null;
     done?.();
   }, [view]);
-
-  useLayoutEffect(() => {
-    if (!picking || !canPaint() || !flow.current) return;
-    const from = locate(flow.current, picking.start);
-    const to = locate(flow.current, picking.end - 1);
-    if (!from || !to) return;
-    const range = document.createRange();
-    range.setStart(from.node, from.at);
-    range.setEnd(to.node, to.at + 1);
-    CSS.highlights.set("picking", new Highlight(range));
-    return () => void CSS.highlights.delete("picking");
-  }, [flow, picking]);
 
   useEffect(() => {
     const el = area.current;
@@ -266,10 +251,5 @@ export function useTouchSelect(options: Options) {
     };
   }, [area, paged]);
 
-  return {
-    waiting,
-    picking,
-    /** What has to be marked in the text itself, where it can't be painted. */
-    marked: picking && !canPaint() ? picking : null,
-  };
+  return { waiting, picking };
 }

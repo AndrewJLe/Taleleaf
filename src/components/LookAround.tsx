@@ -1,7 +1,7 @@
 "use client";
 
 import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Pages } from "@/lib/pages";
+import { GAP, Pages } from "@/lib/pages";
 import { chapterLength, slice } from "@/lib/text";
 import type { Bookmark, Chapter, Note, Place } from "@/lib/types";
 import { type ChapterExtras, ChapterText, type Highlight } from "./ChapterText";
@@ -11,7 +11,6 @@ import { Ribbon } from "./Ribbon";
 /** How many bookmarks show before the rest are asked for. */
 const MARKS_SHOWN = 5;
 
-const GAP = 64;
 /** How many pages on each side of the middle one are drawn. */
 const AROUND = 5;
 

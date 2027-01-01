@@ -16,6 +16,7 @@ it("keeps valid settings and replaces anything else with the default", () => {
     letterSpacing: 0.05,
     width: 800,
     layout: "scroll",
+    twoPages: true,
     turnMotion: false,
     chapterPause: false,
     focus: true,

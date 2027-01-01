@@ -46,6 +46,8 @@ export interface Settings extends Record<Scale, number> {
   align: (typeof ALIGNMENTS)[number];
   /** One page at a time, or one long scroll. */
   layout: (typeof LAYOUTS)[number];
+  /** Whether two pages are side by side, where there's room. */
+  twoPages: boolean;
   /** Whether pages slide as they turn. */
   turnMotion: boolean;
   /** Whether there's a look back between chapters. Only pages have a place for it. */
@@ -128,6 +130,7 @@ export const DEFAULTS: Settings = {
   letterSpacing: 0,
   width: 640,
   layout: "pages",
+  twoPages: false,
   turnMotion: true,
   chapterPause: true,
   focus: false,
@@ -173,6 +176,7 @@ export function parseSettings(saved: string | null): Settings {
   const flag = (
     key:
       | "matchDevice"
+      | "twoPages"
       | "turnMotion"
       | "chapterPause"
       | "focus"
@@ -201,6 +205,7 @@ export function parseSettings(saved: string | null): Settings {
     letterSpacing: scale("letterSpacing"),
     width: scale("width"),
     layout: one("layout", LAYOUTS),
+    twoPages: flag("twoPages"),
     turnMotion: flag("turnMotion"),
     chapterPause: flag("chapterPause"),
     focus: flag("focus"),

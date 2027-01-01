@@ -69,7 +69,7 @@ otherwise.
   or nothing at all
 - Six fonts, including one designed for readers with dyslexia
 - Your choice of text size, spacing and page width
-- Pages or continuous scrolling, and a focus mode that hides everything but the book. Phones start with it on: tap the
+- Pages or continuous scrolling, two pages side by side on a wide screen, and a focus mode that hides everything but the book. Phones start with it on: tap the
   middle of the page for the menus
 - On a touch screen, pages follow your finger, two fingers change the text size, and tapping a name shows who it is
 - Search, bookmarks, time left in the chapter, and a way to look through other pages without losing yours

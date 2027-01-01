@@ -33,6 +33,8 @@ the words in the book that it came from.
 When you finish a chapter, Spring stops for a moment to look back: what happened, who you met and what changed. Turn the page to
 read on. Without a guide, he shows what you highlighted and wrote instead.
 
+Think you know who did it? Seal a guess. Spring keeps it out of sight, even from you, and brings it back when you finish the book.
+
 ### Look up anyone, anywhere
 
 Open **Story world**. Every person and place has a page: who they are, where they were last seen, which chapters they're in and who they're
@@ -103,7 +105,7 @@ Before the guide reads each chapter, TaleLeaf asks first and shows roughly what 
 - **Your books are kept in your browser.** They're never uploaded to TaleLeaf.
 - **Your AI key stays in your browser too.** When you use an AI feature, parts of the book go straight to the AI service you
   chose, and to no one else.
-- **If you sign in,** your place, notes, tags, folders and guides are saved to your account so they can sync. You can delete your account and
+- **If you sign in,** your place, notes, guesses, tags, folders and guides are saved to your account so they can sync. You can delete your account and
   everything in it whenever you like.
 
 Because books live in your browser, clearing its data removes them, and some browsers clear it by themselves if you stay away

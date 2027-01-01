@@ -5,16 +5,24 @@ import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { authorOf, progressLabel, readNext, titleOf } from "@/lib/books";
 import { db } from "@/lib/db";
-import type { Book, Note } from "@/lib/types";
+import type { Book, Guess, Note } from "@/lib/types";
+import { useSettings } from "@/lib/use-settings";
 import { Cover } from "./Cover";
+import { OpenGuess } from "./Guesses";
+import { Some } from "./More";
 import { Spring } from "./Spring";
 
 /** How many books to offer. More than this is what the library is for. */
 const OFFERED = 3;
+/** How many guesses show before the rest are asked for. */
+const GUESSED = 3;
 
 interface Props {
   book: Book;
   notes: Note[];
+  /** What the reader thought would happen. */
+  guesses: Guess[];
+  chapterTitle: (chapter: number) => string;
   onNotes: () => void;
   /** Missing if there's no guide to tell the story. */
   onStory?: () => void;
@@ -22,9 +30,10 @@ interface Props {
 }
 
 /** What comes after the last page: a cheer from Spring, a look back, and something to read next. */
-export function TheEnd({ book, notes, onNotes, onStory, onClose }: Props) {
+export function TheEnd({ book, notes, guesses, chapterTitle, onNotes, onStory, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
+  const away = useSettings().spring === "never";
   useEffect(() => {
     const el = dialog.current;
     el?.showModal();
@@ -60,6 +69,25 @@ export function TheEnd({ book, notes, onNotes, onStory, onClose }: Props) {
         >
           You finished {titleOf(book)}!
         </h2>
+
+        {guesses.length > 0 && (
+          <section className="mt-5">
+            <h3 className="font-semibold text-muted">
+              {away ? "You guessed" : `Spring kept your ${guesses.length === 1 ? "guess" : "guesses"}`}
+            </h3>
+            <Some list={guesses} most={GUESSED} what="guesses">
+              {(some) => (
+                <ul className="mt-2 space-y-2">
+                  {some.map((guess) => (
+                    <li key={guess.id} className="rounded-xl bg-notice px-4 py-3">
+                      <OpenGuess guess={guess} where={chapterTitle(guess.chapter)} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Some>
+          </section>
+        )}
 
         {(notes.length > 0 || onStory) && (
           <section className="mt-5">

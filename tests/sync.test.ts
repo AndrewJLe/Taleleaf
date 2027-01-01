@@ -130,6 +130,21 @@ const both = async () => {
 };
 
 describe("two devices", () => {
+  it("share sealed guesses, and know when one has been opened", async () => {
+    await phone.books.add(book());
+    const guess = { id: "g1", bookId: id, chapter: 0, offset: 5, text: "The butler", createdAt: 5, changedAt: 5 };
+    await phone.guesses.add(guess);
+    await both();
+    expect(await laptop.guesses.toArray()).toEqual([guess]);
+    await laptop.guesses.update("g1", { openedAt: 9, changedAt: 9 });
+    await sync(laptop, ada);
+    await sync(phone, ada);
+    expect((await phone.guesses.get("g1"))?.openedAt).toBe(9);
+    await phone.transaction("rw", phone.aboutBooks, () => phone.forget(id));
+    await both();
+    expect(await laptop.guesses.count()).toBe(0);
+  });
+
   it("end up the same, and then stay quiet", async () => {
     await phone.books.add(book({ lastReadAt: 50, place: { chapter: 1, offset: 5 } }));
     await phone.notes.bulkAdd(["a", "b", "c", "d", "e"].map((n) => note(n)));

@@ -7,6 +7,8 @@
 export const LONGEST = {
   note: 10_000,
   question: 2000,
+  /** What the reader thinks will happen. */
+  guess: 500,
   /** A book's title, and its author. */
   title: 200,
   /** The line under a character's or place's name. */

@@ -61,6 +61,7 @@ beforeEach(async () => {
   await old.notes.bulkAdd([note("one", { tags: ["t1"] }), note("two")]);
   await old.guide.bulkAdd([part("a", 0, null), part("b", 1, "a")]);
   await old.labels.add({ id: "t1", bookId: id, name: "Clue", shade: [1, 2, 3], changedAt: 1 });
+  await old.guesses.add({ id: "g", bookId: id, ...at(0, 3), text: "The butler", createdAt: 1, changedAt: 1 });
   await old.folders.add({ id: "f", scope: "books", name: "Fall", rank: 1, items: [id], changedAt: 1 });
   await old.themes.add({ id: "mine", name: "Mine", inks: [], changedAt: 1 });
 });

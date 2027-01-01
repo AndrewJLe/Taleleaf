@@ -11,6 +11,7 @@ import type {
   Bookmark,
   BookText,
   Folder,
+  Guess,
   GuidePart,
   Headline,
   HighlightTheme,
@@ -93,6 +94,7 @@ const SHAPES = {
   words: z.looseObject({ ...ofBook, word: text, meaning: text, sentence: text, chapter: number, createdAt: number }),
   headlines: z.looseObject({ ...ofBook, kind: text, name: text, text, changedAt: number }),
   labels: z.looseObject({ ...ofBook, name: text, shade: z.array(number).length(3), changedAt: number }),
+  guesses: z.looseObject({ ...ofBook, ...place.shape, text, createdAt: number, changedAt: number }),
   folders: z.looseObject({ id: text, scope: text, name: text, rank: number, items: z.array(text), changedAt: number }),
   themes: z.looseObject({
     id: text,
@@ -117,6 +119,7 @@ interface Library extends Record<Name, unknown[]> {
   words: Word[];
   headlines: Headline[];
   labels: NoteTag[];
+  guesses: Guess[];
   folders: Folder[];
   themes: HighlightTheme[];
   tags: Tag[];
@@ -463,6 +466,7 @@ function restoreBook(db: TaleLeafDB, library: Library, book: Book, file: BookFil
     await addMissing(db, "bookmarks", about(library.bookmarks));
     await addMissing(db, "words", about(library.words));
     await addMissing(db, "headlines", about(library.headlines));
+    await addMissing(db, "guesses", about(library.guesses));
     const scopes = [`${book.id}:people`, `${book.id}:places`];
     await addMissing(db, "folders", library.folders.filter((f) => scopes.includes(f.scope)));
     const [tidy] = about(library.tidy);

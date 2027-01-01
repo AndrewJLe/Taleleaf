@@ -128,6 +128,18 @@ export interface Bookmark extends Place {
   createdAt: number;
 }
 
+/** What the reader thinks will happen. It's out of sight until they finish the book, so that it can surprise them. */
+export interface Guess extends Place {
+  /** `chapter` and `offset` are the page it was written on. */
+  id: string;
+  bookId: string;
+  text: string;
+  createdAt: number;
+  /** When an ending last showed it. Missing while it's sealed. */
+  openedAt?: number;
+  changedAt: number;
+}
+
 /** A word that was looked up, with where it was met. */
 export interface Word {
   id: string;

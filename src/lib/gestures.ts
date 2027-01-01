@@ -89,3 +89,22 @@ export function brink(
   if (x <= area.left + BRINK) return !began || y <= began.bottom || at! > 0 ? -1 : null;
   return null;
 }
+
+/**
+ * Which page a finger that's selecting words is asking for: the next one in the bottom right corner, and the one before
+ * in the top left. Anywhere else, it has only gone a little past the line that it's on.
+ */
+export function corner(
+  point: { x: number; y: number },
+  area: { left: number; right: number },
+  columns: Columns,
+): 1 | -1 | null {
+  const { x, y } = point;
+  const { first, last } = columns;
+  const by = beyond(point, columns);
+  const third = (last.bottom - first.top) / 3;
+  const right = x > (area.left + area.right) / 2;
+  if (right && (by === 1 || (x >= area.right - BRINK && y > last.bottom - third))) return 1;
+  if (!right && (by === -1 || (x <= area.left + BRINK && y < first.top + third))) return -1;
+  return null;
+}

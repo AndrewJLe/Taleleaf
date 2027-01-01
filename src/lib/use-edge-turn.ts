@@ -7,7 +7,7 @@ import { boxAt, locate } from "./pages";
 import { offsetAt } from "./selection";
 
 /** How long the mouse rests past the end of the page before it turns, in milliseconds. The same as in globals.css. */
-const REST = 800;
+export const REST = 800;
 
 interface Options {
   /** Everything around the text, and the text. */
@@ -23,8 +23,8 @@ interface Options {
 }
 
 /**
- * Turns the page when words are being selected with a mouse that's held past the last or the first of them. Phones
- * select with handles that a page can't follow, so there it's done from the menu. See SelectionMenu.tsx.
+ * Turns the page when words are being selected with a mouse that's held past the last or the first of them. For a
+ * finger, see use-touch-select.ts.
  */
 export function useEdgeTurn(options: Options) {
   const latest = useRef(options);

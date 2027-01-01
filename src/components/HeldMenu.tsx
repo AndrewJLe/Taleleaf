@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type Color, PLAIN } from "@/lib/colors";
 import { type Definition, lookupFor } from "@/lib/dictionary";
 import { draftOf, useDrafts } from "@/lib/drafts";
@@ -19,6 +19,10 @@ interface Props {
   at: MenuSpot;
   /** The top and bottom of words on a touch screen that this keeps off. */
   words?: { top: number; bottom: number };
+  /** More to do with words that were just picked with a finger, over the buttons. */
+  carry?: ReactNode;
+  /** Copies the words. Only needed where the browser's own menu doesn't show. */
+  onCopy?: () => void;
   /** The note it's a highlight of, if it is one. */
   note?: Note;
   /** What to open with. */
@@ -61,6 +65,7 @@ export function HeldMenu({
   passage,
   at,
   words,
+  carry,
   note,
   start,
   who,
@@ -85,7 +90,7 @@ export function HeldMenu({
       if (!unsaved.current) close.current();
     };
     const outside = (e: Event) =>
-      !(e.target instanceof Element && (menu.current?.contains(e.target) || e.target.closest("dialog")));
+      !(e.target instanceof Element && (menu.current?.contains(e.target) || e.target.closest("dialog, [data-grip]")));
     const onDown = (e: Event) => {
       if (outside(e)) away();
     };
@@ -140,7 +145,7 @@ export function HeldMenu({
       words={words}
       color={note && (passage.color ?? PLAIN)}
       about={
-        note?.text &&
+        carry && !drawer ? carry : note?.text &&
         !drawer &&
         !beside && (
           // Only as wide as the buttons make it.
@@ -226,6 +231,7 @@ export function HeldMenu({
         </MarkAction>
       )}
       <MarkAction onClick={then(on.onAsk)}>Ask</MarkAction>
+      {on.onCopy && <MarkAction onClick={then(on.onCopy)}>Copy</MarkAction>}
       {note && (
         <MarkAction danger onClick={then(on.onDelete)}>
           Delete

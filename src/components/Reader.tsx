@@ -43,7 +43,7 @@ import {
 import { nameAt, namedBy, namesOn } from "@/lib/named";
 import { tagNote, untagNote } from "@/lib/note-tags";
 import { boxAt, Pages, startPageAt } from "@/lib/pages";
-import { offsetAt, type Passage, type PlacedPassage, selectedPassage, within } from "@/lib/selection";
+import { offsetAt, type Passage, type PlacedPassage, selectedPassage, charNear, within } from "@/lib/selection";
 import { SAMPLE } from "@/lib/sample";
 import { FONTS } from "@/lib/settings";
 import {
@@ -74,6 +74,7 @@ import { timeFor, timeLeft, useReadingSpeed } from "@/lib/speed";
 import { useNarrow } from "@/lib/use-narrow";
 import { useEdgeTurn } from "@/lib/use-edge-turn";
 import { usePageTouch } from "@/lib/use-page-touch";
+import { useTouchSelect } from "@/lib/use-touch-select";
 import { updateSettings, useSettings } from "@/lib/use-settings";
 import { AskPanel } from "./AskPanel";
 import { FootnoteBox, PictureDialog } from "./BookExtras";
@@ -86,6 +87,7 @@ import { ChapterPause } from "./ChapterPause";
 import { type ChapterExtras, ChapterText, type Highlight } from "./ChapterText";
 import { GoToPassage } from "./GoToPassage";
 import { GuidePanel } from "./GuidePanel";
+import { Grips } from "./Grips";
 import { HeldMenu } from "./HeldMenu";
 import type { Fact } from "./FactList";
 import { Backdrop } from "./Backdrop";
@@ -98,7 +100,7 @@ import { NextChapter } from "./NextChapter";
 import { NotesPanel } from "./NotesPanel";
 import type { Drawer } from "./PassageDrawers";
 import { ScrollText } from "./ScrollText";
-import { SelectionMenu } from "./SelectionMenu";
+import { CarryOn, SelectionMenu } from "./SelectionMenu";
 import { ReadingSettings } from "./settings/ReadingSettings";
 import { NotebookIcon, PeopleIcon } from "./icons";
 import { LooksMenu } from "./LooksMenu";
@@ -193,6 +195,8 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
     words?: { top: number; bottom: number };
     drawer?: Drawer;
     who?: string;
+    /** The words as they were picked with a finger, which can then be moved by their ends. */
+    picked?: PlacedPassage;
   } | null>(null);
   /** Words whose passage carries on over the page, while its last word is being chosen. */
   const [unended, setUnended] = useState<PlacedPassage | null>(null);
@@ -695,6 +699,40 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
     onTurn: turn,
   });
   const { carried } = edge;
+  const touch = useTouchSelect({
+    area,
+    flow,
+    view: scrolling || paused || covered ? null : view,
+    text: useMemo(() => chapterText(chapter), [chapter]),
+    step: size.width + GAP,
+    picked: held?.picked ? held.passage : null,
+    onTurn: turn,
+    onStart: () => {
+      press.current = null;
+      setHeld(null);
+      setMet(null);
+      setFootnote(null);
+      setUnended(null);
+    },
+    onPick: ({ start, end }) => {
+      const box = frame.current?.getBoundingClientRect();
+      if (!flow.current || !view || !box) return;
+      const lines = [Math.max(start, view.from.offset), Math.min(end, view.to.offset) - 1]
+        .map((at) => boxAt(flow.current!, at))
+        .filter((r) => r !== null);
+      const at = spotBeside(lines, box);
+      const passage = { chapter: place.chapter, start, end, quote: chapterText(chapter).slice(start, end) };
+      setHeld({
+        passage,
+        picked: passage,
+        // Just after a turn, they're still on their way.
+        at: at ?? null,
+        // With room for the grips.
+        words: { top: Math.min(...lines.map((r) => r.top)) - 24, bottom: Math.max(...lines.map((r) => r.bottom)) + 28 },
+        ...(namedBy(guide.guide, passage.quote).length > 0 && { drawer: "who" as const }),
+      });
+    },
+  });
 
   /** The selected text, kept to the pages that have been shown if there are pages. */
   const readPassage = useCallback(() => {
@@ -728,14 +766,34 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
     view.to.offset < lengths[picked.chapter]! &&
     reachesEnd(chapterText(chapters[picked.chapter]!), picked.end, view.to.offset);
 
+  function keepGoing(picked: PlacedPassage) {
+    setHeld(null);
+    setUnended(picked);
+    turn(1);
+  }
+
+  /** Ways to take in the next page too, for words picked with a finger. */
+  function carryOnFrom(picked: PlacedPassage) {
+    const longer = carryOn(picked);
+    const further = canKeepGoing(picked);
+    if (!longer && !further) return null;
+    return (
+      <CarryOn
+        whole={longer && held?.passage.end === longer.end}
+        onWhole={(on) => setHeld((now) => now && { ...now, passage: on && longer ? longer : picked })}
+        onKeepGoing={further ? () => keepGoing(picked) : undefined}
+      />
+    );
+  }
+
   /** Ends the passage that's being carried on with the word that was touched. Says no if there's none there. */
   function endAt(event: MouseEvent): boolean {
     const el = event.target instanceof Element && chapterAround(event.target);
     const box = frame.current?.getBoundingClientRect();
     if (!unended || !el || !box || Number(el.dataset.chapter) !== unended.chapter) return false;
-    const at = charAt(el, event.clientX, event.clientY);
-    if (at === null) return false;
     const { chapter } = unended;
+    const at = charAt(el, event.clientX, event.clientY, lengths[chapter]!, scrolling ? Infinity : size.width + GAP);
+    if (at === null) return false;
     const text = chapterText(chapters[chapter]!);
     const word = wordAt(text, at);
     const start = Math.min(unended.start, word.start);
@@ -824,7 +882,9 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
   const pointed =
     held && !held.noteId && !notes.some((n) => highlightsOf(n).some((h) => sameWords(h, held.passage)))
       ? held.passage
-      : (met?.passage ?? (held ? null : unended) ?? resuming ?? traced ?? listening.at);
+      : touch.marked
+        ? { chapter: place.chapter, ...touch.marked }
+        : (met?.passage ?? (held ? null : unended) ?? resuming ?? traced ?? listening.at);
   // Reading on is enough to be done with it, even if nothing says the pointer has left.
   useEffect(() => {
     setTraced(null);
@@ -1116,9 +1176,9 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
     const { left, width } = event.currentTarget.getBoundingClientRect();
     const across = (event.clientX - left) / width;
     if (!el || (!scrolling && (across < RIM || across > 1 - RIM))) return false;
-    const at = charAt(el, event.clientX, event.clientY);
-    if (at === null) return false;
     const chapter = Number(el.dataset.chapter);
+    const at = charAt(el, event.clientX, event.clientY, lengths[chapter]!, scrolling ? Infinity : size.width + GAP);
+    if (at === null) return false;
     const text = chapterText(chapters[chapter]!);
     const name = nameAt(guide.guide, text, at);
     if (!name) return false;
@@ -1550,6 +1610,9 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
                         />
                       </section>
                     )}
+                    {held?.picked && view && !turning && !covered && (
+                      <Grips flow={flow} sheet={sheet} span={held.passage} view={view} />
+                    )}
                     {peek && (
                       <NextChapter
                         key={peek.chapter}
@@ -1599,12 +1662,12 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
                 <ListenBar listening={listening} where={chapterLabel(listening.at.chapter)} />
               </div>
             )}
-            {edge.waiting && (
+            {(edge.waiting ?? touch.waiting) && (
               <p
                 role="status"
                 className="edge-turn pointer-events-none absolute bottom-3 left-1/2 z-20 -translate-x-1/2 overflow-clip rounded-full bg-ink px-4 py-2 text-sm whitespace-nowrap text-page"
               >
-                {edge.waiting === 1 ? "Hold here for the next page" : "Hold here for the page before"}
+                {(edge.waiting ?? touch.waiting) === 1 ? "Hold to turn the page" : "Hold to go back a page"}
               </p>
             )}
             {choosingEnd && !covered && (
@@ -1615,8 +1678,8 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
                   hidden ? "bottom-[max(6px,env(safe-area-inset-bottom))]" : "bottom-16"
                 }`}
               >
-                <span className="pointer-coarse:hidden">Click the last word of your passage</span>
-                <span className="pointer-fine:hidden">Tap the last word of your passage</span>
+                <span className="pointer-coarse:hidden">Click the last word to highlight</span>
+                <span className="pointer-fine:hidden">Tap the last word to highlight</span>
                 <button
                   className="min-h-11 shrink-0 rounded-full px-3.5 font-semibold hover:underline"
                   onClick={() => setUnended(null)}
@@ -1828,10 +1891,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
             read={readPassage}
             carryOn={carryOn}
             canKeepGoing={canKeepGoing}
-            onKeepGoing={(picked) => {
-              setUnended(picked);
-              turn(1);
-            }}
+            onKeepGoing={keepGoing}
             onHighlight={(picked, color) => void keep(() => highlight(picked, color))}
             onAsk={(picked) => {
               setAskAbout(picked);
@@ -1850,6 +1910,14 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
               passage={heldSource}
               at={held.at}
               words={held.words}
+              carry={held.picked && !heldNote && carryOnFrom(held.picked)}
+              onCopy={
+                held.picked &&
+                (() =>
+                  void navigator.clipboard
+                    ?.writeText(heldSource.quote)
+                    .catch((e: unknown) => console.error("Could not copy", e)))
+              }
               note={heldNote}
               start={held.drawer}
               who={held.who}
@@ -2093,19 +2161,10 @@ function linesOf(el: HTMLElement, { start, end }: { start: number; end: number }
 const startsBare = () => window.matchMedia("(max-width: 639.98px)").matches;
 
 /** The chapter offset of the character at a point on the screen, if there is one right there. */
-function charAt(el: HTMLElement, x: number, y: number): number | null {
-  const spot = document.caretPositionFromPoint?.(x, y);
-  // Safari only got the standard one lately.
-  const range = spot ? null : document.caretRangeFromPoint?.(x, y);
-  const node = spot?.offsetNode ?? range?.startContainer;
-  if (!node || !el.contains(node)) return null;
-  const at = offsetAt(el, node, spot?.offset ?? range!.startOffset);
-  // It's the nearest gap between two characters, however far away that is.
-  for (const near of [at, at - 1]) {
-    const box = near >= 0 && boxAt(el, near);
-    if (box && x >= box.left - 2 && x <= box.right + 2 && y >= box.top - 6 && y <= box.bottom + 6) return near;
-  }
-  return null;
+function charAt(el: HTMLElement, x: number, y: number, length: number, step: number): number | null {
+  const at = charNear(el, x, y, 0, length, step);
+  const box = boxAt(el, at);
+  return box && x >= box.left - 2 && x <= box.right + 2 && y >= box.top - 6 && y <= box.bottom + 6 ? at : null;
 }
 
 const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;

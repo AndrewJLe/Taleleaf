@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { beyond, brink } from "@/lib/gestures";
+import { beyond, brink, corner } from "@/lib/gestures";
 import { within } from "@/lib/selection";
 import { reachesEnd, wordAt } from "@/lib/text";
 
@@ -48,6 +48,18 @@ describe("selecting past the words on the page", () => {
     expect(brink({ x: 10, y: 500 }, null, area, one)).toBe(-1);
     // From the left-hand page, anywhere on the right is further on.
     expect(brink({ x: 890, y: 300 }, began, area, two)).toBe(1);
+  });
+
+  it("turns for a finger only in the corners", () => {
+    const phone = { left: 0, right: 390 };
+    const page = { first: box(24, 50), last: box(330, 560), step: 406 };
+    expect(corner({ x: 350, y: 610 }, phone, page)).toBe(1);
+    expect(corner({ x: 380, y: 480 }, phone, page)).toBe(1);
+    expect(corner({ x: 20, y: 20 }, phone, page)).toBe(-1);
+    // Only past the end of a line in the middle of the page, or a little under the last one.
+    expect(corner({ x: 380, y: 200 }, phone, page)).toBeNull();
+    expect(corner({ x: 100, y: 610 }, phone, page)).toBeNull();
+    expect(corner({ x: 340, y: 20 }, phone, page)).toBeNull();
   });
 
   it("takes in the pages that were turned, and nothing else out of sight", () => {

@@ -17,6 +17,8 @@ interface Props {
   bookId: string;
   passage: Source;
   at: MenuSpot;
+  /** The top and bottom of words on a touch screen that this keeps off. */
+  words?: { top: number; bottom: number };
   /** The note it's a highlight of, if it is one. */
   note?: Note;
   /** What to open with. */
@@ -58,6 +60,7 @@ export function HeldMenu({
   bookId,
   passage,
   at,
+  words,
   note,
   start,
   who,
@@ -134,6 +137,7 @@ export function HeldMenu({
       ref={menu}
       label={note ? "Highlight" : "Selected text"}
       at={at}
+      words={words}
       color={note && (passage.color ?? PLAIN)}
       about={
         note?.text &&

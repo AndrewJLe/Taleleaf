@@ -33,6 +33,14 @@ export function selectedPassage(
   return { ...span, quote: text.slice(span.start, span.end) };
 }
 
+/**
+ * How much of a chapter a selection can take in: what's on screen, and back to where it began if pages were turned to
+ * carry it on. Past the edge of the page, the browser selects words nobody can see.
+ */
+export function within(from: number, to: number, began: number | null): [number, number] {
+  return began === null ? [from, to] : [Math.min(from, began), Math.max(to, began)];
+}
+
 /** The chapter offset at a point in the page. Points outside the text count as its start or end. */
 export function offsetAt(flow: HTMLElement, node: Node, at: number): number {
   const el = node instanceof Element ? node : node.parentElement;

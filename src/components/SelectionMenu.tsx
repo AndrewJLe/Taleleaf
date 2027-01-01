@@ -15,6 +15,10 @@ interface Props {
   read: () => PlacedPassage | null;
   /** The same words and the rest of their sentence, if that's on the next page. */
   carryOn: (passage: PlacedPassage) => PlacedPassage | null;
+  /** Whether the words go on to the end of the page, with another after it. */
+  canKeepGoing: (passage: PlacedPassage) => boolean;
+  /** Turns the page, to choose where the passage ends. */
+  onKeepGoing: (passage: PlacedPassage) => void;
   onHighlight: (passage: PlacedPassage, color: Color) => void;
   onAsk: (passage: PlacedPassage) => void;
   /** Who some words are the name of. */
@@ -36,6 +40,8 @@ export function SelectionMenu({
   frame,
   read,
   carryOn,
+  canKeepGoing,
+  onKeepGoing,
   onHighlight,
   onAsk,
   whoIs,
@@ -136,6 +142,7 @@ export function SelectionMenu({
     action(passage);
   };
 
+  const further = canKeepGoing(menu.passage);
   const who = whoIs(menu.passage.quote);
   const open = (drawer: Drawer) => choose((passage) => onOpen(passage, menu.at, drawer));
 
@@ -148,20 +155,41 @@ export function SelectionMenu({
         choosing.current = true;
       }}
       about={
-        longer && (
-          <label className="flex min-h-11 w-0 min-w-full cursor-pointer items-center gap-2.5 border-b border-line px-4.5 py-2">
-            <input
-              type="checkbox"
-              className="size-5 shrink-0 accent-leaf"
-              checked={carried}
-              onChange={(e) => {
-                setWhole(e.target.checked ? spanOf(menu.passage) : null);
-                // The press that changed this is over, so the menu can follow the selection again.
-                choosing.current = false;
-              }}
-            />
-            Include the rest of the sentence
-          </label>
+        (longer || further) && (
+          <div className="w-0 min-w-full border-b border-line">
+            {longer && (
+              <label className="flex min-h-11 cursor-pointer items-center gap-2.5 px-4.5 py-2">
+                <input
+                  type="checkbox"
+                  className="size-5 shrink-0 accent-leaf"
+                  checked={carried}
+                  onChange={(e) => {
+                    setWhole(e.target.checked ? spanOf(menu.passage) : null);
+                    // The press that changed this is over, so the menu can follow the selection again.
+                    choosing.current = false;
+                  }}
+                />
+                Include the rest of the sentence
+              </label>
+            )}
+            {further && (
+              <button
+                className={`flex min-h-11 w-full items-center justify-between gap-2.5 px-4.5 py-2 text-left font-semibold text-leaf hover:bg-tint ${longer ? "border-t border-line" : ""}`}
+                onClick={choose(() => onKeepGoing(menu.passage))}
+              >
+                Keep going on the next page
+                <svg width="9" height="15" viewBox="0 0 10 16" fill="none" aria-hidden className="shrink-0">
+                  <path
+                    d="M1.5 1.5L8 8l-6.5 6.5"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </button>
+            )}
+          </div>
         )
       }
       onColor={(color) => choose((passage) => onHighlight(passage, color))()}

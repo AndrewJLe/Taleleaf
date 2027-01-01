@@ -62,10 +62,21 @@ export function sentenceAround(
   return trimSpan(text, from, to) ?? { start, end };
 }
 
+/** The word at a character, for ending a passage with, along with what closes the sentence after it. */
+export function wordAt(text: string, at: number): { start: number; end: number } {
+  const { start, end } = wholeWords(text, at, at + 1);
+  const before = /(?:\p{L}+['’])+$/u.exec(text.slice(Math.max(0, start - 40), start))?.[0] ?? "";
+  const after = /^(?:['’]\p{L}+)*(?:[.!?…]+|,(?=["”’]))*["”’)]*(?!\p{L})/u.exec(text.slice(end, end + 40))?.[0] ?? "";
+  return { start: start - before.length, end: end + after.length };
+}
+
+/** Whether a passage goes as far as the last word on the page. */
+export const reachesEnd = (text: string, end: number, pageEnd: number): boolean =>
+  end <= pageEnd && !/[\p{L}\p{N}]/u.test(text.slice(end, pageEnd));
+
 /** Where a passage would end if it carried on over the page to the end of its sentence, or null if it doesn't. */
 export function restOfSentence(text: string, start: number, end: number, pageEnd: number): number | null {
-  // Only when it reaches the last word on the page.
-  if (end > pageEnd || /[\p{L}\p{N}]/u.test(text.slice(end, pageEnd))) return null;
+  if (!reachesEnd(text, end, pageEnd)) return null;
   // From the last word, as a full stop that's been selected ends the sentence too.
   let from = end;
   while (from > start && /[.!?…"”’)]/.test(text[from - 1]!)) from--;

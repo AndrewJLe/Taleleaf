@@ -43,7 +43,7 @@ import {
 import { nameAt, namedBy, namesOn } from "@/lib/named";
 import { tagNote, untagNote } from "@/lib/note-tags";
 import { boxAt, Pages, startPageAt } from "@/lib/pages";
-import { offsetAt, type Passage, type PlacedPassage, selectedPassage } from "@/lib/selection";
+import { offsetAt, type Passage, type PlacedPassage, selectedPassage, within } from "@/lib/selection";
 import { SAMPLE } from "@/lib/sample";
 import { FONTS } from "@/lib/settings";
 import {
@@ -53,9 +53,11 @@ import {
   inBookOrder,
   noteAt,
   progress,
+  reachesEnd,
   restOfSentence,
   sameWords,
   sentenceAround,
+  wordAt,
 } from "@/lib/text";
 import { tagColor, tagging } from "@/lib/tag-color";
 import { firstMention, shortName } from "@/lib/story";
@@ -70,6 +72,7 @@ import { newId } from "@/lib/browser";
 import { recapOf, worthPausing } from "@/lib/recap";
 import { timeFor, timeLeft, useReadingSpeed } from "@/lib/speed";
 import { useNarrow } from "@/lib/use-narrow";
+import { useEdgeTurn } from "@/lib/use-edge-turn";
 import { usePageTouch } from "@/lib/use-page-touch";
 import { updateSettings, useSettings } from "@/lib/use-settings";
 import { AskPanel } from "./AskPanel";
@@ -186,9 +189,13 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
     noteId?: string;
     passage: Source;
     at: MenuSpot;
+    /** Where the words are on a touch screen, when the menu has to keep off them. */
+    words?: { top: number; bottom: number };
     drawer?: Drawer;
     who?: string;
   } | null>(null);
+  /** Words whose passage carries on over the page, while its last word is being chosen. */
+  const [unended, setUnended] = useState<PlacedPassage | null>(null);
   /** The last change made to a passage that can be undone, numbered so that each one starts afresh. */
   const [done, setDone] = useState<{ change: Change; id: number; about?: GuideEntry } | null>(null);
   const say = (change: Change, about?: GuideEntry) => setDone((old) => ({ change, id: (old?.id ?? 0) + 1, about }));
@@ -679,7 +686,17 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
     if (!scrolling && view) setReading((r) => arrive(r, view, lengths));
   }, [lengths, reading, scrolling, view]);
 
-  /** The selected text, kept to this page if there are pages. */
+  const edge = useEdgeTurn({
+    area,
+    flow,
+    view: scrolling || paused || covered ? null : view,
+    length: lengths[place.chapter]!,
+    step: size.width + GAP,
+    onTurn: turn,
+  });
+  const { carried } = edge;
+
+  /** The selected text, kept to the pages that have been shown if there are pages. */
   const readPassage = useCallback(() => {
     const selection = window.getSelection();
     if (!selection?.rangeCount) return null;
@@ -688,12 +705,12 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
     if (!el || !frame.current?.contains(el)) return null;
     const index = Number(el.dataset.chapter);
     const text = chapters[index]!;
-    const [from, to] = view && !scrolling ? [view.from.offset, view.to.offset] : [0, chapterLength(text)];
+    const [from, to] = view && !scrolling ? within(view.from.offset, view.to.offset, carried.current) : [0, chapterLength(text)];
     const passage = selectedPassage(selection, el, text, from, to);
     return passage && { ...passage, chapter: index };
-  }, [chapters, scrolling, view]);
+  }, [carried, chapters, scrolling, view]);
 
-  /** Selected words with the rest of their sentence, which a page can't be turned to reach. */
+  /** Selected words with the rest of their sentence, if that's on the next page. */
   const carryOn = useCallback(
     (picked: PlacedPassage): PlacedPassage | null => {
       if (scrolling || view?.to.chapter !== picked.chapter) return null;
@@ -703,6 +720,65 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
     },
     [chapters, scrolling, view],
   );
+
+  /** Whether selected words could go on over the page. */
+  const canKeepGoing = (picked: PlacedPassage) =>
+    !scrolling &&
+    view?.to.chapter === picked.chapter &&
+    view.to.offset < lengths[picked.chapter]! &&
+    reachesEnd(chapterText(chapters[picked.chapter]!), picked.end, view.to.offset);
+
+  /** Ends the passage that's being carried on with the word that was touched. Says no if there's none there. */
+  function endAt(event: MouseEvent): boolean {
+    const el = event.target instanceof Element && chapterAround(event.target);
+    const box = frame.current?.getBoundingClientRect();
+    if (!unended || !el || !box || Number(el.dataset.chapter) !== unended.chapter) return false;
+    const at = charAt(el, event.clientX, event.clientY);
+    if (at === null) return false;
+    const { chapter } = unended;
+    const text = chapterText(chapters[chapter]!);
+    const word = wordAt(text, at);
+    const start = Math.min(unended.start, word.start);
+    const end = word.start < unended.start ? unended.end : word.end;
+    const lines = [boxAt(el, word.start), boxAt(el, word.end - 1)].filter((r) => r !== null);
+    const spot = spotBeside(lines, box);
+    if (spot === undefined) return false;
+    setHeld({
+      passage: { chapter, start, end, quote: text.slice(start, end) },
+      at: spot,
+      words: { top: Math.min(...lines.map((r) => r.top)), bottom: Math.max(...lines.map((r) => r.bottom)) },
+    });
+    return true;
+  }
+  const choosing = unended !== null;
+  const choosingEnd = choosing && !held;
+  useEffect(() => {
+    if (!choosing) return;
+    // Selecting something else is a new start.
+    const onSelect = () => {
+      if (!window.getSelection()?.isCollapsed) setUnended(null);
+    };
+    const onPress = (event: globalThis.MouseEvent) => {
+      // A double click on the last word would select it.
+      if (event.detail > 1) event.preventDefault();
+    };
+    document.addEventListener("selectionchange", onSelect);
+    document.addEventListener("mousedown", onPress);
+    return () => {
+      document.removeEventListener("selectionchange", onSelect);
+      document.removeEventListener("mousedown", onPress);
+    };
+  }, [choosing]);
+  useEffect(() => {
+    if (!choosingEnd) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setUnended(null);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [choosingEnd]);
+  // A passage is always in one chapter.
+  useEffect(() => setUnended(null), [place.chapter]);
 
   // A page that turns into another chapter comes in from the side, as there's nothing beside it to slide from.
   useLayoutEffect(() => {
@@ -748,7 +824,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
   const pointed =
     held && !held.noteId && !notes.some((n) => highlightsOf(n).some((h) => sameWords(h, held.passage)))
       ? held.passage
-      : (met?.passage ?? resuming ?? traced ?? listening.at);
+      : (met?.passage ?? (held ? null : unended) ?? resuming ?? traced ?? listening.at);
   // Reading on is enough to be done with it, even if nothing says the pointer has left.
   useEffect(() => {
     setTraced(null);
@@ -783,6 +859,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
   };
 
   async function highlight(picked: PlacedPassage, color: Color) {
+    setUnended(null);
     const same = notes.find((note) => highlightsOf(note).some((h) => sameWords(h, picked)));
     if (same) await recolor(same, picked, color);
     else await addNote({ bookId: book.id, ...picked, color, text: "" });
@@ -790,6 +867,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
 
   /** Tags a passage. If it isn't highlighted yet, it then is, in the tag's colour. */
   async function tag(picked: Source, id: string) {
+    setUnended(null);
     const note = heldNote ?? notes.find((n) => highlightsOf(n).some((h) => sameWords(h, picked)));
     if (note) await tagNote(note, id);
     else await addNote({ bookId: book.id, ...picked, color: tagColor(id), text: "", tags: [id] });
@@ -826,12 +904,14 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
   };
 
   async function assignTo(entry: GuideEntry, picked: Source) {
+    setUnended(null);
     const note = heldNote ?? notes.find((n) => highlightsOf(n).some((h) => sameWords(h, picked)));
     say(await assign(book.id, picked, { kind: entry.kind, name: savedName(entry) }, note), entry);
   }
 
   /** Asks what a word means where it is, along with the sentence it's in. */
   function explain(word: string, { chapter, start, end }: Source) {
+    setUnended(null);
     const text = chapterText(chapters[chapter]!);
     const limit = view?.to.chapter === chapter ? view.to.offset : text.length;
     const span = sentenceAround(text, start, end, limit);
@@ -898,6 +978,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
 
   /** Keeps what was written about a passage, highlighting it if it wasn't already. */
   async function write(picked: Source, { text, tags }: Written) {
+    setUnended(null);
     const note = heldNote ?? notes.find((n) => !n.text && highlightsOf(n).some((h) => sameWords(h, picked)));
     if (note) await db.notes.update(note.id, { text, ...tagging(note, tags), tucked: undefined });
     else {
@@ -1074,6 +1155,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
 
   function onTextClick(event: MouseEvent) {
     if (!(event.target instanceof Element) || isBeside(event) || !window.getSelection()?.isCollapsed) return;
+    if (unended && endAt(event)) return;
     const pressed = event.target.closest<HTMLElement>("[data-picture], [data-foot]");
     const around = pressed && chapterAround(pressed);
     if (around && frame.current) {
@@ -1517,6 +1599,32 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
                 <ListenBar listening={listening} where={chapterLabel(listening.at.chapter)} />
               </div>
             )}
+            {edge.waiting && (
+              <p
+                role="status"
+                className="edge-turn pointer-events-none absolute bottom-3 left-1/2 z-20 -translate-x-1/2 overflow-clip rounded-full bg-ink px-4 py-2 text-sm whitespace-nowrap text-page"
+              >
+                {edge.waiting === 1 ? "Hold here for the next page" : "Hold here for the page before"}
+              </p>
+            )}
+            {choosingEnd && !covered && (
+              <div
+                role="status"
+                // A phone's goes over Spring, as the last word could be on any line of the page.
+                className={`absolute left-1/2 z-20 flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-1 rounded-full bg-ink py-1 pr-1.5 pl-5 text-page shadow-lg sm:bottom-20 ${
+                  hidden ? "bottom-[max(6px,env(safe-area-inset-bottom))]" : "bottom-16"
+                }`}
+              >
+                <span className="pointer-coarse:hidden">Click the last word of your passage</span>
+                <span className="pointer-fine:hidden">Tap the last word of your passage</span>
+                <button
+                  className="min-h-11 shrink-0 rounded-full px-3.5 font-semibold hover:underline"
+                  onClick={() => setUnended(null)}
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
             {cutOff && (
               <p
                 role="status"
@@ -1719,6 +1827,11 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
             frame={frame}
             read={readPassage}
             carryOn={carryOn}
+            canKeepGoing={canKeepGoing}
+            onKeepGoing={(picked) => {
+              setUnended(picked);
+              turn(1);
+            }}
             onHighlight={(picked, color) => void keep(() => highlight(picked, color))}
             onAsk={(picked) => {
               setAskAbout(picked);
@@ -1736,6 +1849,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
               key={`${heldSource.chapter}:${heldSource.start}:${heldSource.end}`}
               passage={heldSource}
               at={held.at}
+              words={held.words}
               note={heldNote}
               start={held.drawer}
               who={held.who}
@@ -1755,6 +1869,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
               onUntag={(id) => heldNote && void keep(() => untagNote(heldNote, id))}
               tagCount={(id) => notes.filter((n) => n.tags?.includes(id)).length}
               onAsk={() => {
+                setUnended(null);
                 setAskAbout(heldSource);
                 setTab("ask");
               }}

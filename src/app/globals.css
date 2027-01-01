@@ -296,6 +296,23 @@
 ::highlight(picked) {
   background-color: color-mix(in srgb, var(--color-leaf) 36%, transparent);
 }
+/* Fills up while the mouse rests past the end of a page, until the page turns. See use-edge-turn.ts. */
+.edge-turn {
+  animation: mark-menu 0.14s 0.12s ease-out backwards;
+}
+.edge-turn::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--color-page) 24%, transparent);
+  transform-origin: left;
+  animation: edge-turn 0.8s linear both;
+}
+@keyframes edge-turn {
+  from {
+    transform: scaleX(0);
+  }
+}
 .mark-menu {
   animation: mark-menu 0.14s ease-out;
 }

@@ -35,3 +35,57 @@ export function pinched(size: number, ratio: number): number {
   const { least, most } = SCALES.size;
   return Math.max(least, Math.min(most, Math.round(size * ratio)));
 }
+
+interface Box {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+/** How close to the side of the page counts as its edge, and how far past a line's last word, in pixels. */
+const BRINK = 24;
+const PAST = 8;
+
+interface Columns {
+  /** The boxes of the first and last characters on screen, which can be in different columns. */
+  first: Box;
+  last: Box;
+  /** How far apart two columns are. */
+  step: number;
+}
+
+/** Which column something is in, counting from the one with the first character. That may be indented. */
+const columnOf = (left: number, { first, step }: Columns) => Math.max(0, Math.floor((left - first.left + 32) / step));
+
+/** Whether a mouse that's selecting words has gone past the last of them on screen, or the first. */
+export function beyond({ x, y }: { x: number; y: number }, columns: Columns): 1 | -1 | null {
+  const { first, last, step } = columns;
+  // Under a left-hand page there's still the right-hand one to go to.
+  const from = columnOf(last.left, columns);
+  if (
+    (from === 0 || x >= first.left + from * step) &&
+    (y > last.bottom || (y > last.top && x > last.right + PAST))
+  )
+    return 1;
+  if ((from === 0 || x < first.left + step) && (y < first.top || (y < first.bottom && x < first.left - PAST)))
+    return -1;
+  return null;
+}
+
+/**
+ * Which edge of the page a mouse that's selecting words is at. Going down beside the text isn't going back a page, so
+ * it matters where the selection began, if that's on screen.
+ */
+export function brink(
+  { x, y }: { x: number; y: number },
+  began: Box | null,
+  area: { left: number; right: number },
+  columns: Columns,
+): 1 | -1 | null {
+  const at = began && columnOf(began.left, columns);
+  if (x >= area.right - BRINK)
+    return !began || y >= began.top || at! < columnOf(columns.last.left, columns) ? 1 : null;
+  if (x <= area.left + BRINK) return !began || y <= began.bottom || at! > 0 ? -1 : null;
+  return null;
+}

@@ -91,6 +91,7 @@ The guide is written by AI, so it can still get something wrong. When something 
 ## Getting started
 
 1. **Add your books.** Choose one or several at once. TaleLeaf opens EPUB files that aren't copy-protected.
+   **Add books** shows which of your Kindle, Kobo, Google Play, Apple and library books can come over, and how.
 2. **Start reading.** The reader, highlights and notes work straight away, for free.
 3. **Connect an AI if you'd like the guide.** The guide, questions and note suggestions use your own Gemini, Claude or OpenAI
    account. Gemini has a free plan, and TaleLeaf walks you through it.

@@ -51,6 +51,16 @@ export const PlusIcon = () => (
     <path d="M12 5v14M5 12h14" />
   </Icon>
 );
+export const NextIcon = () => (
+  <Icon size={20} width={2}>
+    <path d="M9 5l7 7-7 7" />
+  </Icon>
+);
+export const PreviousIcon = () => (
+  <Icon size={20} width={2.2}>
+    <path d="M15 5l-7 7 7 7" />
+  </Icon>
+);
 export const TickIcon = ({ size = 15 }: { size?: number }) => (
   <Icon size={size} width={3}>
     <path d="M5 12.500l4.5 4.500L19 7.5" />

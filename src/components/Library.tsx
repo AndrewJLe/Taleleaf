@@ -10,15 +10,18 @@ import type { BookOrder } from "@/lib/settings";
 import type { Book } from "@/lib/types";
 import { type Spot, useCarry } from "@/lib/use-carry";
 import { useWhere } from "@/lib/home-screen";
+import { PICKABLE } from "@/lib/refusals";
 import { showBackup } from "@/lib/show-backup";
 import { useOpenBook } from "@/lib/use-open-book";
 import { useNarrow } from "@/lib/use-narrow";
 import { updateSettings, useSettings } from "@/lib/use-settings";
 import { Backdrop, VillageBand } from "./Backdrop";
 import { CarriedName } from "./CarriedName";
+import { AddBooks, type AddStep } from "./library/AddBooks";
 import { AddingBooks } from "./library/AddingBooks";
 import { BookCard, CurrentCard } from "./library/BookCard";
 import { ALL, FAVORITES, Shelves } from "./library/Shelves";
+import { NextIcon } from "./icons";
 import { Logo } from "./Logo";
 import { useOnline } from "./Offline";
 import { ProfileButton } from "./ProfileButton";
@@ -49,7 +52,8 @@ export function Library() {
   const picker = useRef<HTMLInputElement>(null);
   /** The book whose file is being picked, if it came from another device. */
   const wanted = useRef<Book | null>(null);
-  const { opening, busy, error, openFile, openFiles, openSample } = useOpenBook();
+  const { opening, busy, error, openFile, openFiles, openSample } = useOpenBook((refusal) => setAdd({ at: "sorry", refusal }));
+  const [add, setAdd] = useState<AddStep | null>(null);
   const [dragging, setDragging] = useState(false);
   const online = useOnline();
 
@@ -76,6 +80,8 @@ export function Library() {
     if (!hasFiles(event)) return;
     event.preventDefault();
     setDragging(false);
+    wanted.current = null;
+    setAdd(null);
     openFiles([...event.dataTransfer.files]);
   }
 
@@ -174,26 +180,12 @@ export function Library() {
         <Link href="/" className="inline-flex min-h-11 items-center" aria-label="TaleLeaf home">
           <Logo />
         </Link>
-        <input
-          ref={picker}
-          type="file"
-          accept=".epub,application/epub+zip"
-          aria-label="Choose EPUB files"
-          className="hidden"
-          onChange={(e) => {
-            // Copied, as clearing the value empties the list.
-            const files = [...(e.target.files ?? [])];
-            if (wanted.current) openFile(files[0], wanted.current);
-            else openFiles(files);
-            e.target.value = "";
-          }}
-        />
         <div className="flex items-center gap-1 sm:gap-2">
           <ProfileButton />
           <LooksMenu />
           <SettingsMenu />
           {all.length > 0 && (
-            <button className="btn-main max-sm:px-3.5" disabled={busy} onClick={() => pick()}>
+            <button className="btn-main max-sm:px-3.5" disabled={busy} onClick={() => setAdd({ at: "start" })}>
               {opening ? (
                 "Opening…"
               ) : (
@@ -221,14 +213,15 @@ export function Library() {
             </p>
           )}
 
-          <AddingBooks />
+          <AddingBooks onSeeStores={() => setAdd({ at: "start" })} />
 
           {books && all.length === 0 && (
             <main className="mx-auto max-w-xl pt-[5vh] text-center">
               <Spring mood={busy ? "reading" : error ? "sorry" : "hello"} size={176} className="mx-auto mb-3" />
               <h1 className="font-serif text-4xl font-medium tracking-tight sm:text-5xl">Add your first book</h1>
               <p className="mt-4 text-lg text-muted">
-                Drop EPUB files anywhere on this page, or choose them. They stay on this device, and their text only goes
+                <span className="pointer-coarse:hidden">Drop EPUB files anywhere on this page, or choose them.</span>
+                <span className="hidden pointer-coarse:inline">Choose one EPUB file, or several at once.</span> They stay on this device, and their text only goes
                 to an AI if you connect one and use it.
               </p>
               <div className="mt-8 flex flex-wrap justify-center gap-3">
@@ -240,7 +233,18 @@ export function Library() {
                 </button>
               </div>
               <button
-                className="mt-4 min-h-11 px-3 font-semibold text-leaf hover:underline"
+                className="mx-auto mt-7 flex w-full max-w-md items-center justify-between gap-3 rounded-xl border border-line px-4 py-3.5 text-left hover:border-edge disabled:opacity-45"
+                disabled={busy}
+                onClick={() => setAdd({ at: "start" })}
+              >
+                <span>
+                  <span className="block font-semibold">Books on Kindle, Kobo or elsewhere?</span>
+                  <span className="block text-sm text-muted">See which ones can come over, and how.</span>
+                </span>
+                <NextIcon />
+              </button>
+              <button
+                className="mt-2.5 min-h-11 px-3 font-semibold text-leaf hover:underline"
                 disabled={busy}
                 onClick={() => showBackup()}
               >
@@ -384,6 +388,28 @@ export function Library() {
           </footer>
         </div>
       </div>
+      <AddBooks
+        step={add}
+        onStep={setAdd}
+        onChoose={() => pick(add?.at === "sorry" ? wanted.current : null)}
+      >
+        <input
+          ref={picker}
+          type="file"
+          accept={PICKABLE}
+          aria-label="Choose EPUB files"
+          className="hidden"
+          onChange={(e) => {
+            // Copied, as clearing the value empties the list.
+            const files = [...(e.target.files ?? [])];
+            e.target.value = "";
+            if (files.length === 0) return;
+            setAdd(null);
+            if (wanted.current) openFile(files[0], wanted.current);
+            else openFiles(files);
+          }}
+        />
+      </AddBooks>
       {carried && <CarriedName carried={carried} name={titleOf(all.find((b) => b.id === carried.id)!)} />}
     </div>
   );

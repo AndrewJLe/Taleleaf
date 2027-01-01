@@ -2,16 +2,17 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { addBooks, endAdding, isAdding, NOT_EPUB, useAdding, whyNot } from "./add-books";
+import { addBooks, endAdding, isAdding, useAdding, whyNot } from "./add-books";
 import { isBackupName } from "./backup";
 import { showBackup } from "./show-backup";
 import { addBook } from "./db";
 import { SAMPLE } from "./sample";
 import { BookError, parseEpub } from "./epub";
+import { type Refusal, wrongFile } from "./refusals";
 import type { Book } from "./types";
 
-/** Adds a book and goes to it, or says why that didn't work. */
-export function useOpenBook() {
+/** Adds a book and goes to it, or says why that didn't work. `onRefused` is for files that take some explaining. */
+export function useOpenBook(onRefused?: (refusal: Refusal) => void) {
   const router = useRouter();
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -33,9 +34,14 @@ export function useOpenBook() {
       void navigator.storage?.persist?.();
       router.push(`/read/${id}`);
     } catch (e) {
-      setError(whyNot(e));
+      fail(e);
       setOpening(false);
     }
+  }
+
+  function fail(e: unknown) {
+    if (onRefused && e instanceof BookError && e.refusal) onRefused(e.refusal);
+    else setError(whyNot(e));
   }
 
   function openFile(file: File | undefined, book?: Book | null) {
@@ -44,7 +50,8 @@ export function useOpenBook() {
     if (/\.epub$/i.test(file.name)) void open(async () => file, book);
     else {
       endAdding();
-      setError(NOT_EPUB);
+      setError(null);
+      fail(wrongFile(file.name));
     }
   }
 

@@ -16,6 +16,7 @@ import { useNarrow } from "@/lib/use-narrow";
 import { updateSettings, useSettings } from "@/lib/use-settings";
 import { Backdrop, VillageBand } from "./Backdrop";
 import { CarriedName } from "./CarriedName";
+import { AddingBooks } from "./library/AddingBooks";
 import { BookCard, CurrentCard } from "./library/BookCard";
 import { ALL, FAVORITES, Shelves } from "./library/Shelves";
 import { Logo } from "./Logo";
@@ -48,7 +49,7 @@ export function Library() {
   const picker = useRef<HTMLInputElement>(null);
   /** The book whose file is being picked, if it came from another device. */
   const wanted = useRef<Book | null>(null);
-  const { opening, error, openFile, openSample } = useOpenBook();
+  const { opening, busy, error, openFile, openFiles, openSample } = useOpenBook();
   const [dragging, setDragging] = useState(false);
   const online = useOnline();
 
@@ -63,7 +64,10 @@ export function Library() {
 
   function pick(book: Book | null = null) {
     wanted.current = book;
-    picker.current?.click();
+    if (!picker.current) return;
+    // Only one file can be a certain book's.
+    picker.current.multiple = !book;
+    picker.current.click();
   }
 
   /** Whether files are being dragged in, rather than something on the page. */
@@ -72,7 +76,7 @@ export function Library() {
     if (!hasFiles(event)) return;
     event.preventDefault();
     setDragging(false);
-    openFile(event.dataTransfer.files[0]);
+    openFiles([...event.dataTransfer.files]);
   }
 
   const all = books ?? [];
@@ -174,10 +178,13 @@ export function Library() {
           ref={picker}
           type="file"
           accept=".epub,application/epub+zip"
-          aria-label="Choose an EPUB file"
+          aria-label="Choose EPUB files"
           className="hidden"
           onChange={(e) => {
-            openFile(e.target.files?.[0], wanted.current);
+            // Copied, as clearing the value empties the list.
+            const files = [...(e.target.files ?? [])];
+            if (wanted.current) openFile(files[0], wanted.current);
+            else openFiles(files);
             e.target.value = "";
           }}
         />
@@ -186,12 +193,12 @@ export function Library() {
           <LooksMenu />
           <SettingsMenu />
           {all.length > 0 && (
-            <button className="btn-main max-sm:px-3.5" disabled={opening} onClick={() => pick()}>
+            <button className="btn-main max-sm:px-3.5" disabled={busy} onClick={() => pick()}>
               {opening ? (
                 "Opening…"
               ) : (
                 <>
-                  Add<span className="max-sm:sr-only">&nbsp;a book</span>
+                  Add<span className="max-sm:sr-only">&nbsp;books</span>
                 </>
               )}
             </button>
@@ -214,25 +221,27 @@ export function Library() {
             </p>
           )}
 
+          <AddingBooks />
+
           {books && all.length === 0 && (
             <main className="mx-auto max-w-xl pt-[5vh] text-center">
-              <Spring mood={opening ? "reading" : error ? "sorry" : "hello"} size={176} className="mx-auto mb-3" />
+              <Spring mood={busy ? "reading" : error ? "sorry" : "hello"} size={176} className="mx-auto mb-3" />
               <h1 className="font-serif text-4xl font-medium tracking-tight sm:text-5xl">Add your first book</h1>
               <p className="mt-4 text-lg text-muted">
-                Drop an EPUB file anywhere on this page, or choose one. It stays on this device, and its text only goes
+                Drop EPUB files anywhere on this page, or choose them. They stay on this device, and their text only goes
                 to an AI if you connect one and use it.
               </p>
               <div className="mt-8 flex flex-wrap justify-center gap-3">
-                <button className="btn-main px-6" disabled={opening} onClick={() => pick()}>
-                  {opening ? "Opening…" : "Choose a file"}
+                <button className="btn-main px-6" disabled={busy} onClick={() => pick()}>
+                  {busy ? "Opening…" : "Choose files"}
                 </button>
-                <button className="btn-plain px-6" disabled={opening} onClick={openSample}>
+                <button className="btn-plain px-6" disabled={busy} onClick={openSample}>
                   Try a sample book
                 </button>
               </div>
               <button
                 className="mt-4 min-h-11 px-3 font-semibold text-leaf hover:underline"
-                disabled={opening}
+                disabled={busy}
                 onClick={() => showBackup()}
               >
                 Restore a backup

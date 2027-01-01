@@ -178,6 +178,13 @@ export const LensIcon = () => (
   </svg>
 );
 
+/** An envelope, for a guess that's sealed. */
+export const SealIcon = () => (
+  <Icon size={17} width={1.8}>
+    <path d="M4 6h16v12H4zM4.500 6.500L12 13l7.500-6.500" />
+  </Icon>
+);
+
 /** A speech bubble, for something the reader wrote. */
 export const NoteIcon = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>

@@ -46,7 +46,7 @@ export default function PrivacyPage() {
         <Part title="If you save a backup">
           <p>
             A backup is a file that your browser makes and gives to you. It isn’t sent to TaleLeaf. It holds your books,
-            covers, notes, highlights, story guides, questions, bookmarks, looked-up words, folders and places, and the
+            covers, notes, highlights, guesses, story guides, questions, bookmarks, looked-up words, folders and places, and the
             name on your profile. It isn’t locked, so anyone who has the file can read it. Your AI key, your email and
             your sign-in are never in it.
           </p>
@@ -60,6 +60,7 @@ export default function PrivacyPage() {
           <ul className="list-disc space-y-1 pl-6">
             <li>each book’s title, author and chapter lengths, and the place you’ve reached</li>
             <li>your notes, and the passages you’ve highlighted for them</li>
+            <li>your guesses about how a book will end</li>
             <li>your bookmarks, your tags, the words you’ve looked up, and your highlight themes</li>
             <li>your folders and favorites, the names, headlines and leaves you’ve changed, and your profile</li>
             <li>your story guides</li>
@@ -76,7 +77,7 @@ export default function PrivacyPage() {
           <p>
             Your profile is private unless you make it public. Then anyone with its link can see your name and the
             titles, authors and cover colors of the books on the shelves you choose to show. They never see your email,
-            notes, highlights, guides, questions, or the page you’re on. Making it private again deletes the public
+            notes, highlights, guesses, guides, questions, or the page you’re on. Making it private again deletes the public
             copy.
           </p>
         </Part>

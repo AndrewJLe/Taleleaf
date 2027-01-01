@@ -2,7 +2,7 @@
 -- Running it again is safe, and keeps everyone's data.
 --
 -- One table holds everything that syncs: a book's details and place, a note, a bookmark, a
--- word that was looked up, a highlight theme, a folder, a headline, a profile, a tag for notes, or a part of a story guide. Book files and
+-- word that was looked up, a highlight theme, a folder, a headline, a profile, a tag for notes, a guess, or a part of a story guide. Book files and
 -- AI keys are never stored here.
 
 create table if not exists public.items (
@@ -23,7 +23,7 @@ alter table public.items drop constraint if exists items_kind_check;
 alter table public.items add constraint items_kind_check
   check (kind in (
     'book', 'note', 'guide', 'bookmark', 'word', 'tag', 'theme', 'folder', 'headline', 'profile',
-    'label'
+    'label', 'guess'
   ));
 
 create index if not exists items_by_seq on public.items (user_id, seq);

@@ -21,6 +21,7 @@ import { linksOf } from "@/lib/note-link";
 import { offerUndo } from "@/lib/undo";
 import { chapterNames, storyChapters } from "@/lib/chapter-names";
 import { titleOf } from "@/lib/books";
+import { openGuesses, useGuesses } from "@/lib/guesses";
 import { type GuideEntry, proofOf, savedName } from "@/lib/guide";
 import { saveCard, useHeadlines } from "@/lib/headlines";
 import { inView, later, reached, samePlace, type View } from "@/lib/marker";
@@ -42,8 +43,8 @@ import {
 } from "@/lib/reading";
 import { nameAt, namedBy, namesOn } from "@/lib/named";
 import { tagNote, untagNote } from "@/lib/note-tags";
-import { boxAt, Pages, startPageAt } from "@/lib/pages";
-import { offsetAt, type Passage, type PlacedPassage, selectedPassage, charNear, within } from "@/lib/selection";
+import { boxAt, columnOf, FOLD, GAP, Pages, type Spread, spreadOf, startPageAt } from "@/lib/pages";
+import { charNear, offsetAt, type Passage, type PlacedPassage, selectedPassage, within } from "@/lib/selection";
 import { SAMPLE } from "@/lib/sample";
 import { FONTS } from "@/lib/settings";
 import {
@@ -88,6 +89,7 @@ import { type ChapterExtras, ChapterText, type Highlight } from "./ChapterText";
 import { GoToPassage } from "./GoToPassage";
 import { GuidePanel } from "./GuidePanel";
 import { Grips } from "./Grips";
+import { Guesses } from "./Guesses";
 import { HeldMenu } from "./HeldMenu";
 import type { Fact } from "./FactList";
 import { Backdrop } from "./Backdrop";
@@ -118,7 +120,6 @@ import { BackArrow } from "./story/parts";
 import { StoryScreen, type StoryStart } from "./story/StoryScreen";
 import { UndoBar } from "./UndoBar";
 
-const GAP = 64;
 /** How much of the screen, at each side, turns the page when touched. */
 const EDGE = 0.28;
 /** Closer to the side than this, that comes before a name that's there. */
@@ -131,6 +132,9 @@ const EASE = "cubic-bezier(0.25, 0.7, 0.25, 1)";
 /** How the bars come and go in focus mode. */
 const BAR = "transition-[translate,opacity,visibility] duration-200 motion-reduce:transition-none";
 const NO_HIGHLIGHTS: Highlight[] = [];
+/** What's shown at once, and how tall it is. */
+type Size = Spread & { height: number };
+const UNMEASURED: Size = { across: 1, column: 0, width: 0, height: 0 };
 const MARKER_TIP =
   "The last page you’ve read. It moves forward as you read. Flicking through pages, or jumping to a note, a name or another chapter, never moves it.";
 
@@ -145,7 +149,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
   );
   const { place, marker, returnTo, elsewhere, trail, shut } = reading;
   const lengths = book.chapterLengths;
-  const [size, setSize] = useState({ width: 0, height: 0 });
+  const [size, setSize] = useState(UNMEASURED);
   const [laidOut, setLaidOut] = useState<Pages | null>(null);
   /** What's on screen, when the book is one long scroll. */
   const [scrolled, setScrolled] = useState<View | null>(null);
@@ -288,6 +292,9 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
   const [away] = useState(() => daysSince(book.lastReadAt));
   /** Whether the story so far is showing, and whether that's because someone has come back. */
   const [recap, setRecap] = useState<"asked" | "back" | "done" | null>(null);
+  const guesses = useGuesses(book.id);
+  /** Counts the times someone has asked to write a guess. */
+  const [guessing, setGuessing] = useState(0);
   /** Whether the book has just been finished. */
   const [ending, setEnding] = useState(false);
   /** Where the look back at a chapter is showing. It's over as soon as the place is any other, even the same spot. */
@@ -316,18 +323,33 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
     [align, font, letterSpacing, lineSpacing, paragraphSpacing, size.height, textSize, width, wordSpacing],
   );
 
+  const { twoPages } = settings;
+  const fit = useCallback(() => {
+    const el = frame.current;
+    if (!el || !area.current) return;
+    // The padding is the same on both sides.
+    const room = area.current.clientWidth - 2 * parseFloat(getComputedStyle(area.current).paddingLeft);
+    const next = { ...spreadOf(room, width, textSize, twoPages), height: el.clientHeight };
+    setSize((old) =>
+      old.column === next.column && old.across === next.across && old.height === next.height ? old : next,
+    );
+  }, [textSize, twoPages, width]);
+  const latestFit = useRef(fit);
+  useLayoutEffect(() => {
+    latestFit.current = fit;
+    if (!scrolling) fit();
+  }, [fit, scrolling]);
   useLayoutEffect(() => {
     const el = frame.current;
-    if (!el || scrolling) return;
-    const measure = () => setSize({ width: el.clientWidth, height: el.clientHeight });
-    measure();
-    const watcher = new ResizeObserver(measure);
+    if (!el || !area.current || scrolling) return;
+    const watcher = new ResizeObserver(() => latestFit.current());
     watcher.observe(el);
+    watcher.observe(area.current);
     return () => {
       watcher.disconnect();
       // These pages are about to go. Measured again later, they'd say the whole chapter is on one page.
       setLaidOut(null);
-      setSize({ width: 0, height: 0 });
+      setSize(UNMEASURED);
       laidOutChapter.current = null;
       // The scroll starts with the page's first line.
       const { place, view } = onScreen.current;
@@ -358,9 +380,13 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
       const place = placeNow.current;
       const same = laidOutChapter.current === null || laidOutChapter.current === place.chapter;
       const last = place.offset >= chapterLength(chapter) - 1;
-      const shifted = startPageAt(el, size.width + GAP, same && !last ? place.offset : undefined);
+      const keep = same && !last ? place.offset : undefined;
+      const step = size.column + GAP;
+      const shifted = startPageAt(el, step, keep);
+      // Of two pages, it's the one on the left that begins with it.
+      const lead = size.across === 2 && keep !== undefined && columnOf(el, step, keep) % 2 === 1 ? 1 : 0;
       laidOutChapter.current = place.chapter;
-      setLaidOut(new Pages(el, size.width + GAP, chapter, shifted));
+      setLaidOut(new Pages(el, size.width + GAP, chapter, shifted, size.across, lead));
 
       // The line glides the last few pixels from where it was in the scroll.
       const from = leftAt.current;
@@ -417,7 +443,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
   function here(): Stop {
     if (story && storyAt.current) return { place, story: storyAt.current.showing, name: storyAt.current.name };
     const chapter = chapterLabel(place.chapter);
-    return { place, name: chapter, page: pages ? pages.pageOf(place.offset) + 1 : undefined };
+    return { place, name: chapter, page: pages ? pages.numberOf(place.offset) : undefined };
   }
 
   /** Moves elsewhere in the book, remembering where you were. */
@@ -437,15 +463,17 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
   }
   useBackStep(trail.length > 0, covered, goBack);
 
+  /** How wide everything being read is: a page, or two. */
+  const across = scrolling ? width : size.width || width;
   const back = trail.at(-1);
   const ahead = isAhead(reading, lengths);
   const page = pages?.pageOf(place.offset) ?? 0;
   // The chapter's first page is shown as it should be, without the space that lined up a later one.
   useLayoutEffect(() => {
-    if (!pages?.shifted || page > 0 || !flow.current) return;
-    startPageAt(flow.current, size.width + GAP);
-    setLaidOut(new Pages(flow.current, size.width + GAP, chapter));
-  }, [chapter, page, pages, size.width]);
+    if (!(pages?.shifted || pages?.lead) || page > 0 || !flow.current) return;
+    startPageAt(flow.current, size.column + GAP);
+    setLaidOut(new Pages(flow.current, size.width + GAP, chapter, false, size.across));
+  }, [chapter, page, pages, size]);
   const view = useMemo<View | null>(() => {
     if (scrolling) return scrolled;
     if (!pages) return null;
@@ -461,7 +489,9 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
     return book.chapterLengths.map((length) => (sum += length) - length);
   }, [book.chapterLengths]);
   // Only reading counts, and not going back over something or skipping ahead.
-  const speed = useReadingSpeed(view && !ahead && !returnTo && !paused ? starts[view.from.chapter]! + view.from.offset : null);
+  const speed = useReadingSpeed(
+    view && !ahead && !returnTo && !paused ? starts[view.from.chapter]! + view.from.offset : null,
+  );
   const left = view && timeLeft(book.chapterLengths[view.from.chapter]! - view.from.offset, speed);
   const bookmark = view && bookmarks?.find((b) => inView(view, b));
 
@@ -489,7 +519,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
     const el = frame.current;
     if (!el) return;
     // A scroll has no pages, so there it's what fits on the screen.
-    const wide = Math.min(width, el.clientWidth - (scrolling ? 48 : 0));
+    const wide = scrolling ? Math.min(width, el.clientWidth - 48) : size.column;
     setLooking({ width: wide, height: el.clientHeight - (scrolling ? 24 : 0) });
   }
   // A page holds a little less than the scroll did. Say where the rest went.
@@ -507,8 +537,8 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
   /** The page the marker was last seen on. Its number is only known once it's been shown. */
   const [readPage, setReadPage] = useState<{ view: View; page: number } | null>(null);
   useEffect(() => {
-    if (onMarker && view && pages) setReadPage({ view, page: page + 1 });
-  }, [onMarker, page, pages, view]);
+    if (onMarker && view && pages) setReadPage({ view, page: pages.numberOf(Math.max(0, marker.offset - 1)) });
+  }, [marker.offset, onMarker, pages, view]);
   const onReadPage = (at: Place) => readPage !== null && inView(readPage.view, at);
   /** Whether going back a step is the same as going on reading. */
   const backIsReading = back !== undefined && !back.story && onReadPage(back.place) && onReadPage(markerSpot);
@@ -567,6 +597,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
     if (latest?.finished === false) {
       db.books.update(book.id, { finished: undefined }).catch((e) => console.error("Could not finish the book", e));
     }
+    openGuesses(book.id).catch((e) => console.error("Could not unseal the guesses", e));
     setEnding(true);
   }, [ahead, book.id, latest?.finished, lengths, view]);
 
@@ -696,7 +727,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
     flow,
     view: scrolling || paused || covered ? null : view,
     length: lengths[place.chapter]!,
-    step: size.width + GAP,
+    step: size.column + GAP,
     onTurn: turn,
   });
   const { carried } = edge;
@@ -705,7 +736,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
     flow,
     view: scrolling || paused || covered ? null : view,
     text: useMemo(() => chapterText(chapter), [chapter]),
-    step: size.width + GAP,
+    step: size.column + GAP,
     picked: held?.picked ? held.passage : null,
     onTurn: turn,
     onStart: () => {
@@ -793,7 +824,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
     const box = frame.current?.getBoundingClientRect();
     if (!unended || !el || !box || Number(el.dataset.chapter) !== unended.chapter) return false;
     const { chapter } = unended;
-    const at = charAt(el, event.clientX, event.clientY, lengths[chapter]!, scrolling ? Infinity : size.width + GAP);
+    const at = charAt(el, event.clientX, event.clientY, lengths[chapter]!, scrolling ? Infinity : size.column + GAP);
     if (at === null) return false;
     const text = chapterText(chapters[chapter]!);
     const word = wordAt(text, at);
@@ -1022,7 +1053,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
   }
 
   /** What to call the page being read. */
-  const hereLabel = `${chapterLabel(place.chapter)}${!scrolling && pages ? `, page ${page + 1}` : ""}`;
+  const hereLabel = `${chapterLabel(place.chapter)}${!scrolling && pages ? `, page ${pages.numberOf(place.offset)}` : ""}`;
 
   async function addLoose({ text, tags, links }: Written) {
     const here = { chapter: place.chapter, start: place.offset, end: place.offset, quote: "" };
@@ -1082,10 +1113,12 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
       .sort((a, b) => a.source.chapter - b.source.chapter || a.source.start - b.source.start);
   }, [notes, scrolling, view]);
 
-  const sideNotes = (
+  const sideNotes = (size.across === 2 ? (["left", "right"] as const) : ([undefined] as const)).map((side) => (
     <SideNotes
+      key={side ?? "only"}
+      side={side}
       items={beside}
-      column={width}
+      column={across}
       paged={!scrolling}
       layout={scrolling ? textStyle : pages}
       onTuck={(note, tucked) => void keep(() => tuck([note], tucked))}
@@ -1103,7 +1136,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
       }}
       onDelete={({ note, source }) => void takeOff(note, source.quote ? source : null)}
     />
-  );
+  ));
 
   /** Shows a note's page, or the page of one of its other highlights. One that goes with neither is in the panel. */
   function openNote(note: Note, at: Pick<Source, "chapter" | "start" | "end"> = note) {
@@ -1176,7 +1209,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
     const across = (event.clientX - left) / width;
     if (!el || (!scrolling && (across < RIM || across > 1 - RIM))) return false;
     const chapter = Number(el.dataset.chapter);
-    const at = charAt(el, event.clientX, event.clientY, lengths[chapter]!, scrolling ? Infinity : size.width + GAP);
+    const at = charAt(el, event.clientX, event.clientY, lengths[chapter]!, scrolling ? Infinity : size.column + GAP);
     if (at === null) return false;
     const text = chapterText(chapters[chapter]!);
     const name = nameAt(guide.guide, text, at);
@@ -1314,7 +1347,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
                 scrolling
                   ? `${percent(place.offset / Math.max(1, book.chapterLengths[place.chapter]!))}% through`
                   : pages
-                    ? `Page ${page + 1} of ${pages.count}`
+                    ? `${pages.label(page)} of ${pages.total}`
                     : ""
               }
               marked={marker.chapter}
@@ -1390,11 +1423,11 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
             onWheel={scrolling ? hideBars : undefined}
             onTouchMove={scrolling ? hideBars : undefined}
           >
-            <Backdrop column={width + 50} quiet banded={phone} />
+            <Backdrop column={across + 50} quiet banded={phone} />
             <ReadingSpring
               covered={covered}
               // The controls at the bottom are wider than narrow text. In focus mode their bar passes behind him.
-              column={Math.max(width, lost && !strip ? 900 : 720)}
+              column={Math.max(across, lost && !strip ? 900 : 720)}
               page={`${place.chapter}:${page}`}
             />
             {strip && (
@@ -1473,7 +1506,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
             {markerHere && !strip && !scrolling && !paused && (
               <div
                 className={`has-tip absolute top-0 z-9 transition-[translate] motion-reduce:transition-none ${focus && !hidden ? "translate-y-[61px]" : ""}`}
-                style={{ left: `max(8px, calc(50% - ${width / 2 + 40}px))` }}
+                style={{ left: `max(8px, calc(50% - ${across / 2 + 40}px))` }}
               >
                 <button
                   type="button"
@@ -1550,7 +1583,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
                   ref={frame}
                   // The page beside it can be seen all the way to a phone's edge.
                   className="h-full w-full overflow-clip max-sm:overflow-x-visible"
-                  style={{ maxWidth: width }}
+                  style={{ maxWidth: across }}
                 >
                   <div ref={sheet} className="relative h-full">
                     <div
@@ -1560,10 +1593,11 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
                       style={{
                         ...textStyle,
                         height: size.height || undefined,
-                        columnWidth: size.width || undefined,
+                        columnWidth: size.column || undefined,
                         columnGap: GAP,
+                        columnRule: size.across === 2 ? FOLD : undefined,
                         columnFill: "auto",
-                        transform: `translateX(${-(page + (paused ? 1 : 0)) * (size.width + GAP)}px)`,
+                        transform: `translateX(${(pages?.lead ?? 0) * (size.column + GAP) - (page + (paused ? 1 : 0)) * (size.width + GAP)}px)`,
                         transition: turning?.chapter === place.chapter ? `transform ${TURN}ms ${EASE}` : undefined,
                         visibility: pages ? "visible" : "hidden",
                       }}
@@ -1591,7 +1625,9 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
                         <ChapterPause
                           key={place.chapter}
                           chapter={chapterLabel(place.chapter)}
-                          next={/^Chapter /.test(chapterLabel(place.chapter + 1)) ? chapterLabel(place.chapter + 1) : ""}
+                          next={
+                            /^Chapter /.test(chapterLabel(place.chapter + 1)) ? chapterLabel(place.chapter + 1) : ""
+                          }
                           time={timeFor(lengths[place.chapter + 1]!, speed)}
                           recap={lookBack}
                           behind={
@@ -1605,6 +1641,10 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
                           onOpenEntry={openProfile}
                           onPeople={() => setStory({ tab: "people" })}
                           onNotes={() => openPart("notebook")}
+                          onGuess={() => {
+                            setTab("notes");
+                            setGuessing((n) => n + 1);
+                          }}
                           onNext={() => turn(1)}
                         />
                       </section>
@@ -1621,7 +1661,6 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
                         notes={highlights.get(peek.chapter) ?? NO_HIGHLIGHTS}
                         extras={extras.get(peek.chapter)}
                         size={size}
-                        gap={GAP}
                         style={textStyle}
                       />
                     )}
@@ -1702,8 +1741,8 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
               hidden={listening.at !== null}
               className={`mx-auto flex w-full items-center gap-3 px-3 py-1 [[hidden]]:hidden sm:px-6 sm:py-3 ${scrolling ? "justify-center" : "justify-between"} ${
                 focus
-                  ? `absolute inset-x-0 bottom-0 z-10 border-t border-line bg-panel max-sm:bottom-14 sm:px-[max(1.5rem,calc(50%-20rem))] ${BAR} ${hidden ? "invisible translate-y-3 opacity-0" : ""}`
-                  : lost && !strip
+                  ? `absolute inset-x-0 bottom-0 z-10 border-t border-line bg-panel max-sm:bottom-14 ${size.across === 2 ? "sm:px-[max(1.5rem,calc(50%-24rem))]" : "sm:px-[max(1.5rem,calc(50%-20rem))]"} ${BAR} ${hidden ? "invisible translate-y-3 opacity-0" : ""}`
+                  : (lost && !strip) || size.across === 2
                     ? "max-w-[900px]"
                     : "max-w-[688px]"
               }`}
@@ -1731,7 +1770,7 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
                 {pages && !scrolling && (
                   <>
                     <span className={lost ? "max-xl:hidden" : "max-sm:hidden"}>
-                      Page {page + 1} of {pages.count}
+                      {pages.label(page)} of {pages.total}
                       <span className="mx-1.5" aria-hidden>
                         ·
                       </span>
@@ -1849,6 +1888,15 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
                   toEdit={toEdit}
                   onOpenNote={openNote}
                   activeId={activeId}
+                  guesses={
+                    <Guesses
+                      book={latest ?? book}
+                      guesses={guesses}
+                      place={place}
+                      asked={guessing}
+                      chapterTitle={chapterTitle}
+                    />
+                  }
                   onNotebook={() => setNotebook("notes")}
                 />
               ),
@@ -2098,6 +2146,8 @@ export function Reader({ book, chapters, extras: found }: { book: Book; chapters
         <TheEnd
           book={latest ?? book}
           notes={notes}
+          guesses={guesses}
+          chapterTitle={chapterTitle}
           onNotes={() => {
             setEnding(false);
             openPart("notebook");

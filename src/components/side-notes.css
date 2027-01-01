@@ -48,10 +48,12 @@
 }
 
 /* The branch behind them steps back. */
+.leaf-left,
 .leaf-right {
   transition: opacity 0.4s;
 }
-.reading-area:has([data-side][data-open]) > .leaves .leaf-right {
+.reading-area:has([data-side][data-open]) > .leaves .leaf-right,
+.reading-area:has([data-side][data-open-left]) > .leaves .leaf-left {
   opacity: 0.3;
 }
 

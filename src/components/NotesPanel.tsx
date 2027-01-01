@@ -48,6 +48,8 @@ interface Props extends Pick<TidyUpProps, "book" | "chapters" | "marker" | "guid
   /** Shows a note on its page, or another of its highlights. */
   onOpenNote: (note: Note, at?: Source) => void;
   activeId: string | null;
+  /** The reader's guesses, which go above their notes. */
+  guesses: ReactNode;
   /** Opens every note on a page of its own. */
   onNotebook: () => void;
 }
@@ -60,7 +62,7 @@ const NOTES_SHOWN = 10;
 export function NotesPanel(props: Props) {
   const { open, notes, chapterTitle, onAdd, onOpenNote, activeId, onNotebook, place, hereLabel, isHere, toEdit } =
     props;
-  const { book, chapters, marker, guide, onOpenPlace } = props;
+  const { book, chapters, marker, guide, guesses, onOpenPlace } = props;
   const newKey = draftOf.newNote(book.id);
   const drafts = useDrafts();
   const tags = useTags(book.id);
@@ -479,6 +481,8 @@ export function NotesPanel(props: Props) {
           </div>
         )}
       </div>
+
+      {!looking && guesses}
 
       {tidying && (
         <div className="px-2.5">

@@ -207,7 +207,7 @@ export function BackupDialog() {
           <>
             <Part title="Save your library">
               <p>
-                One file with your books, covers, notes, highlights, story guides, questions, bookmarks, looked-up
+                One file with your books, covers, notes, highlights, guesses, story guides, questions, bookmarks, looked-up
                 words and folders, and your place in each book.
               </p>
               <p className="mt-2 text-sm text-muted">

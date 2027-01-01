@@ -33,6 +33,8 @@ the words in the book that it came from.
 When you finish a chapter, Spring stops for a moment to look back: what happened, who you met and what changed. Turn the page to
 read on. Without a guide, he shows what you highlighted and wrote instead.
 
+Think you know who did it? Seal a guess. Spring keeps it out of sight, even from you, and brings it back when you finish the book.
+
 ### Look up anyone, anywhere
 
 Open **Story world**. Every person and place has a page: who they are, where they were last seen, which chapters they're in and who they're
@@ -69,7 +71,7 @@ otherwise.
   or nothing at all
 - Six fonts, including one designed for readers with dyslexia
 - Your choice of text size, spacing and page width
-- Pages or continuous scrolling, and a focus mode that hides everything but the book. Phones start with it on: tap the
+- Pages or continuous scrolling, two pages side by side on a wide screen, and a focus mode that hides everything but the book. Phones start with it on: tap the
   middle of the page for the menus
 - On a touch screen, pages follow your finger, two fingers change the text size, and tapping a name shows who it is
 - Search, bookmarks, time left in the chapter, and a way to look through other pages without losing yours
@@ -88,7 +90,7 @@ The guide is written by AI, so it can still get something wrong. When something 
 
 ## Getting started
 
-1. **Add a book.** TaleLeaf opens EPUB files that aren't copy-protected.
+1. **Add your books.** Choose one or several at once. TaleLeaf opens EPUB files that aren't copy-protected.
 2. **Start reading.** The reader, highlights and notes work straight away, for free.
 3. **Connect an AI if you'd like the guide.** The guide, questions and note suggestions use your own Gemini, Claude or OpenAI
    account. Gemini has a free plan, and TaleLeaf walks you through it.
@@ -103,7 +105,7 @@ Before the guide reads each chapter, TaleLeaf asks first and shows roughly what 
 - **Your books are kept in your browser.** They're never uploaded to TaleLeaf.
 - **Your AI key stays in your browser too.** When you use an AI feature, parts of the book go straight to the AI service you
   chose, and to no one else.
-- **If you sign in,** your place, notes, tags, folders and guides are saved to your account so they can sync. You can delete your account and
+- **If you sign in,** your place, notes, guesses, tags, folders and guides are saved to your account so they can sync. You can delete your account and
   everything in it whenever you like.
 
 Because books live in your browser, clearing its data removes them, and some browsers clear it by themselves if you stay away

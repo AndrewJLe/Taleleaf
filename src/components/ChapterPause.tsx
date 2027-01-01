@@ -29,12 +29,13 @@ interface Props {
   onOpenEntry: (entry: GuideEntry) => void;
   onPeople: () => void;
   onNotes: () => void;
+  onGuess: () => void;
   onNext: () => void;
 }
 
 /** What comes between two chapters, in the place of a page: what happened, who was new, and the way on. */
 export function ChapterPause(props: Props) {
-  const { chapter, next, time, recap, behind, here, onOpenEntry, onPeople, onNotes, onNext } = props;
+  const { chapter, next, time, recap, behind, here, onOpenEntry, onPeople, onNotes, onGuess, onNext } = props;
   const { summary, met, changed, kept } = recap;
   const [whole, setWhole] = useState(false);
   const long = summary.length > PARAGRAPH && !whole;
@@ -141,11 +142,16 @@ export function ChapterPause(props: Props) {
         </div>
       </div>
 
-      <div className="flex shrink-0 flex-col items-center gap-1.5 border-t border-line pt-3">
+      <div className="flex shrink-0 flex-col items-center border-t border-line pt-3">
         <button className="btn-main w-full" onClick={onNext}>
           {next ? `Read ${next}` : "Read on"}
         </button>
-        <p className="text-sm text-muted">{time}</p>
+        <div className="flex w-full items-center justify-between gap-3">
+          <p className="text-sm text-muted">{time}</p>
+          <button className="btn-text mx-0 min-h-11" onClick={onGuess}>
+            Guess what happens
+          </button>
+        </div>
       </div>
     </div>
   );

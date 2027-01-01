@@ -1,31 +1,80 @@
 import { chapterLength } from "./text";
 import type { Chapter } from "./types";
 
+/** The space between two pages, in pixels. */
+export const GAP = 64;
+/** The line down the middle of two. */
+export const FOLD = "1px solid var(--color-line)";
+/** What to leave on each side of two pages, on top of the padding: enough for Spring to sit beside them. */
+const MARGIN = 104;
+/** The narrowest that one of two pages may be, in widths of the text size. That's about 42 characters. */
+const LEAST = 21;
+
+/** How much is shown at once. */
+export interface Spread {
+  /** How many pages are side by side. */
+  across: 1 | 2;
+  /** How wide each one is, in pixels. */
+  column: number;
+  /** And all of it. */
+  width: number;
+}
+
+/** Fits one or two pages into `room` pixels. `width` is the widest a page may be. */
+export function spreadOf(room: number, width: number, textSize: number, two: boolean): Spread {
+  const least = Math.min(width, textSize * LEAST);
+  if (two && (room - GAP) / 2 >= least) {
+    const column = Math.floor(Math.min(width, Math.max(least, (room - GAP) / 2 - MARGIN)));
+    return { across: 2, column, width: 2 * column + GAP };
+  }
+  const column = Math.min(width, room);
+  return { across: 1, column, width: column };
+}
+
 /**
  * The browser lays a chapter out in columns, one column per page. These helpers
  * turn a character offset into a page number and back, by asking the browser
  * where that character ended up.
+ *
+ * With two pages side by side, both count as one here, as they're shown and turned together. Only `numberOf`,
+ * `total` and `label` tell them apart, for the numbers that readers see.
  */
 export class Pages {
   readonly count: number;
+  /** How many pages there are, counting two side by side as two. */
+  readonly total: number;
   private readonly length: number;
 
   constructor(
     private readonly flow: HTMLElement,
+    /** How far apart two turns of the page are, in pixels. */
     private readonly step: number,
     readonly chapter: Chapter,
     /** Whether startPageAt has moved the text. */
     readonly shifted = false,
+    private readonly across: 1 | 2 = 1,
+    /** How many pages are left empty before the first, so that another one can be on the left. */
+    readonly lead: 0 | 1 = 0,
   ) {
     this.length = chapterLength(chapter);
+    this.total = this.length === 0 ? 1 : this.numberOf(this.length - 1);
     this.count = this.length === 0 ? 1 : this.pageOf(this.length - 1) + 1;
   }
 
   pageOf(offset: number): number {
-    const box = boxAt(this.flow, offset);
-    if (!box) return 0;
-    const left = box.left - this.flow.getBoundingClientRect().left;
-    return Math.max(0, Math.floor((left + 1) / this.step));
+    return Math.floor((this.numberOf(offset) - 1 + this.lead) / this.across);
+  }
+
+  /** The number of the page a character is on, counting from 1. */
+  numberOf(offset: number): number {
+    return columnOf(this.flow, this.step / this.across, offset) + 1;
+  }
+
+  /** What to call what's on screen: "Page 3", or "Pages 3–4". */
+  label(page: number): string {
+    const first = Math.max(1, page * this.across - this.lead + 1);
+    const last = Math.min(this.total, (page + 1) * this.across - this.lead);
+    return last > first ? `Pages ${first}–${last}` : `Page ${first}`;
   }
 
   /** The first character on a page. */
@@ -45,6 +94,13 @@ export class Pages {
     const next = this.startOf(page + 1);
     return this.pageOf(next) > page ? next : this.length;
   }
+}
+
+/** Which column a character is in, counting from 0. */
+export function columnOf(flow: HTMLElement, step: number, offset: number): number {
+  const box = boxAt(flow, offset);
+  if (!box) return 0;
+  return Math.max(0, Math.floor((box.left - flow.getBoundingClientRect().left + 1) / step));
 }
 
 /**
